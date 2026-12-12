@@ -11,6 +11,7 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -22,6 +23,8 @@ import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.crypto.CryptoResult
@@ -48,6 +51,7 @@ import com.example.keyboard.KeyboardThemes
 import com.example.security.BiometricUnlockActivity
 import com.example.security.VaultLockManager
 import com.example.security.VaultLockState
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -83,6 +87,9 @@ class SecureKeyboardService : InputMethodService() {
     private var inputFieldMode: InputFieldMode = InputFieldMode.TEXT
     private var currentImeAction: ImeActionType = ImeActionType.ENTER
     private var isShifted: Boolean = false
+    private var isCapsLocked: Boolean = false
+    private var lastShiftTapTime: Long = 0L
+    private var hasUserSelectedLanguage: Boolean = false
 
     private enum class PanelMode {
         NONE,
@@ -175,6 +182,11 @@ class SecureKeyboardService : InputMethodService() {
             )
             setPadding(dp(4), dp(4), dp(4), dp(8))
         }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            v.setPadding(dp(4), dp(4), dp(4), dp(8) + navBottom)
+            insets
+        }
 
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -235,6 +247,7 @@ class SecureKeyboardService : InputMethodService() {
         inputFieldMode = detectInputFieldMode(info)
         currentImeAction = ImeActionType.fromEditorInfo(info)
         isShifted = false
+        isCapsLocked = false
 
         when (inputFieldMode) {
             InputFieldMode.NUMBER, InputFieldMode.PHONE -> {
@@ -252,7 +265,9 @@ class SecureKeyboardService : InputMethodService() {
 
             InputFieldMode.TEXT -> {
                 currentLayer = KeyboardLayer.LETTERS
-                currentLanguage = settings.defaultLanguage
+                if (!hasUserSelectedLanguage) {
+                    currentLanguage = settings.defaultLanguage
+                }
             }
         }
 
@@ -1156,6 +1171,9 @@ class SecureKeyboardService : InputMethodService() {
 
         var longPressTriggered = false
         var isRepeatingBackspace = false
+        var spaceDownX = 0f
+        var spaceSwiped = false
+        val spaceSwipeStepPx = dp(18).toFloat()
 
         val repeatBackspaceRunnable = object : Runnable {
             override fun run() {
@@ -1183,6 +1201,8 @@ class SecureKeyboardService : InputMethodService() {
                 MotionEvent.ACTION_DOWN -> {
                     longPressTriggered = false
                     isRepeatingBackspace = false
+                    spaceDownX = event.rawX
+                    spaceSwiped = false
                     v.background = roundedRect(activeTheme.keyPressedBgArgb, dp(9).toFloat(), activeTheme.accentArgb)
                     labelView.setTextColor(activeTheme.onAccentArgb)
                     performKeyHaptic(v)
@@ -1193,6 +1213,24 @@ class SecureKeyboardService : InputMethodService() {
                     true
                 }
 
+                MotionEvent.ACTION_MOVE -> {
+                    if (spec.action == KeyAction.SPACE && panelMode == PanelMode.NONE) {
+                        val deltaX = event.rawX - spaceDownX
+                        if (abs(deltaX) >= spaceSwipeStepPx) {
+                            mainHandler.removeCallbacks(longPressRunnable)
+                            spaceSwiped = true
+                            val steps = (abs(deltaX) / spaceSwipeStepPx).toInt().coerceAtMost(3)
+                            val keyCode = if (deltaX > 0f) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                            repeat(steps) { sendDownUpKeyEvents(keyCode) }
+                            spaceDownX = event.rawX
+                            performKeyHaptic(v)
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }
+
                 MotionEvent.ACTION_UP -> {
                     mainHandler.removeCallbacks(longPressRunnable)
                     mainHandler.removeCallbacks(repeatBackspaceRunnable)
@@ -1200,9 +1238,10 @@ class SecureKeyboardService : InputMethodService() {
                     v.background = roundedRect(bgArgb, dp(9).toFloat(), activeTheme.keyBorderArgb)
                     labelView.setTextColor(textArgb)
                     dismissKeyPreview()
-                    if (!longPressTriggered) {
+                    if (!longPressTriggered && !spaceSwiped) {
                         handleKeyPress(spec)
                     }
+                    spaceSwiped = false
                     true
                 }
 
@@ -1228,14 +1267,27 @@ class SecureKeyboardService : InputMethodService() {
             KeyAction.BACKSPACE -> handleBackspace()
             KeyAction.ENTER -> handleEnterOrImeAction()
             KeyAction.SHIFT -> {
-                isShifted = !isShifted
+                val now = System.currentTimeMillis()
+                if (isCapsLocked) {
+                    isCapsLocked = false
+                    isShifted = false
+                } else if (isShifted && (now - lastShiftTapTime) <= 350L) {
+                    isCapsLocked = true
+                    isShifted = true
+                } else {
+                    isShifted = !isShifted
+                    isCapsLocked = false
+                }
+                lastShiftTapTime = now
                 buildKeyRows()
             }
 
             KeyAction.SWITCH_LANG -> {
+                hasUserSelectedLanguage = true
                 currentLanguage = currentLanguage.toggle()
                 currentLayer = KeyboardLayer.LETTERS
                 isShifted = false
+                isCapsLocked = false
                 buildKeyRows()
             }
 
@@ -1246,6 +1298,7 @@ class SecureKeyboardService : InputMethodService() {
                     KeyboardLayer.LETTERS
                 }
                 isShifted = false
+                isCapsLocked = false
                 buildKeyRows()
             }
 
@@ -1288,7 +1341,7 @@ class SecureKeyboardService : InputMethodService() {
             }
         }
 
-        if (isShifted && currentLanguage == KeyboardLanguage.ENGLISH) {
+        if (isShifted && !isCapsLocked && currentLanguage == KeyboardLanguage.ENGLISH) {
             isShifted = false
             buildKeyRows()
         }
@@ -1317,7 +1370,7 @@ class SecureKeyboardService : InputMethodService() {
                 if (!selected.isNullOrEmpty()) {
                     ic.commitText("", 1)
                 } else {
-                    ic.deleteSurroundingText(1, 0)
+                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
                 }
             }
         }

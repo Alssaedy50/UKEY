@@ -25,7 +25,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.EditOutline
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -283,7 +284,7 @@ fun PasswordVaultBottomSheet(
     onVerifyPin: (String) -> Boolean,
     onRequestBiometric: () -> Unit,
     onLockNow: () -> Unit,
-    onSaveEntry: (title: String, username: String, password: String) -> Unit,
+    onSaveEntry: (title: String, username: String, password: String, existingId: String?) -> Unit,
     onDeleteEntry: (String) -> Unit,
     onDirectInsert: (value: String, isHiddenPassword: Boolean) -> Unit,
     onDismiss: () -> Unit
@@ -291,6 +292,7 @@ fun PasswordVaultBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var searchQuery by remember { mutableStateOf("") }
     var showAddForm by remember { mutableStateOf(false) }
+    var editingEntryId by remember { mutableStateOf<String?>(null) }
     var titleInput by remember { mutableStateOf("") }
     var userInput by remember { mutableStateOf("") }
     var passInput by remember { mutableStateOf("") }
@@ -367,7 +369,18 @@ fun PasswordVaultBottomSheet(
                     }
 
                     Button(
-                        onClick = { showAddForm = !showAddForm },
+                        onClick = {
+                            if (showAddForm) {
+                                showAddForm = false
+                                editingEntryId = null
+                                titleInput = ""
+                                userInput = ""
+                                passInput = ""
+                            } else {
+                                editingEntryId = null
+                                showAddForm = true
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("vault_toggle_add_btn"),
@@ -375,7 +388,7 @@ fun PasswordVaultBottomSheet(
                     ) {
                         Icon(if (showAddForm) Icons.Rounded.Close else Icons.Rounded.Add, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (showAddForm) "إلغاء الإضافة" else "إضافة كلمة مرور جديدة")
+                        Text(if (showAddForm) (if (editingEntryId != null) "إلغاء التعديل" else "إلغاء الإضافة") else "إضافة كلمة مرور جديدة")
                     }
 
                     AnimatedVisibility(visible = showAddForm) {
@@ -439,7 +452,8 @@ fun PasswordVaultBottomSheet(
                                 )
                                 Button(
                                     onClick = {
-                                        onSaveEntry(titleInput, userInput, passInput)
+                                        onSaveEntry(titleInput, userInput, passInput, editingEntryId)
+                                        editingEntryId = null
                                         titleInput = ""
                                         userInput = ""
                                         passInput = ""
@@ -451,7 +465,7 @@ fun PasswordVaultBottomSheet(
                                         .testTag("vault_save_entry_btn"),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text("حفظ مشفّر داخل Keystore")
+                                    Text(if (editingEntryId != null) "حفظ التعديلات مشفّرة" else "حفظ مشفّر داخل Keystore")
                                 }
                             }
                         }
@@ -492,6 +506,21 @@ fun PasswordVaultBottomSheet(
                                             }
                                         }
                                         IconButton(
+                                                onClick = {
+                                                    editingEntryId = entry.id
+                                                    titleInput = entry.title
+                                                    userInput = entry.username
+                                                    passInput = entry.password
+                                                    showAddForm = true
+                                                }
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.Edit,
+                                                    contentDescription = "تعديل",
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                            IconButton(
                                             onClick = { onDeleteEntry(entry.id) },
                                             modifier = Modifier.size(34.dp)
                                         ) {

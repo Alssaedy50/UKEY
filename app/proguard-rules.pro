@@ -19,3 +19,11 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+
+# UKEY R8 Rules
+-keep class com.example.ime.SecureKeyboardService { *; }
+-keep class com.example.security.BiometricUnlockActivity { *; }
+-keep class com.example.data.** { *; }
+-keep class com.example.crypto.** { *; }
+-dontwarn javax.crypto.**

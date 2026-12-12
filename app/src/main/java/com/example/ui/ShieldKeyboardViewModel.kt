@@ -212,7 +212,7 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
 
     // --- خزنة كلمات المرور ---
 
-    fun savePasswordEntry(title: String, username: String, password: String) {
+    fun savePasswordEntry(title: String, username: String, password: String, existingId: String? = null) {
         val res = PasswordVaultRepository.saveEntry(
             context = getApplication(),
             title = title,

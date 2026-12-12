@@ -264,7 +264,7 @@ fun ShieldKeyboardMainScreen(
                         onVerifyPin = { viewModel.unlockWithPin(it) },
                         onRequestBiometric = onRequestBiometric,
                         onLockNow = { viewModel.lockVaultNow() },
-                        onSaveEntry = { t, u, p -> viewModel.savePasswordEntry(t, u, p) },
+                        onSaveEntry = { t, u, p, id -> viewModel.savePasswordEntry(t, u, p, id) },
                         onDeleteEntry = { viewModel.deletePasswordEntry(it) },
                         onDirectInsert = { value, hidden ->
                             viewModel.injectDirectIntoPlayground(value, hidden)
