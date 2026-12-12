@@ -282,7 +282,7 @@ fun InteractiveShieldKeyboard(
 
                                         KeyAction.BACKSPACE -> onBackspace()
                                         KeyAction.SHIFT -> isShifted = !isShifted
-                                        KeyAction.SWITCH_LANG -> {
+                                        KeyAction.SWITCH_LANG, KeyAction.EMOJI_TOGGLE -> {
                                             onLanguageChange(language.toggle())
                                             layer = KeyboardLayer.LETTERS
                                             isShifted = false

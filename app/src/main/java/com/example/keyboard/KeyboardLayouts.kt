@@ -76,6 +76,7 @@ enum class KeyAction {
     SPACE,
     ENTER,
     SWITCH_LANG,
+    EMOJI_TOGGLE,
     SYMBOLS_TOGGLE,
     SYMBOLS_MORE
 }
@@ -440,8 +441,7 @@ object KeyboardLayouts {
             )
         }
 
-        val spaceLabel = if (language == KeyboardLanguage.ARABIC) "العربية • UKEY" else "English • UKEY"
-        val langLabel = if (language == KeyboardLanguage.ARABIC) "EN" else "ع"
+        val spaceLabel = if (language == KeyboardLanguage.ARABIC) "◀ العربية • UKEY ▶" else "◀ English • UKEY ▶"
 
         return listOf(
             KeySpec(
@@ -451,8 +451,8 @@ object KeyboardLayouts {
                 isActionStyle = true
             ),
             KeySpec(
-                label = langLabel,
-                action = KeyAction.SWITCH_LANG,
+                label = "😊",
+                action = KeyAction.EMOJI_TOGGLE,
                 weight = 1.1f,
                 isActionStyle = true
             ),

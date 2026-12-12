@@ -1,5 +1,6 @@
 package com.example.ime
 
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -451,21 +452,23 @@ class SecureKeyboardService : InputMethodService() {
             layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
         }
 
-        val emojiBtn = createToolbarChip(
-            label = "😊",
-            highlighted = panelMode == PanelMode.EMOJI
+        val numpadBtn = createToolbarChip(
+            label = "🔢",
+            highlighted = currentLayer == KeyboardLayer.NUMPAD && panelMode == PanelMode.NONE
         ) {
             performKeyHaptic(it)
-            if (panelMode == PanelMode.EMOJI) {
-                clearTransientInlineState()
+            clearTransientInlineState()
+            currentLayer = if (currentLayer == KeyboardLayer.NUMPAD) {
+                KeyboardLayer.LETTERS
             } else {
-                clearTransientInlineState()
-                panelMode = PanelMode.EMOJI
+                KeyboardLayer.NUMPAD
             }
+            isShifted = false
+            isCapsLocked = false
             rebuildKeyboardUi()
         }
 
-        toolbar.addView(emojiBtn)
+        toolbar.addView(numpadBtn)
         toolbar.addView(clipBtn)
         toolbar.addView(passBtn)
         toolbar.addView(cryptoBtn)
@@ -1250,7 +1253,8 @@ class SecureKeyboardService : InputMethodService() {
         // 4. تغذية القاموس الأوفلاين بالجمل والكلمات من الحافظة
         val feedRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         feedRow.addView(createToolbarChip("📥 تغذية القاموس من الحافظة", highlighted = true) {
-            val clip = VolatileSessionVault.readSystemClipboardText(applicationContext)
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val clip = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
             if (clip.isNullOrBlank()) {
                 feedStatusBanner = "انسخ جمل أو كلمات أولاً ثم اضغط تغذية"
             } else {
@@ -1419,7 +1423,7 @@ class SecureKeyboardService : InputMethodService() {
         var isRepeatingBackspace = false
         var spaceDownX = 0f
         var spaceSwiped = false
-        val spaceSwipeStepPx = dp(18).toFloat()
+        val spaceSwipeStepPx = dp(36).toFloat()
 
         val repeatBackspaceRunnable = object : Runnable {
             override fun run() {
@@ -1460,16 +1464,19 @@ class SecureKeyboardService : InputMethodService() {
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    if (spec.action == KeyAction.SPACE && panelMode == PanelMode.NONE) {
+                    if (spec.action == KeyAction.SPACE && panelMode == PanelMode.NONE && !spaceSwiped) {
                         val deltaX = event.rawX - spaceDownX
                         if (abs(deltaX) >= spaceSwipeStepPx) {
                             mainHandler.removeCallbacks(longPressRunnable)
                             spaceSwiped = true
-                            val steps = (abs(deltaX) / spaceSwipeStepPx).toInt().coerceAtMost(3)
-                            val keyCode = if (deltaX > 0f) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-                            repeat(steps) { sendDownUpKeyEvents(keyCode) }
-                            spaceDownX = event.rawX
                             performKeyHaptic(v)
+                            playKeyClickSound(KeyAction.SWITCH_LANG)
+                            hasUserSelectedLanguage = true
+                            currentLanguage = currentLanguage.toggle()
+                            currentLayer = KeyboardLayer.LETTERS
+                            isShifted = false
+                            isCapsLocked = false
+                            rebuildKeyboardUi()
                         }
                         true
                     } else {
@@ -1529,7 +1536,7 @@ class SecureKeyboardService : InputMethodService() {
         }
         val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
         val endsWithSpace = before.isEmpty() || before.last().isWhitespace()
-        val words = before.trim().split(Regex("\s+")).filter { it.isNotEmpty() }
+        val words = before.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val prefix = if (endsWithSpace) "" else words.lastOrNull().orEmpty()
         val prevWord = if (endsWithSpace) words.lastOrNull() else if (words.size >= 2) words[words.size - 2] else null
 
@@ -1593,6 +1600,16 @@ class SecureKeyboardService : InputMethodService() {
                 isShifted = false
                 isCapsLocked = false
                 buildKeyRows()
+            }
+
+            KeyAction.EMOJI_TOGGLE -> {
+                if (panelMode == PanelMode.EMOJI) {
+                    clearTransientInlineState()
+                } else {
+                    clearTransientInlineState()
+                    panelMode = PanelMode.EMOJI
+                }
+                rebuildKeyboardUi()
             }
 
             KeyAction.SYMBOLS_TOGGLE -> {
@@ -1741,14 +1758,14 @@ class SecureKeyboardService : InputMethodService() {
         variants.forEach { variant ->
             val btn = TextView(this).apply {
                 text = variant
-                setTextColor(activeTheme.popupTextArgb)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                typeface = resolveActiveTypeface()
+                setTextColor(activeTheme.keyTextArgb)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 19.5f)
+                typeface = Typeface.create(resolveActiveTypeface(), Typeface.BOLD)
                 gravity = Gravity.CENTER
-                minWidth = dp(38)
-                minHeight = dp(38)
+                minWidth = dp(40)
+                minHeight = dp(42)
                 setPadding(dp(8), dp(4), dp(8), dp(4))
-                background = roundedRect(activeTheme.keyBgArgb, dp(8).toFloat(), activeTheme.keyBorderArgb)
+                background = roundedRect(activeTheme.keyBgArgb, dp(8).toFloat(), activeTheme.accentArgb)
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
