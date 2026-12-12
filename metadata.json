@@ -1,0 +1,6 @@
+{
+  "name": "درع المفاتيح",
+  "description": "لوحة مفاتيح عربية وإنجليزية مشفرة تعمل بدون إنترنت مع وحدة تشفير محلية AES-256-GCM وحماية كاملة للخصوصية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

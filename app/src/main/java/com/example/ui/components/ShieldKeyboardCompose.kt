@@ -1,0 +1,577 @@
+package com.example.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Backspace
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.EnhancedEncryption
+import androidx.compose.material.icons.rounded.KeyboardReturn
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.VpnKey
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import com.example.data.KeyboardSettings
+import com.example.keyboard.ImeActionType
+import com.example.keyboard.InputFieldMode
+import com.example.keyboard.KeyAction
+import com.example.keyboard.KeySpec
+import com.example.keyboard.KeyboardLanguage
+import com.example.keyboard.KeyboardLayer
+import com.example.keyboard.KeyboardLayouts
+import com.example.keyboard.KeyboardThemeSpec
+import com.example.ui.theme.CairoFontFamily
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * لوحة مفاتيح تفاعلية حية مطابقة للوحة النظام الرسمية:
+ * - شريط علوي مختصر: الحافظة، كلمات المرور، تشفير/فك تشفير AES-256، والمظهر.
+ * - تدعم جميع أوضاع الإدخال (نص، أرقام، بريد، روابط، كلمة مرور) والحذف المستمر والهمزات والتشكيل بالضغط المطول.
+ */
+@Composable
+fun InteractiveShieldKeyboard(
+    theme: KeyboardThemeSpec,
+    settings: KeyboardSettings,
+    language: KeyboardLanguage,
+    inputFieldMode: InputFieldMode,
+    imeAction: ImeActionType = ImeActionType.ENTER,
+    inlineDecryptPreview: String?,
+    inlineDecryptSecondsLeft: Int,
+    onLanguageChange: (KeyboardLanguage) -> Unit,
+    onCommitText: (String) -> Unit,
+    onBackspace: () -> Unit,
+    onOpenClipboard: () -> Unit,
+    onOpenPasswordVault: () -> Unit,
+    onQuickEncryptOrDecrypt: () -> Unit,
+    onWipeInlineDecrypt: () -> Unit,
+    onOpenThemes: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    var layer by remember(inputFieldMode) {
+        mutableStateOf(
+            if (inputFieldMode == InputFieldMode.NUMBER || inputFieldMode == InputFieldMode.PHONE) {
+                KeyboardLayer.NUMPAD
+            } else {
+                KeyboardLayer.LETTERS
+            }
+        )
+    }
+    var isShifted by remember { mutableStateOf(false) }
+
+    val isPasswordField = inputFieldMode == InputFieldMode.PASSWORD
+
+    val rows = remember(language, layer, isShifted, settings.showNumberRow, inputFieldMode, imeAction) {
+        KeyboardLayouts.getRows(
+            language = language,
+            layer = layer,
+            shifted = isShifted,
+            showNumberRow = settings.showNumberRow,
+            inputFieldMode = inputFieldMode,
+            imeAction = imeAction
+        )
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("live_keyboard_surface"),
+        color = theme.boardBg,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, theme.keyBorderColor),
+        tonalElevation = 4.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            // الشريط العلوي المختصر (الحافظة • كلمات المرور • تشفير • المظهر)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(theme.toolbarBg)
+                        .border(1.dp, theme.keyBorderColor, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 5.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    KeyboardToolbarPill(
+                        label = "الحافظة",
+                        icon = Icons.Rounded.ContentPaste,
+                        theme = theme,
+                        isAccent = false,
+                        testTag = "kb_toolbar_clipboard",
+                        onClick = onOpenClipboard
+                    )
+                    KeyboardToolbarPill(
+                        label = "كلمات المرور",
+                        icon = Icons.Rounded.VpnKey,
+                        theme = theme,
+                        isAccent = false,
+                        testTag = "kb_toolbar_passwords",
+                        onClick = onOpenPasswordVault
+                    )
+                    KeyboardToolbarPill(
+                        label = if (inlineDecryptSecondsLeft > 0) "فك (${inlineDecryptSecondsLeft}ث)" else "تشفير",
+                        icon = Icons.Rounded.EnhancedEncryption,
+                        theme = theme,
+                        isAccent = true,
+                        testTag = "kb_toolbar_crypto",
+                        onClick = onQuickEncryptOrDecrypt
+                    )
+                    Spacer(Modifier.weight(1f))
+                    KeyboardToolbarPill(
+                        label = "المظهر",
+                        icon = Icons.Rounded.Palette,
+                        theme = theme,
+                        isAccent = false,
+                        testTag = "kb_toolbar_theme",
+                        onClick = onOpenThemes
+                    )
+                }
+
+                AnimatedVisibility(visible = inlineDecryptPreview != null) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("kb_decrypt_preview_card"),
+                        color = theme.popupBg,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, theme.accentColor)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "معاينة مؤقتة (تختفي خلال ${inlineDecryptSecondsLeft} ثانية)",
+                                    color = theme.popupTextColor,
+                                    fontFamily = CairoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.5.sp
+                                )
+                                Text(
+                                    text = inlineDecryptPreview.orEmpty(),
+                                    color = theme.keyTextColor,
+                                    fontFamily = CairoFontFamily,
+                                    fontSize = 13.5.sp,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                onClick = onWipeInlineDecrypt,
+                                modifier = Modifier.testTag("kb_decrypt_instant_wipe_btn"),
+                                color = theme.accentColor,
+                                contentColor = theme.onAccentColor,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "مسح فوري",
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "مسح فوري",
+                                        fontFamily = CairoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.5.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // صفوف المفاتيح
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                val baseHeight = settings.keyHeightPreset.keyHeightDp.dp
+                val numRowHeight = (settings.keyHeightPreset.keyHeightDp * 0.78f).toInt().dp
+
+                rows.forEachIndexed { rowIdx, row ->
+                    val isNumberRow = settings.showNumberRow &&
+                        layer == KeyboardLayer.LETTERS &&
+                        rowIdx == 0
+                    val rowHeight = if (isNumberRow) numRowHeight else baseHeight
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(rowHeight),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        row.forEach { key ->
+                            InteractiveKeyCap(
+                                key = key,
+                                theme = theme,
+                                isNumberRow = isNumberRow,
+                                showPreviewPopup = !isPasswordField && settings.keyPopupPreview,
+                                allowVariantPopup = !isPasswordField,
+                                modifier = Modifier.weight(key.weight),
+                                onTap = {
+                                    if (settings.hapticFeedback) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    when (key.action) {
+                                        KeyAction.CHAR, KeyAction.SPACE, KeyAction.ENTER -> {
+                                            onCommitText(key.output)
+                                            if (isShifted && language == KeyboardLanguage.ENGLISH) {
+                                                isShifted = false
+                                            }
+                                        }
+
+                                        KeyAction.BACKSPACE -> onBackspace()
+                                        KeyAction.SHIFT -> isShifted = !isShifted
+                                        KeyAction.SWITCH_LANG -> {
+                                            onLanguageChange(language.toggle())
+                                            layer = KeyboardLayer.LETTERS
+                                            isShifted = false
+                                        }
+
+                                        KeyAction.SYMBOLS_TOGGLE -> {
+                                            layer = if (layer == KeyboardLayer.LETTERS) {
+                                                KeyboardLayer.SYMBOLS_1
+                                            } else {
+                                                KeyboardLayer.LETTERS
+                                            }
+                                            isShifted = false
+                                        }
+
+                                        KeyAction.SYMBOLS_MORE -> {
+                                            layer = if (layer == KeyboardLayer.SYMBOLS_1) {
+                                                KeyboardLayer.SYMBOLS_2
+                                            } else {
+                                                KeyboardLayer.SYMBOLS_1
+                                            }
+                                        }
+                                    }
+                                },
+                                onRepeatBackspace = { onBackspace() },
+                                onSelectVariant = { variant ->
+                                    if (settings.hapticFeedback) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
+                                    onCommitText(variant)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyboardToolbarPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    theme: KeyboardThemeSpec,
+    isAccent: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.testTag(testTag),
+        color = if (isAccent) theme.accentColor else theme.keyBg,
+        contentColor = if (isAccent) theme.onAccentColor else theme.keyTextColor,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, if (isAccent) theme.accentColor else theme.keyBorderColor)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = label,
+                fontFamily = CairoFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 10.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun InteractiveKeyCap(
+    key: KeySpec,
+    theme: KeyboardThemeSpec,
+    isNumberRow: Boolean,
+    showPreviewPopup: Boolean,
+    allowVariantPopup: Boolean,
+    modifier: Modifier = Modifier,
+    onTap: () -> Unit,
+    onRepeatBackspace: () -> Unit,
+    onSelectVariant: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var isPressed by remember { mutableStateOf(false) }
+    var showVariants by remember { mutableStateOf(false) }
+
+    val bgColor = when {
+        isPressed -> theme.keyPressedBg
+        key.isAccent -> theme.accentColor
+        key.isActionStyle -> theme.actionKeyBg
+        else -> theme.keyBg
+    }
+    val fgColor = when {
+        isPressed || key.isAccent -> theme.onAccentColor
+        else -> theme.keyTextColor
+    }
+
+    Box(
+        modifier = modifier
+            .height(54.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(bgColor)
+            .border(0.8.dp, theme.keyBorderColor, RoundedCornerShape(9.dp))
+            .pointerInput(key, allowVariantPopup) {
+                detectTapGestures(
+                    onPress = {
+                        isPressed = true
+                        var repeatJob: Job? = null
+                        if (key.action == KeyAction.BACKSPACE) {
+                            repeatJob = scope.launch {
+                                delay(320L)
+                                while (isActive) {
+                                    onRepeatBackspace()
+                                    delay(55L)
+                                }
+                            }
+                        }
+                        tryAwaitRelease()
+                        repeatJob?.cancel()
+                        isPressed = false
+                    },
+                    onTap = { onTap() },
+                    onLongPress = {
+                        if (allowVariantPopup && key.popupVariants.isNotEmpty()) {
+                            showVariants = true
+                        }
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        when (key.action) {
+            KeyAction.BACKSPACE -> Icon(
+                imageVector = Icons.Rounded.Backspace,
+                contentDescription = "حذف",
+                tint = fgColor,
+                modifier = Modifier.size(18.dp)
+            )
+
+            KeyAction.ENTER -> {
+                if (key.label == "⏎") {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardReturn,
+                        contentDescription = "إدخال",
+                        tint = fgColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                } else {
+                    Text(
+                        text = key.label,
+                        color = fgColor,
+                        fontFamily = CairoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.5.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            KeyAction.SWITCH_LANG -> Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Language,
+                    contentDescription = "تبديل اللغة",
+                    tint = fgColor,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = key.label,
+                    color = fgColor,
+                    fontFamily = CairoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp
+                )
+            }
+
+            else -> Text(
+                text = key.label,
+                color = fgColor,
+                fontFamily = CairoFontFamily,
+                fontWeight = if (key.action == KeyAction.SPACE) FontWeight.Medium else FontWeight.SemiBold,
+                fontSize = when {
+                    key.action == KeyAction.SPACE -> 11.sp
+                    key.label.length > 2 -> 11.sp
+                    isNumberRow -> 13.sp
+                    else -> 15.sp
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        if (allowVariantPopup && key.popupVariants.isNotEmpty()) {
+            Text(
+                text = key.popupVariants.first(),
+                color = theme.secondaryTextColor,
+                fontSize = 8.sp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 2.dp, top = 1.dp)
+            )
+        }
+
+        if (showPreviewPopup && isPressed && key.action == KeyAction.CHAR && !showVariants) {
+            Popup(
+                alignment = Alignment.TopCenter,
+                offset = IntOffset(0, -135)
+            ) {
+                AnimatedVisibility(
+                    visible = true,
+                    enter = fadeIn() + scaleIn(),
+                    exit = fadeOut() + scaleOut()
+                ) {
+                    Surface(
+                        color = theme.popupBg,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.2.dp, theme.accentColor),
+                        shadowElevation = 8.dp
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = key.label,
+                                color = theme.popupTextColor,
+                                fontFamily = CairoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 22.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (allowVariantPopup && showVariants && key.popupVariants.isNotEmpty()) {
+            Popup(
+                alignment = Alignment.TopCenter,
+                offset = IntOffset(0, -140),
+                onDismissRequest = { showVariants = false }
+            ) {
+                Surface(
+                    color = theme.popupBg,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.2.dp, theme.accentColor),
+                    shadowElevation = 10.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        key.popupVariants.forEach { variant ->
+                            Surface(
+                                onClick = {
+                                    onSelectVariant(variant)
+                                    showVariants = false
+                                },
+                                color = theme.keyBg,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, theme.keyBorderColor)
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(38.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = variant,
+                                        color = theme.popupTextColor,
+                                        fontFamily = CairoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 17.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

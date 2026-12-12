@@ -1,0 +1,467 @@
+package com.example.keyboard
+
+import android.view.inputmethod.EditorInfo
+
+enum class KeyboardLanguage(val id: String, val labelAr: String, val shortBadge: String) {
+    ARABIC("ar", "العربية", "ع"),
+    ENGLISH("en", "الإنجليزية", "EN");
+
+    fun toggle(): KeyboardLanguage = if (this == ARABIC) ENGLISH else ARABIC
+
+    companion object {
+        fun fromId(id: String?): KeyboardLanguage =
+            entries.firstOrNull { it.id == id } ?: ARABIC
+    }
+}
+
+enum class KeyboardLayer {
+    LETTERS,
+    SYMBOLS_1,
+    SYMBOLS_2,
+    NUMPAD
+}
+
+enum class InputFieldMode {
+    TEXT,
+    NUMBER,
+    PHONE,
+    EMAIL,
+    URI,
+    PASSWORD
+}
+
+enum class ImeActionType(val labelAr: String, val editorActionId: Int) {
+    ENTER("⏎", EditorInfo.IME_ACTION_NONE),
+    SEARCH("بحث", EditorInfo.IME_ACTION_SEARCH),
+    SEND("إرسال", EditorInfo.IME_ACTION_SEND),
+    NEXT("التالي", EditorInfo.IME_ACTION_NEXT),
+    DONE("تم", EditorInfo.IME_ACTION_DONE),
+    GO("انتقال", EditorInfo.IME_ACTION_GO),
+    PREVIOUS("السابق", EditorInfo.IME_ACTION_PREVIOUS);
+
+    companion object {
+        fun fromEditorInfo(info: EditorInfo?): ImeActionType {
+            if (info == null) return ENTER
+            if ((info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) {
+                return ENTER
+            }
+            return when (info.imeOptions and EditorInfo.IME_MASK_ACTION) {
+                EditorInfo.IME_ACTION_SEARCH -> SEARCH
+                EditorInfo.IME_ACTION_SEND -> SEND
+                EditorInfo.IME_ACTION_NEXT -> NEXT
+                EditorInfo.IME_ACTION_DONE -> DONE
+                EditorInfo.IME_ACTION_GO -> GO
+                EditorInfo.IME_ACTION_PREVIOUS -> PREVIOUS
+                else -> ENTER
+            }
+        }
+    }
+}
+
+enum class KeyHeightPreset(val id: String, val labelAr: String, val keyHeightDp: Int) {
+    COMPACT("compact", "مدمج", 42),
+    STANDARD("standard", "قياسي", 48),
+    COMFORT("comfort", "مريح", 54);
+
+    companion object {
+        fun fromId(id: String?): KeyHeightPreset =
+            entries.firstOrNull { it.id == id } ?: STANDARD
+    }
+}
+
+enum class KeyAction {
+    CHAR,
+    SHIFT,
+    BACKSPACE,
+    SPACE,
+    ENTER,
+    SWITCH_LANG,
+    SYMBOLS_TOGGLE,
+    SYMBOLS_MORE
+}
+
+data class KeySpec(
+    val label: String,
+    val output: String = label,
+    val action: KeyAction = KeyAction.CHAR,
+    val weight: Float = 1f,
+    val isAccent: Boolean = false,
+    val isActionStyle: Boolean = false,
+    val popupVariants: List<String> = emptyList()
+)
+
+/**
+ * محرك تخطيط لوحة المفاتيح الرسمية للنظام:
+ * - العربية الكاملة (28 حرفاً) مع الضغط المطول للهمزات (أ، إ، آ، ؤ، ئ، ة، ى) والتشكيل الكامل.
+ * - الإنجليزية (QWERTY) والرموز والأرقام.
+ * - أوضاع الإدخال المتخصصة: الأرقام/الهاتف (NUMPAD)، البريد الإلكتروني (@/.com)، الروابط (/ و .com)، وكلمات المرور.
+ * - دعم جميع أزرار IME Actions (بحث، إرسال، التالي، تم، انتقال، السابق).
+ */
+object KeyboardLayouts {
+
+    private val arabicVariants: Map<String, List<String>> = mapOf(
+        "ا" to listOf("أ", "إ", "آ", "ٱ", "ى", "ـ"),
+        "ل" to listOf("لا", "لأ", "لإ", "لآ"),
+        "و" to listOf("ؤ", "ُ", "ٌ"),
+        "ي" to listOf("ئ", "ى", "ِ", "ٍ"),
+        "ه" to listOf("ة", "َ", "ً"),
+        "ة" to listOf("ه", "َ", "ً", "ُ", "ِ"),
+        "ئ" to listOf("ء", "ؤ", "أ", "إ", "آ"),
+        "ؤ" to listOf("ء", "ئ", "و"),
+        "ض" to listOf("َ", "ً"),
+        "ص" to listOf("ُ", "ٌ"),
+        "ث" to listOf("ِ", "ٍ"),
+        "ق" to listOf("ّ", "ْ", "ـ"),
+        "ت" to listOf("ة", "ث", "ّ"),
+        "ن" to listOf("ً", "ٌ", "ٍ"),
+        "م" to listOf("ّ", "ْ", "ـ"),
+        "د" to listOf("ذ", "َ", "ُ", "ِ"),
+        "ر" to listOf("ز", "ّ", "ْ"),
+        "س" to listOf("ش", "ص", "ْ"),
+        "ج" to listOf("چ", "ح", "خ"),
+        "ب" to listOf("پ"),
+        "ف" to listOf("ڤ"),
+        "ك" to listOf("گ"),
+        "." to listOf("؟", "!", "،", "؛", ":", "-", "_", "«", "»"),
+        "،" to listOf("؛", "؟", "!", "ـ", "َ", "ُ", "ِ", "ّ", "ْ")
+    )
+
+    private val englishVariants: Map<String, List<String>> = mapOf(
+        "q" to listOf("1"),
+        "w" to listOf("2"),
+        "e" to listOf("3", "é", "è"),
+        "r" to listOf("4"),
+        "t" to listOf("5"),
+        "y" to listOf("6"),
+        "u" to listOf("7", "ü", "ú"),
+        "i" to listOf("8", "í"),
+        "o" to listOf("9", "ó", "ö"),
+        "p" to listOf("0"),
+        "a" to listOf("@", "á", "à"),
+        "s" to listOf("$", "ß"),
+        "." to listOf("?", "!", ",", ":", ";", "-", "_", "@", "#")
+    )
+
+    fun getNumberRow(language: KeyboardLanguage): List<KeySpec> {
+        val digits = if (language == KeyboardLanguage.ARABIC) {
+            listOf("١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩", "٠")
+        } else {
+            listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+        }
+        val altDigits = if (language == KeyboardLanguage.ARABIC) {
+            listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+        } else {
+            listOf("١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩", "٠")
+        }
+        return digits.mapIndexed { idx, d ->
+            KeySpec(label = d, output = d, popupVariants = listOf(altDigits[idx]))
+        }
+    }
+
+    fun getRows(
+        language: KeyboardLanguage,
+        layer: KeyboardLayer,
+        shifted: Boolean,
+        showNumberRow: Boolean,
+        inputFieldMode: InputFieldMode = InputFieldMode.TEXT,
+        imeAction: ImeActionType = ImeActionType.ENTER
+    ): List<List<KeySpec>> {
+        if (layer == KeyboardLayer.NUMPAD) {
+            return numpadRows(
+                isPhone = inputFieldMode == InputFieldMode.PHONE,
+                imeAction = imeAction
+            )
+        }
+
+        val rows = mutableListOf<List<KeySpec>>()
+        if (showNumberRow && layer == KeyboardLayer.LETTERS) {
+            rows.add(getNumberRow(language))
+        }
+
+        when (layer) {
+            KeyboardLayer.LETTERS -> {
+                if (language == KeyboardLanguage.ARABIC) {
+                    rows.addAll(arabicLetterRows(shifted))
+                } else {
+                    rows.addAll(englishLetterRows(shifted))
+                }
+            }
+
+            KeyboardLayer.SYMBOLS_1 -> rows.addAll(symbolsPage1(language))
+            KeyboardLayer.SYMBOLS_2 -> rows.addAll(symbolsPage2(language))
+            KeyboardLayer.NUMPAD -> Unit
+        }
+
+        rows.add(bottomRow(language, layer, inputFieldMode, imeAction))
+        return rows
+    }
+
+    private fun numpadRows(isPhone: Boolean, imeAction: ImeActionType): List<List<KeySpec>> {
+        val r1 = listOf(
+            KeySpec("1"), KeySpec("2"), KeySpec("3"),
+            KeySpec("-", isActionStyle = true)
+        )
+        val r2 = listOf(
+            KeySpec("4"), KeySpec("5"), KeySpec("6"),
+            KeySpec(if (isPhone) "+" else ".", isActionStyle = true)
+        )
+        val r3 = listOf(
+            KeySpec("7"), KeySpec("8"), KeySpec("9"),
+            KeySpec("⌫", action = KeyAction.BACKSPACE, isActionStyle = true)
+        )
+        val r4 = listOf(
+            KeySpec(if (isPhone) "*" else ",", isActionStyle = true),
+            KeySpec("0", popupVariants = listOf("+")),
+            KeySpec(
+                label = if (isPhone) "#" else "مسافة",
+                output = if (isPhone) "#" else " ",
+                isActionStyle = true
+            ),
+            KeySpec(
+                label = imeAction.labelAr,
+                output = "\n",
+                action = KeyAction.ENTER,
+                isAccent = true,
+                isActionStyle = true
+            )
+        )
+        return listOf(r1, r2, r3, r4)
+    }
+
+    private fun arabicLetterRows(shifted: Boolean): List<List<KeySpec>> {
+        if (shifted) {
+            val r1 = listOf("َ", "ً", "ُ", "ٌ", "ِ", "ٍ", "ْ", "ّ", "ـ", "آ", "أ", "إ")
+                .map { KeySpec(label = it, output = it) }
+            val r2 = listOf("لا", "لأ", "لإ", "لآ", "ء", "ؤ", "ئ", "ى", "ة", "«", "»")
+                .map { KeySpec(label = it, output = it) }
+            val r3 = buildList {
+                add(
+                    KeySpec(
+                        label = "تشكيل",
+                        action = KeyAction.SHIFT,
+                        weight = 1.45f,
+                        isAccent = true,
+                        isActionStyle = true
+                    )
+                )
+                listOf("؟", "!", "؛", ":", "،", "-", "(", ")", "\"").forEach {
+                    add(KeySpec(label = it, output = it))
+                }
+                add(
+                    KeySpec(
+                        label = "⌫",
+                        action = KeyAction.BACKSPACE,
+                        weight = 1.45f,
+                        isActionStyle = true
+                    )
+                )
+            }
+            return listOf(r1, r2, r3)
+        }
+
+        val r1 = listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "د")
+            .map { ch -> KeySpec(label = ch, output = ch, popupVariants = arabicVariants[ch].orEmpty()) }
+        val r2 = listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط")
+            .map { ch -> KeySpec(label = ch, output = ch, popupVariants = arabicVariants[ch].orEmpty()) }
+        val r3 = buildList {
+            add(
+                KeySpec(
+                    label = "⇧",
+                    action = KeyAction.SHIFT,
+                    weight = 1.35f,
+                    isActionStyle = true
+                )
+            )
+            listOf("ذ", "ظ", "ز", "و", "ة", "ى", "ر", "ؤ", "ئ").forEach { ch ->
+                add(KeySpec(label = ch, output = ch, popupVariants = arabicVariants[ch].orEmpty()))
+            }
+            add(
+                KeySpec(
+                    label = "⌫",
+                    action = KeyAction.BACKSPACE,
+                    weight = 1.35f,
+                    isActionStyle = true
+                )
+            )
+        }
+        return listOf(r1, r2, r3)
+    }
+
+    private fun englishLetterRows(shifted: Boolean): List<List<KeySpec>> {
+        val t: (String) -> String = { if (shifted) it.uppercase() else it }
+        val r1 = listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p").map { ch ->
+            KeySpec(label = t(ch), output = t(ch), popupVariants = englishVariants[ch].orEmpty())
+        }
+        val r2 = listOf("a", "s", "d", "f", "g", "h", "j", "k", "l").map { ch ->
+            KeySpec(label = t(ch), output = t(ch), popupVariants = englishVariants[ch].orEmpty())
+        }
+        val r3 = buildList {
+            add(
+                KeySpec(
+                    label = if (shifted) "⬆" else "⇧",
+                    action = KeyAction.SHIFT,
+                    weight = 1.45f,
+                    isAccent = shifted,
+                    isActionStyle = true
+                )
+            )
+            listOf("z", "x", "c", "v", "b", "n", "m").forEach { ch ->
+                add(KeySpec(label = t(ch), output = t(ch)))
+            }
+            add(
+                KeySpec(
+                    label = "⌫",
+                    action = KeyAction.BACKSPACE,
+                    weight = 1.45f,
+                    isActionStyle = true
+                )
+            )
+        }
+        return listOf(r1, r2, r3)
+    }
+
+    private fun symbolsPage1(language: KeyboardLanguage): List<List<KeySpec>> {
+        val r1 = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+            .map { KeySpec(label = it, output = it) }
+        val r2 = listOf("@", "#", "$", "_", "&", "-", "+", "(", ")", "/")
+            .map { KeySpec(label = it, output = it) }
+        val r3 = buildList {
+            add(
+                KeySpec(
+                    label = "=\\<",
+                    action = KeyAction.SYMBOLS_MORE,
+                    weight = 1.45f,
+                    isActionStyle = true
+                )
+            )
+            val punctuation = if (language == KeyboardLanguage.ARABIC) {
+                listOf("*", "\"", "'", ":", "؛", "!", "؟")
+            } else {
+                listOf("*", "\"", "'", ":", ";", "!", "?")
+            }
+            punctuation.forEach { add(KeySpec(label = it, output = it)) }
+            add(
+                KeySpec(
+                    label = "⌫",
+                    action = KeyAction.BACKSPACE,
+                    weight = 1.45f,
+                    isActionStyle = true
+                )
+            )
+        }
+        return listOf(r1, r2, r3)
+    }
+
+    private fun symbolsPage2(language: KeyboardLanguage): List<List<KeySpec>> {
+        val r1 = listOf("~", "`", "|", "•", "√", "π", "÷", "×", "§", "∆")
+            .map { KeySpec(label = it, output = it) }
+        val r2 = listOf("£", "€", "﷼", "¢", "^", "°", "=", "{", "}", "\\")
+            .map { KeySpec(label = it, output = it) }
+        val r3 = buildList {
+            add(
+                KeySpec(
+                    label = if (language == KeyboardLanguage.ARABIC) "١٢٣" else "123",
+                    action = KeyAction.SYMBOLS_MORE,
+                    weight = 1.45f,
+                    isActionStyle = true
+                )
+            )
+            listOf("%", "©", "®", "™", "✓", "[", "]").forEach {
+                add(KeySpec(label = it, output = it))
+            }
+            add(
+                KeySpec(
+                    label = "⌫",
+                    action = KeyAction.BACKSPACE,
+                    weight = 1.45f,
+                    isActionStyle = true
+                )
+            )
+        }
+        return listOf(r1, r2, r3)
+    }
+
+    private fun bottomRow(
+        language: KeyboardLanguage,
+        layer: KeyboardLayer,
+        inputFieldMode: InputFieldMode,
+        imeAction: ImeActionType
+    ): List<KeySpec> {
+        val symLabel = when {
+            layer != KeyboardLayer.LETTERS -> if (language == KeyboardLanguage.ARABIC) "أ ب ج" else "ABC"
+            language == KeyboardLanguage.ARABIC -> "١٢٣"
+            else -> "123"
+        }
+
+        val leftUtilityKey = when (inputFieldMode) {
+            InputFieldMode.EMAIL -> KeySpec(label = "@", output = "@", weight = 0.9f, isActionStyle = true)
+            InputFieldMode.URI -> KeySpec(label = "/", output = "/", weight = 0.9f, isActionStyle = true)
+            else -> {
+                val comma = if (language == KeyboardLanguage.ARABIC) "،" else ","
+                KeySpec(
+                    label = comma,
+                    output = comma,
+                    weight = 0.85f,
+                    isActionStyle = true,
+                    popupVariants = arabicVariants[comma].orEmpty()
+                )
+            }
+        }
+
+        val rightUtilityKey = when (inputFieldMode) {
+            InputFieldMode.EMAIL, InputFieldMode.URI -> KeySpec(
+                label = ".com",
+                output = ".com",
+                weight = 1.05f,
+                isActionStyle = true,
+                popupVariants = listOf(".net", ".org", ".sa", ".ae", ".io")
+            )
+
+            else -> KeySpec(
+                label = ".",
+                output = ".",
+                weight = 0.85f,
+                isActionStyle = true,
+                popupVariants = if (language == KeyboardLanguage.ARABIC) {
+                    arabicVariants["."].orEmpty()
+                } else {
+                    englishVariants["."].orEmpty()
+                }
+            )
+        }
+
+        val spaceLabel = if (language == KeyboardLanguage.ARABIC) "العربية • درع" else "English • Shield"
+        val langLabel = if (language == KeyboardLanguage.ARABIC) "EN" else "ع"
+
+        return listOf(
+            KeySpec(
+                label = symLabel,
+                action = KeyAction.SYMBOLS_TOGGLE,
+                weight = 1.4f,
+                isActionStyle = true
+            ),
+            KeySpec(
+                label = langLabel,
+                action = KeyAction.SWITCH_LANG,
+                weight = 1.1f,
+                isActionStyle = true
+            ),
+            leftUtilityKey,
+            KeySpec(
+                label = spaceLabel,
+                output = " ",
+                action = KeyAction.SPACE,
+                weight = if (inputFieldMode == InputFieldMode.EMAIL || inputFieldMode == InputFieldMode.URI) 3.4f else 3.85f
+            ),
+            rightUtilityKey,
+            KeySpec(
+                label = imeAction.labelAr,
+                output = "\n",
+                action = KeyAction.ENTER,
+                weight = 1.55f,
+                isAccent = true,
+                isActionStyle = true
+            )
+        )
+    }
+}
