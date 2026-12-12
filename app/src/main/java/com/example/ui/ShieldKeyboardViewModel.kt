@@ -12,6 +12,8 @@ import com.example.crypto.KeyVaultSnapshot
 import com.example.crypto.LocalCryptoEngine
 import com.example.crypto.VolatileSessionVault
 import com.example.data.ClipboardClip
+import com.example.data.DictionaryStats
+import com.example.data.OfflineSuggestionEngine
 import com.example.data.KeyboardPreferencesRepository
 import com.example.data.KeyboardSettings
 import com.example.data.PasswordEntry
@@ -46,7 +48,8 @@ enum class ActivePopup {
     CRYPTO_WORKBENCH,
     THEMES,
     SETTINGS,
-    AUDIT
+    AUDIT,
+    DICTIONARY_FEED
 }
 
 data class CryptoWorkbenchState(
@@ -71,6 +74,7 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
         VaultLockManager.initialize(ctx)
         KeyVaultManager.refresh(ctx)
         PrivateClipboardRepository.refreshAll(ctx)
+        refreshDictionaryStats()
     }
 
     val settings: StateFlow<KeyboardSettings> = prefsRepo.settingsFlow.stateIn(
@@ -121,6 +125,9 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
     private val _cryptoState = MutableStateFlow(CryptoWorkbenchState())
     val cryptoState: StateFlow<CryptoWorkbenchState> = _cryptoState.asStateFlow()
 
+    private val _dictionaryStats = MutableStateFlow(DictionaryStats())
+    val dictionaryStats: StateFlow<DictionaryStats> = _dictionaryStats.asStateFlow()
+
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
@@ -161,6 +168,7 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
             }
 
             ActivePopup.AUDIT -> refreshStatus()
+            ActivePopup.DICTIONARY_FEED -> refreshDictionaryStats()
             else -> Unit
         }
         _activePopup.value = popup
@@ -276,6 +284,46 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
 
     fun deleteClip(clipId: String, encryptedTab: Boolean) {
         PrivateClipboardRepository.deleteClip(getApplication(), clipId, encryptedTab)
+    }
+
+    fun updateClipContent(clipId: String, newContent: String, encryptedTab: Boolean) {
+        if (PrivateClipboardRepository.updateClipContent(getApplication(), clipId, newContent, encryptedTab)) {
+            _snackbarMessage.value = "تم تحديث النص بنجاح"
+        }
+    }
+
+    fun moveClipBetweenTabs(clipId: String, fromEncrypted: Boolean) {
+        if (PrivateClipboardRepository.moveClipBetweenTabs(getApplication(), clipId, fromEncrypted)) {
+            _snackbarMessage.value = if (fromEncrypted) "تم نقل النص إلى الحافظة العامة" else "تم قفل النص ونقله إلى الحافظة المقفلة"
+        }
+    }
+
+    // --- تغذية القاموس الأوفلاين ---
+
+    fun refreshDictionaryStats() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _dictionaryStats.value = OfflineSuggestionEngine.getStats(getApplication())
+        }
+    }
+
+    fun feedDictionaryText(rawText: String) {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            val (wAdded, lAdded) = withContext(Dispatchers.IO) {
+                OfflineSuggestionEngine.feedText(getApplication(), trimmed)
+            }
+            refreshDictionaryStats()
+            _snackbarMessage.value = "تمت تغذية القاموس: $wAdded كلمة جديدة و $lAdded رابط سياقي"
+        }
+    }
+
+    fun clearDictionaryFeed() {
+        viewModelScope.launch(Dispatchers.IO) {
+            OfflineSuggestionEngine.clearUserFeed(getApplication())
+            _dictionaryStats.value = OfflineSuggestionEngine.getStats(getApplication())
+        }
+        _snackbarMessage.value = "تم مسح التغذية اليدوية مع الإبقاء على القاموس المدمج"
     }
 
     // --- مساحة التجربة الحية ---
@@ -538,5 +586,21 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
 
     fun updateClearSystemClipboardAfterEncryptedSave(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.updateClearSystemClipboardAfterEncryptedSave(enabled) }
+    }
+
+    fun updateArabicLayout(layoutId: String) {
+        viewModelScope.launch { prefsRepo.updateArabicLayout(layoutId) }
+    }
+
+    fun updateKeyboardFont(fontId: String) {
+        viewModelScope.launch { prefsRepo.updateKeyboardFont(fontId) }
+    }
+
+    fun updateSoundEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.updateSoundEnabled(enabled) }
+    }
+
+    fun updateSuggestionsEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.updateSuggestionsEnabled(enabled) }
     }
 }

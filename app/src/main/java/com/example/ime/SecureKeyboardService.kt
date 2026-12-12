@@ -21,6 +21,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
@@ -116,6 +117,24 @@ class SecureKeyboardService : InputMethodService() {
     private var selectedVariantIndex: Int = 0
     private var viewingClip: ClipboardClip? = null
     private var viewingClipEncryptedTab: Boolean = false
+    private var isSearchingVault: Boolean = false
+    private var isTypingCryptoDraft: Boolean = false
+    private var leftMenuPopup: PopupWindow? = null
+
+    private var clipboardManager: ClipboardManager? = null
+    private var recentCopiedText: String? = null
+    private var recentCopiedAtMs: Long = 0L
+    private var lastSeenClipSignature: String = ""
+    private var recentClipDismissed: Boolean = false
+    private val clipBannerTimeoutMs: Long = 90_000L
+    private val clipExpiryRunnable = Runnable {
+        recentCopiedText = null
+        recentClipDismissed = true
+        buildToolbar()
+    }
+    private val clipChangedListener = ClipboardManager.OnPrimaryClipChangedListener {
+        captureRecentClipboard(fromListener = true)
+    }
 
     private enum class PanelMode {
         NONE,
@@ -152,6 +171,8 @@ class SecureKeyboardService : InputMethodService() {
         arabicTypeface = runCatching { ResourcesCompat.getFont(this, R.font.cairo) }.getOrNull()
         ibmArabicTypeface = runCatching { ResourcesCompat.getFont(this, R.font.ibm_plex_sans_arabic) }.getOrNull()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        runCatching { clipboardManager?.addPrimaryClipChangedListener(clipChangedListener) }
         serviceScope.launch(Dispatchers.IO) {
             OfflineSuggestionEngine.ensureLoaded(applicationContext)
         }
@@ -316,6 +337,9 @@ class SecureKeyboardService : InputMethodService() {
         }
 
         clearTransientInlineState()
+        if (inputFieldMode != InputFieldMode.PASSWORD) {
+            captureRecentClipboard(fromListener = false)
+        }
         rebuildKeyboardUi()
     }
 
@@ -323,13 +347,47 @@ class SecureKeyboardService : InputMethodService() {
         super.onFinishInputView(finishingInput)
         dismissPopups()
         clearTransientInlineState()
+        serviceScope.launch(Dispatchers.IO) {
+            OfflineSuggestionEngine.flushPendingLearning(applicationContext)
+        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        mainHandler.removeCallbacks(clipExpiryRunnable)
+        runCatching { clipboardManager?.removePrimaryClipChangedListener(clipChangedListener) }
         dismissPopups()
         clearTransientInlineState()
         serviceScope.cancel()
+    }
+
+    private fun captureRecentClipboard(fromListener: Boolean) {
+        if (inputFieldMode == InputFieldMode.PASSWORD) return
+        val text = runCatching {
+            val clip = clipboardManager?.primaryClip
+            if (clip != null && clip.itemCount > 0) {
+                clip.getItemAt(0).coerceToText(this)?.toString()?.trim()
+            } else null
+        }.getOrNull()
+        if (text.isNullOrBlank()) return
+        val sig = "${text.length}:${text.hashCode()}"
+        if (sig == lastSeenClipSignature) return
+        lastSeenClipSignature = sig
+        recentCopiedText = text
+        recentCopiedAtMs = System.currentTimeMillis()
+        recentClipDismissed = false
+        mainHandler.removeCallbacks(clipExpiryRunnable)
+        mainHandler.postDelayed(clipExpiryRunnable, clipBannerTimeoutMs)
+        if (fromListener) {
+            mainHandler.post { buildToolbar() }
+        }
+    }
+
+    private fun hasActiveRecentClip(): Boolean {
+        val text = recentCopiedText ?: return false
+        if (text.isBlank() || recentClipDismissed) return false
+        if (inputFieldMode == InputFieldMode.PASSWORD) return false
+        return (System.currentTimeMillis() - recentCopiedAtMs) < clipBannerTimeoutMs
     }
 
     private fun detectInputFieldMode(info: EditorInfo?): InputFieldMode {
@@ -370,6 +428,10 @@ class SecureKeyboardService : InputMethodService() {
         inlineStatusMessage = null
         zeroStringBuilder(inlineInputBuffer)
         zeroStringBuilder(inlinePinBuffer)
+        isSearchingVault = false
+        isTypingCryptoDraft = false
+        viewingClip = null
+        dismissLeftMenu()
         panelMode = PanelMode.NONE
     }
 
@@ -458,6 +520,7 @@ class SecureKeyboardService : InputMethodService() {
             return
         }
 
+        // اليمين: الحافظة + الإعدادات والمظهر
         val clipBtn = createToolbarChip(
             label = "📋 الحافظة",
             highlighted = panelMode == PanelMode.CLIPBOARD_PLAIN || panelMode == PanelMode.CLIPBOARD_ENCRYPTED
@@ -478,39 +541,6 @@ class SecureKeyboardService : InputMethodService() {
             rebuildKeyboardUi()
         }
 
-        val passBtn = createToolbarChip(
-            label = "🔑 خزنة",
-            highlighted = panelMode == PanelMode.PASSWORDS
-        ) {
-            performKeyHaptic(it)
-            if (panelMode == PanelMode.PASSWORDS) {
-                clearTransientInlineState()
-            } else {
-                clearTransientInlineState()
-                VaultLockManager.refreshState(applicationContext)
-                PasswordVaultRepository.loadIfUnlocked(applicationContext)
-                panelMode = PanelMode.PASSWORDS
-            }
-            rebuildKeyboardUi()
-        }
-
-        val cryptoBtn = createToolbarChip(
-            label = if (decryptSecondsLeft > 0) "🔐 فك (${decryptSecondsLeft}ث)" else "🔐 تشفير",
-            highlighted = panelMode == PanelMode.CRYPTO_TOOL || panelMode == PanelMode.CRYPTO_SET_RAM_KEY
-        ) {
-            performKeyHaptic(it)
-            if (panelMode == PanelMode.CRYPTO_TOOL || panelMode == PanelMode.CRYPTO_SET_RAM_KEY) {
-                clearTransientInlineState()
-            } else {
-                clearTransientInlineState()
-                if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
-                    KeyVaultManager.refresh(applicationContext)
-                }
-                panelMode = PanelMode.CRYPTO_TOOL
-            }
-            rebuildKeyboardUi()
-        }
-
         val themeBtn = createToolbarChip(
             label = "🎨",
             highlighted = panelMode == PanelMode.THEMES_AND_SETTINGS
@@ -525,32 +555,115 @@ class SecureKeyboardService : InputMethodService() {
             rebuildKeyboardUi()
         }
 
-        val spacer = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
-        }
-
-        val numpadBtn = createToolbarChip(
-            label = "🔢",
-            highlighted = currentLayer == KeyboardLayer.NUMPAD && panelMode == PanelMode.NONE
-        ) {
-            performKeyHaptic(it)
-            clearTransientInlineState()
-            currentLayer = if (currentLayer == KeyboardLayer.NUMPAD) {
-                KeyboardLayer.LETTERS
-            } else {
-                KeyboardLayer.NUMPAD
-            }
-            isShifted = false
-            isCapsLocked = false
-            rebuildKeyboardUi()
-        }
-
-        toolbar.addView(numpadBtn)
         toolbar.addView(clipBtn)
-        toolbar.addView(passBtn)
-        toolbar.addView(cryptoBtn)
-        toolbar.addView(spacer)
         toolbar.addView(themeBtn)
+
+        // الوسط: شريط لصق النص المنسوخ حديثاً لفترة محددة (90 ثانية)
+        if (hasActiveRecentClip() && panelMode == PanelMode.NONE) {
+            val clipVal = recentCopiedText.orEmpty()
+            val preview = clipVal.replace("\\s+".toRegex(), " ").take(24) + if (clipVal.length > 24) "…" else ""
+            val pasteChip = createToolbarChip(
+                label = "📎 $preview",
+                highlighted = true
+            ) {
+                performKeyHaptic(it)
+                currentInputConnection?.commitText(clipVal, 1)
+                recentClipDismissed = true
+                recentCopiedText = null
+                mainHandler.removeCallbacks(clipExpiryRunnable)
+                buildToolbar()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    setMargins(dp(4), dp(2), dp(2), dp(2))
+                }
+            }
+            val dismissClipBtn = createToolbarChip("✕", highlighted = false) {
+                recentClipDismissed = true
+                recentCopiedText = null
+                mainHandler.removeCallbacks(clipExpiryRunnable)
+                buildToolbar()
+            }
+            toolbar.addView(pasteChip)
+            toolbar.addView(dismissClipBtn)
+        } else {
+            toolbar.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+            })
+        }
+
+        // اليسار: زر منبثق واحد للوصول إلى الخزنة والتشفير بدون ازدحام
+        val isSecurityOpen = panelMode == PanelMode.PASSWORDS ||
+            panelMode == PanelMode.CRYPTO_TOOL ||
+            panelMode == PanelMode.CRYPTO_SET_RAM_KEY
+        val leftMenuBtn = createToolbarChip(
+            label = if (decryptSecondsLeft > 0) "🔐 ${decryptSecondsLeft}ث" else "🔐 ▾",
+            highlighted = isSecurityOpen
+        ) { anchor ->
+            performKeyHaptic(anchor)
+            if (isSecurityOpen) {
+                clearTransientInlineState()
+                rebuildKeyboardUi()
+            } else {
+                showLeftQuickMenu(anchor)
+            }
+        }
+        toolbar.addView(leftMenuBtn)
+    }
+
+    private fun dismissLeftMenu() {
+        runCatching { leftMenuPopup?.dismiss() }
+        leftMenuPopup = null
+    }
+
+    private fun showLeftQuickMenu(anchor: View) {
+        dismissLeftMenu()
+        val menuBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            background = roundedRect(activeTheme.popupBgArgb, dp(12).toFloat(), activeTheme.accentArgb)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+
+        val vaultItem = createToolbarChip("🔑 خزنة كلمات المرور", highlighted = panelMode == PanelMode.PASSWORDS) {
+            dismissLeftMenu()
+            clearTransientInlineState()
+            VaultLockManager.refreshState(applicationContext)
+            PasswordVaultRepository.loadIfUnlocked(applicationContext)
+            panelMode = PanelMode.PASSWORDS
+            rebuildKeyboardUi()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(dp(155), dp(36)).apply { bottomMargin = dp(6) }
+        }
+
+        val cryptoItem = createToolbarChip(
+            if (decryptSecondsLeft > 0) "🔐 فك تشفير (${decryptSecondsLeft}ث)" else "🔐 التشفير السريع",
+            highlighted = panelMode == PanelMode.CRYPTO_TOOL
+        ) {
+            dismissLeftMenu()
+            clearTransientInlineState()
+            if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
+                KeyVaultManager.refresh(applicationContext)
+            }
+            panelMode = PanelMode.CRYPTO_TOOL
+            rebuildKeyboardUi()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(dp(155), dp(36))
+        }
+
+        menuBox.addView(vaultItem)
+        menuBox.addView(cryptoItem)
+
+        val popup = PopupWindow(
+            menuBox,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            true
+        ).apply {
+            isOutsideTouchable = true
+            isClippingEnabled = true
+        }
+        runCatching { popup.showAsDropDown(anchor, 0, dp(4)) }
+        leftMenuPopup = popup
     }
 
     private fun updateSecureWindowFlag() {
@@ -579,7 +692,9 @@ class SecureKeyboardService : InputMethodService() {
         val replaceKeysWithPanel = panelMode == PanelMode.EMOJI ||
             panelMode == PanelMode.THEMES_AND_SETTINGS ||
             (panelMode == PanelMode.CLIPBOARD_PLAIN && viewingClip == null) ||
-            (panelMode == PanelMode.CLIPBOARD_ENCRYPTED && vaultLock.isVaultUnlocked && viewingClip == null)
+            (panelMode == PanelMode.CLIPBOARD_ENCRYPTED && vaultLock.isVaultUnlocked && viewingClip == null) ||
+            (panelMode == PanelMode.PASSWORDS && vaultLock.isVaultUnlocked && !isSearchingVault) ||
+            (panelMode == PanelMode.CRYPTO_TOOL && !isTypingCryptoDraft)
         keysContainer?.visibility = if (replaceKeysWithPanel) View.GONE else View.VISIBLE
         panel.visibility = View.VISIBLE
         panel.setPadding(dp(8), dp(6), dp(8), dp(6))
@@ -599,27 +714,66 @@ class SecureKeyboardService : InputMethodService() {
 
     private fun buildEmojiPanel(panel: LinearLayout) {
         val categories = listOf(
-            "🕒" to (if (recentEmojis.isNotEmpty()) recentEmojis.toList() else listOf("😊", "😂", "❤️", "👍", "🙏", "🔥", "🎉", "🌹")),
+            "🕒" to (if (recentEmojis.isNotEmpty()) recentEmojis.toList() else listOf("😊", "😂", "❤️", "👍", "🙏", "🔥", "🎉", "🌹", "✨", "🤲", "😍", "🥰", "🫡", "💯")),
             "😀" to listOf(
-                "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣", "😊", "😇", "🙂", "😉", "😍", "🥰",
-                "😘", "😋", "😎", "🤩", "🥳", "😏", "😌", "😔", "😢", "😭", "😤", "😡", "🤔", "🫡",
-                "🤗", "🤭", "🤫", "🤐", "😴", "🤒", "🤕", "😷"
-            ),
-            "❤️" to listOf(
-                "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🤎", "💔", "❣️", "💕", "💞", "💓",
-                "💗", "💖", "💘", "💝", "✨", "⭐", "🌟", "💫", "🔥", "💯", "✅", "❌", "⚠️", "🔒"
+                "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "🙃", "😉", "😊", "😇", "🥰",
+                "😍", "🤩", "😘", "😗", "☺️", "😚", "😙", "🥲", "😋", "😛", "😜", "🤪", "😝", "🤑",
+                "🤗", "🤭", "🫢", "🫣", "🤫", "🤔", "🫡", "🤐", "🤨", "😐", "😑", "😶", "😏", "😒",
+                "🙄", "😬", "😮‍💨", "🤥", "😌", "😔", "😪", "🤤", "😴", "😷", "🤒", "🤕", "🤢", "🤮",
+                "🤧", "🥵", "🥶", "🥴", "😵", "🤯", "🤠", "🥳", "🥸", "😎", "🤓", "🧐", "😕", "🫤",
+                "😟", "🙁", "☹️", "😮", "😯", "😲", "😳", "🥺", "🥹", "😦", "😧", "😨", "😰", "😥",
+                "😢", "😭", "😱", "😖", "😣", "😞", "😓", "😩", "😫", "🥱", "😤", "😡", "😠", "🤬"
             ),
             "👍" to listOf(
-                "👍", "👎", "👌", "🤌", "✌️", "🤞", "🤟", "🤘", "🤙", "👏", "🙌", "👐", "🤲", "🤝",
-                "🙏", "💪", "✍️", "👋", "🤚", "🖐️", "✋", "🫶", "☝️", "👆", "👇", "👈", "👉", "👊"
+                "👋", "🤚", "🖐️", "✋", "🖖", "🫱", "🫲", "🫳", "🫴", "👌", "🤌", "🤏", "✌️", "🤞",
+                "🫰", "🤟", "🤘", "🤙", "👈", "👉", "👆", "🖕", "👇", "☝️", "🫵", "👍", "👎", "✊",
+                "👊", "🤛", "🤜", "👏", "🙌", "🫶", "👐", "🤲", "🤝", "🙏", "✍️", "💅", "💪", "🦾",
+                "👂", "👃", "🧠", "👀", "👁️", "👶", "👧", "🧒", "👦", "👩", "🧑", "👨", "👵", "👴",
+                "🧕", "👳", "👮", "👷", "💂", "🕵️", "👩‍⚕️", "👨‍⚕️", "👩‍🎓", "👨‍🎓", "👩‍💻", "👨‍💻", "🧑‍🚀", "🏃"
             ),
-            "🌹" to listOf(
-                "🌹", "🌺", "🌸", "💐", "🌷", "🌻", "🌙", "☀️", "☁️", "🌧️", "⚡", "🎉", "🎊", "🎁",
-                "🏆", "📌", "📎", "📝", "📚", "💻", "📱", "🔑", "🛡️", "☕", "🍵", "🕌", "🕋", "✨"
+            "❤️" to listOf(
+                "❤️", "🩷", "🧡", "💛", "💚", "💙", "🩵", "💜", "🤎", "🖤", "🩶", "🤍", "💔", "❤️‍🔥",
+                "❤️‍🩹", "❣️", "💕", "💞", "💓", "💗", "💖", "💘", "💝", "💟", "☮️", "☪️", "🕉️", "☸️",
+                "✨", "⭐", "🌟", "💫", "⚡", "🔥", "💥", "💢", "💯", "✅", "☑️", "✔️", "❌", "❎",
+                "➕", "➖", "➗", "✖️", "❗", "❓", "‼️", "⁉️", "⚠️", "🚫", "🔒", "🔓", "🔑", "🛡️"
+            ),
+            "🌿" to listOf(
+                "🌹", "🥀", "🌺", "🌸", "🌼", "🌻", "💐", "🌷", "🪻", "🪷", "🌱", "🪴", "🌲", "🌳",
+                "🌴", "🌵", "🌾", "🌿", "☘️", "🍀", "🍁", "🍂", "🍃", "☀️", "🌤️", "⛅", "🌥️", "☁️",
+                "🌦️", "🌧️", "⛈️", "🌩️", "🌨️", "❄️", "🌬️", "💨", "🌈", "🌙", "🌛", "🌜", "🌕", "🌊",
+                "🐶", "🐱", "🐭", "🐹", "🐰", "🦊", "🐻", "🐼", "🦁", "🐯", "🐴", "🦄", "🐝", "🦋",
+                "🦅", "🦉", "🕊️", "🐪", "🐫", "🐘", "🐬", "🐳", "🐢", "🦜", "🦢", "🦩", "🐇", "🦌"
+            ),
+            "☕" to listOf(
+                "🍏", "🍎", "🍐", "🍊", "🍋", "🍌", "🍉", "🍇", "🍓", "🫐", "🍈", "🍒", "🍑", "🥭",
+                "🍍", "🥥", "🥝", "🍅", "🥑", "🍆", "🥦", "🥬", "🥒", "🌶️", "🌽", "🥕", "🧄", "🧅",
+                "🥔", "🍞", "🥐", "🥖", "🫓", "🧀", "🥚", "🍳", "🥞", "🍗", "🍖", "🍔", "🍟", "🍕",
+                "🥪", "🌮", "🌯", "🥙", "🧆", "🥗", "🍲", "🍛", "🍜", "🍝", "🍚", "🍰", "🎂", "🍪",
+                "🍫", "🍯", "🥛", "☕", "🫖", "🍵", "🧃", "🥤", "🧋", "🧊", "🍽️", "🥄", "🍴"
+            ),
+            "⚽" to listOf(
+                "⚽", "🏀", "🏈", "⚾", "🎾", "🏐", "🎱", "🏓", "🏸", "🥊", "🎯", "🎮", "🕹️", "🎲",
+                "♟️", "🧩", "🎨", "🎬", "🎤", "🎧", "🎼", "🎹", "🎸", "🏆", "🥇", "🥈", "🥉", "🏅",
+                "🎉", "🎊", "🎈", "🎁", "🎀", "🕌", "🕋", "🏠", "🏢", "🏥", "🏫", "🏛️", "✈️", "🚗",
+                "🚕", "🚌", "🚆", "🚢", "🚀", "⌚", "📱", "💻", "⌨️", "🖥️", "🖨️", "📷", "📹", "🔋",
+                "🔌", "💡", "🔦", "🕯️", "📚", "📖", "📝", "✏️", "✒️", "📌", "📍", "📎", "✂️", "🗂️"
+            ),
+            "🇾🇪" to listOf(
+                "🇾🇪", "🇸🇦", "🇦🇪", "🇶🇦", "🇰🇼", "🇧🇭", "🇴🇲", "🇪🇬", "🇯🇴", "🇵🇸", "🇱🇧", "🇸🇾", "🇮🇶", "🇸🇩",
+                "🇱🇾", "🇹🇳", "🇩🇿", "🇲🇦", "🇲🇷", "🇸🇴", "🇩🇯", "🇰🇲", "🇹🇷", "🇲🇾", "🇮🇩", "🇵🇰", "🇬🇧", "🇺🇸",
+                "🇫🇷", "🇩🇪", "🇮🇹", "🇪🇸", "🇨🇦", "🇦🇺", "🇯🇵", "🇰🇷", "🇨🇳", "🇮🇳", "🇧🇷", "🇷🇺", "🏁", "🚩"
             ),
             "✦" to ArabicDecorators.decorativeSymbols
         )
 
+        val headerBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val catScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
         val catRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -633,20 +787,21 @@ class SecureKeyboardService : InputMethodService() {
                 }
             )
         }
-        val spacer = View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) }
+        catScroll.addView(catRow)
+
         val closeBtn = createToolbarChip("✕", highlighted = false) {
             clearTransientInlineState()
             rebuildKeyboardUi()
         }
-        catRow.addView(spacer)
-        catRow.addView(closeBtn)
-        panel.addView(catRow)
+        headerBar.addView(catScroll)
+        headerBar.addView(closeBtn)
+        panel.addView(headerBar)
 
         val emojis = categories.getOrElse(selectedEmojiCategory) { categories[1] }.second
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(210)
+                dp(220)
             ).apply { topMargin = dp(3) }
         }
         val grid = LinearLayout(this).apply {
@@ -674,7 +829,7 @@ class SecureKeyboardService : InputMethodService() {
                         commitCharacter(emo)
                         recentEmojis.remove(emo)
                         recentEmojis.addFirst(emo)
-                        while (recentEmojis.size > 16) recentEmojis.removeLast()
+                        while (recentEmojis.size > 21) recentEmojis.removeLast()
                     }
                 }
                 row.addView(cell)
@@ -920,21 +1075,36 @@ class SecureKeyboardService : InputMethodService() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val searchHint = makePanelText(
-            if (inlineInputBuffer.isEmpty()) "بحث سريع: اكتب باللوحة لتصفية الحسابات..."
-            else "بحث: $inlineInputBuffer",
+            when {
+                inlineInputBuffer.isNotEmpty() -> "بحث: $inlineInputBuffer"
+                isSearchingVault -> "اكتب باللوحة لتصفية الحسابات..."
+                else -> "🔑 خزنة كلمات المرور (${savedPasswords.size})"
+            },
             12f,
             true,
             activeTheme.popupTextArgb
         ).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val lockBtn = createToolbarChip("قفل 🔒", highlighted = false) {
+        val searchBtn = createToolbarChip("🔍", highlighted = isSearchingVault) {
+            isSearchingVault = !isSearchingVault
+            if (!isSearchingVault) zeroStringBuilder(inlineInputBuffer)
+            buildInlinePanel()
+        }
+        val lockBtn = createToolbarChip("🔒", highlighted = false) {
             VaultLockManager.lockNow()
+            isSearchingVault = false
             zeroStringBuilder(inlineInputBuffer)
             buildInlinePanel()
         }
+        val closeBtn = createToolbarChip("✕", highlighted = false) {
+            clearTransientInlineState()
+            rebuildKeyboardUi()
+        }
         headerRow.addView(searchHint)
+        headerRow.addView(searchBtn)
         headerRow.addView(lockBtn)
+        headerRow.addView(closeBtn)
         panel.addView(headerRow)
 
         val filtered = PasswordVaultRepository.search(inlineInputBuffer.toString())
@@ -954,8 +1124,8 @@ class SecureKeyboardService : InputMethodService() {
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(135)
-            )
+                if (isSearchingVault) dp(125) else dp(215)
+            ).apply { topMargin = dp(4) }
         }
         val listCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1097,14 +1267,33 @@ class SecureKeyboardService : InputMethodService() {
         }
 
         val activeKeyName = keyVaultSnapshot.activeKey?.name ?: "لا يوجد مفتاح نشط"
-        panel.addView(
+        val topCryptoRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        topCryptoRow.addView(
             makePanelText(
-                "تشفير/فك تشفير AES-256-GCM • المفتاح النشط: $activeKeyName",
-                11.5f,
+                "🔐 التشفير • $activeKeyName",
+                12f,
                 true,
                 activeTheme.popupTextArgb
-            )
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
         )
+        topCryptoRow.addView(
+            createToolbarChip("⌨️", highlighted = isTypingCryptoDraft) {
+                isTypingCryptoDraft = !isTypingCryptoDraft
+                buildInlinePanel()
+            }
+        )
+        topCryptoRow.addView(
+            createToolbarChip("✕", highlighted = false) {
+                clearTransientInlineState()
+                rebuildKeyboardUi()
+            }
+        )
+        panel.addView(topCryptoRow)
 
         val draftPreview = if (inlineInputBuffer.isEmpty()) {
             "اكتب نصاً هنا للتشفير المباشر عبر commitText (أو حدّد نصاً في الحقل)..."
@@ -1727,10 +1916,16 @@ class SecureKeyboardService : InputMethodService() {
                 val words = before.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
                 val prefix = if (endsWithSpace) "" else words.lastOrNull().orEmpty()
                 val prevWord = if (endsWithSpace) words.lastOrNull() else if (words.size >= 2) words[words.size - 2] else null
+                val prevWord2 = if (endsWithSpace) {
+                    if (words.size >= 2) words[words.size - 2] else null
+                } else {
+                    if (words.size >= 3) words[words.size - 3] else null
+                }
                 val list = OfflineSuggestionEngine.suggest(
                     context = applicationContext,
                     prefix = prefix,
                     previousWord = prevWord,
+                    previousWord2 = prevWord2,
                     limit = 3
                 )
                 prefix to list
@@ -1803,6 +1998,17 @@ class SecureKeyboardService : InputMethodService() {
                 }
                 buildKeyRows()
             }
+
+            KeyAction.NUMPAD_TOGGLE -> {
+                currentLayer = if (currentLayer == KeyboardLayer.NUMPAD) {
+                    KeyboardLayer.LETTERS
+                } else {
+                    KeyboardLayer.NUMPAD
+                }
+                isShifted = false
+                isCapsLocked = false
+                buildKeyRows()
+            }
         }
     }
 
@@ -1837,6 +2043,21 @@ class SecureKeyboardService : InputMethodService() {
                     ArabicDecorators.transformChar(text, arabicStyleMode)
                 } else {
                     text
+                }
+                if (out == " " && inputFieldMode == InputFieldMode.TEXT &&
+                    settings.suggestionsEnabled &&
+                    (currentLanguage != KeyboardLanguage.ARABIC || arabicStyleMode == ArabicStyleMode.NORMAL)
+                ) {
+                    val beforeSpace = currentInputConnection?.getTextBeforeCursor(60, 0)?.toString().orEmpty()
+                    val ws = beforeSpace.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                    val lastW = ws.lastOrNull()
+                    if (lastW != null) {
+                        val p1 = if (ws.size >= 2) ws[ws.size - 2] else null
+                        val p2 = if (ws.size >= 3) ws[ws.size - 3] else null
+                        serviceScope.launch(Dispatchers.IO) {
+                            OfflineSuggestionEngine.learnCommittedWord(applicationContext, lastW, p1, p2)
+                        }
+                    }
                 }
                 currentInputConnection?.commitText(out, 1)
                 updateSuggestionStrip()

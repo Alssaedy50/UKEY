@@ -86,7 +86,10 @@ import com.example.crypto.CipherArmorMode
 import com.example.crypto.ExpiryOption
 import com.example.crypto.KeyVaultSnapshot
 import com.example.crypto.LocalCryptoEngine
+import com.example.data.DictionaryStats
 import com.example.data.KeyboardSettings
+import com.example.keyboard.ArabicLayoutPreset
+import com.example.keyboard.KeyboardFontStyle
 import com.example.keyboard.KeyHeightPreset
 import com.example.keyboard.KeyboardLanguage
 import com.example.keyboard.KeyboardThemeSpec
@@ -627,6 +630,8 @@ fun SettingsPopupSheet(
     settings: KeyboardSettings,
     onDismiss: () -> Unit,
     onDefaultLanguageChange: (KeyboardLanguage) -> Unit,
+    onArabicLayoutChange: (String) -> Unit,
+    onKeyboardFontChange: (String) -> Unit,
     onKeyHeightChange: (KeyHeightPreset) -> Unit,
     onDefaultArmorChange: (CipherArmorMode) -> Unit,
     onOptionalAutoDeleteMinutesChange: (Int) -> Unit,
@@ -634,6 +639,8 @@ fun SettingsPopupSheet(
     onShowNumberRowChange: (Boolean) -> Unit,
     onKeyPopupChange: (Boolean) -> Unit,
     onHapticChange: (Boolean) -> Unit,
+    onSoundChange: (Boolean) -> Unit,
+    onSuggestionsChange: (Boolean) -> Unit,
     onScreenShieldChange: (Boolean) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -667,6 +674,26 @@ fun SettingsPopupSheet(
                             selected = settings.defaultLanguage == lang,
                             onClick = { onDefaultLanguageChange(lang) },
                             label = { Text(lang.labelAr) }
+                        )
+                    }
+                }
+
+                SettingChipGroup(title = "ترتيب الأحرف العربية") {
+                    ArabicLayoutPreset.entries.forEach { preset ->
+                        FilterChip(
+                            selected = settings.arabicLayoutId == preset.id,
+                            onClick = { onArabicLayoutChange(preset.id) },
+                            label = { Text(preset.labelAr) }
+                        )
+                    }
+                }
+
+                SettingChipGroup(title = "خط لوحة المفاتيح") {
+                    KeyboardFontStyle.entries.forEach { font ->
+                        FilterChip(
+                            selected = settings.keyboardFontId == font.id,
+                            onClick = { onKeyboardFontChange(font.id) },
+                            label = { Text(font.labelAr) }
                         )
                     }
                 }
@@ -735,6 +762,18 @@ fun SettingsPopupSheet(
                     subtitle = "استجابة خفيفة محلية بدون صلاحيات شبكة",
                     checked = settings.hapticFeedback,
                     onCheckedChange = onHapticChange
+                )
+                SettingSwitchRow(
+                    title = "أصوات النقر على المفاتيح",
+                    subtitle = "صوت خفيف محلي عند الكتابة",
+                    checked = settings.soundEnabled,
+                    onCheckedChange = onSoundChange
+                )
+                SettingSwitchRow(
+                    title = "الاقتراحات والتوقّع الذكي (أوفلاين)",
+                    subtitle = "توقّع الكلمة التالية عبر Trigram وBigram بدون إنترنت",
+                    checked = settings.suggestionsEnabled,
+                    onCheckedChange = onSuggestionsChange
                 )
                 SettingSwitchRow(
                     title = "منع لقطات الشاشة على كامل التطبيق (FLAG_SECURE)",
@@ -897,6 +936,119 @@ private fun AuditCheckRow(title: String, value: String, passed: Boolean) {
                 style = MaterialTheme.typography.bodySmall,
                 color = if (passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
             )
+        }
+    }
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun DictionaryFeedBottomSheet(
+    stats: DictionaryStats,
+    onFeedText: (String) -> Unit,
+    onClearUserFeed: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var inputText by remember { mutableStateOf("") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ModalSheetHeader(
+                    icon = Icons.Rounded.AutoFixHigh,
+                    title = "تغذية القاموس والذكاء الأوفلاين",
+                    subtitle = "ألصق كلمات أو جملاً طويلة ليتعلّمها المحرك (Trigram + Bigram) ويحفظها مشفّرة محلياً",
+                    onClose = onDismiss
+                )
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = true,
+                            onClick = {},
+                            label = { Text("المدمج: ${stats.baseWords} كلمة") }
+                        )
+                        FilterChip(
+                            selected = true,
+                            onClick = {},
+                            label = { Text("روابط مدمجة: ${stats.baseLinks}") }
+                        )
+                        FilterChip(
+                            selected = stats.userWords > 0,
+                            onClick = {},
+                            label = { Text("كلماتك: ${stats.userWords}") }
+                        )
+                        FilterChip(
+                            selected = stats.userLinks > 0,
+                            onClick = {},
+                            label = { Text("روابطك: ${stats.userLinks}") }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = inputText,
+                    onValueChange = { inputText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("ألصق هنا نصاً أو جملاً (حتى آلاف الكلمات)...") },
+                    minLines = 5,
+                    maxLines = 10,
+                    shape = RoundedCornerShape(14.dp)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            if (inputText.isNotBlank()) {
+                                onFeedText(inputText)
+                                inputText = ""
+                            }
+                        },
+                        enabled = inputText.isNotBlank(),
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("تغذية وحفظ مشفّر")
+                    }
+                    if (stats.userWords > 0) {
+                        OutlinedButton(
+                            onClick = onClearUserFeed,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "مسح", modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("مسح تغذيتي")
+                        }
+                    }
+                }
+            }
         }
     }
 }

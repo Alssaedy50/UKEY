@@ -28,6 +28,8 @@ import androidx.compose.material.icons.rounded.KeyboardReturn
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.VpnKey
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import com.example.data.KeyboardSettings
+import com.example.keyboard.ArabicLayoutPreset
 import com.example.keyboard.ImeActionType
 import com.example.keyboard.InputFieldMode
 import com.example.keyboard.KeyAction
@@ -106,14 +109,15 @@ fun InteractiveShieldKeyboard(
 
     val isPasswordField = inputFieldMode == InputFieldMode.PASSWORD
 
-    val rows = remember(language, layer, isShifted, settings.showNumberRow, inputFieldMode, imeAction) {
+    val rows = remember(language, layer, isShifted, settings.showNumberRow, settings.arabicLayoutId, inputFieldMode, imeAction) {
         KeyboardLayouts.getRows(
             language = language,
             layer = layer,
             shifted = isShifted,
             showNumberRow = settings.showNumberRow,
             inputFieldMode = inputFieldMode,
-            imeAction = imeAction
+            imeAction = imeAction,
+            arabicLayoutPreset = ArabicLayoutPreset.fromId(settings.arabicLayoutId)
         )
     }
 
@@ -144,6 +148,7 @@ fun InteractiveShieldKeyboard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
+                    var showSecurityMenu by remember { mutableStateOf(false) }
                     KeyboardToolbarPill(
                         label = "الحافظة",
                         icon = Icons.Rounded.ContentPaste,
@@ -153,23 +158,6 @@ fun InteractiveShieldKeyboard(
                         onClick = onOpenClipboard
                     )
                     KeyboardToolbarPill(
-                        label = "كلمات المرور",
-                        icon = Icons.Rounded.VpnKey,
-                        theme = theme,
-                        isAccent = false,
-                        testTag = "kb_toolbar_passwords",
-                        onClick = onOpenPasswordVault
-                    )
-                    KeyboardToolbarPill(
-                        label = if (inlineDecryptSecondsLeft > 0) "فك (${inlineDecryptSecondsLeft}ث)" else "تشفير",
-                        icon = Icons.Rounded.EnhancedEncryption,
-                        theme = theme,
-                        isAccent = true,
-                        testTag = "kb_toolbar_crypto",
-                        onClick = onQuickEncryptOrDecrypt
-                    )
-                    Spacer(Modifier.weight(1f))
-                    KeyboardToolbarPill(
                         label = "المظهر",
                         icon = Icons.Rounded.Palette,
                         theme = theme,
@@ -177,6 +165,38 @@ fun InteractiveShieldKeyboard(
                         testTag = "kb_toolbar_theme",
                         onClick = onOpenThemes
                     )
+                    Spacer(Modifier.weight(1f))
+                    Box {
+                        KeyboardToolbarPill(
+                            label = if (inlineDecryptSecondsLeft > 0) "فك (${inlineDecryptSecondsLeft}ث)" else "الأمان ▾",
+                            icon = Icons.Rounded.EnhancedEncryption,
+                            theme = theme,
+                            isAccent = true,
+                            testTag = "kb_toolbar_security_menu",
+                            onClick = { showSecurityMenu = true }
+                        )
+                        DropdownMenu(
+                            expanded = showSecurityMenu,
+                            onDismissRequest = { showSecurityMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("خزنة كلمات المرور", fontFamily = CairoFontFamily) },
+                                leadingIcon = { Icon(Icons.Rounded.VpnKey, contentDescription = null) },
+                                onClick = {
+                                    showSecurityMenu = false
+                                    onOpenPasswordVault()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("التشفير السريع", fontFamily = CairoFontFamily) },
+                                leadingIcon = { Icon(Icons.Rounded.EnhancedEncryption, contentDescription = null) },
+                                onClick = {
+                                    showSecurityMenu = false
+                                    onQuickEncryptOrDecrypt()
+                                }
+                            )
+                        }
+                    }
                 }
 
                 AnimatedVisibility(visible = inlineDecryptPreview != null) {
@@ -303,6 +323,15 @@ fun InteractiveShieldKeyboard(
                                             } else {
                                                 KeyboardLayer.SYMBOLS_1
                                             }
+                                        }
+
+                                        KeyAction.NUMPAD_TOGGLE -> {
+                                            layer = if (layer == KeyboardLayer.NUMPAD) {
+                                                KeyboardLayer.LETTERS
+                                            } else {
+                                                KeyboardLayer.NUMPAD
+                                            }
+                                            isShifted = false
                                         }
                                     }
                                 },

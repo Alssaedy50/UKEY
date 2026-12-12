@@ -89,7 +89,8 @@ enum class KeyAction {
     SWITCH_LANG,
     EMOJI_TOGGLE,
     SYMBOLS_TOGGLE,
-    SYMBOLS_MORE
+    SYMBOLS_MORE,
+    NUMPAD_TOGGLE
 }
 
 data class KeySpec(
@@ -104,10 +105,8 @@ data class KeySpec(
 
 /**
  * محرك تخطيط لوحة المفاتيح الرسمية للنظام:
- * - العربية الكاملة (28 حرفاً) مع الضغط المطول للهمزات (أ، إ، آ، ؤ، ئ، ة، ى) والتشكيل الكامل.
- * - الإنجليزية (QWERTY) والرموز والأرقام.
- * - أوضاع الإدخال المتخصصة: الأرقام/الهاتف (NUMPAD)، البريد الإلكتروني (@/.com)، الروابط (/ و .com)، وكلمات المرور.
- * - دعم جميع أزرار IME Actions (بحث، إرسال، التالي، تم، انتقال، السابق).
+ * - العربية الكاملة (3 تخطيطات قياسية) مع الضغط المطول للهمزات والمسند والتشكيل.
+ * - الإنجليزية (QWERTY) والرموز ولوحة الأرقام الكبيرة المدمجة في أسفل اليسار.
  */
 object KeyboardLayouts {
 
@@ -191,7 +190,8 @@ object KeyboardLayouts {
         arabicLayoutPreset: ArabicLayoutPreset = ArabicLayoutPreset.GBOARD_STANDARD
     ): List<List<KeySpec>> {
         if (layer == KeyboardLayer.NUMPAD) {
-            return numpadRows(language = language, 
+            return numpadRows(
+                language = language,
                 isPhone = inputFieldMode == InputFieldMode.PHONE,
                 imeAction = imeAction
             )
@@ -216,9 +216,15 @@ object KeyboardLayouts {
             KeyboardLayer.NUMPAD -> Unit
         }
 
-        rows.add(bottomRow(language, layer, inputFieldMode, imeAction,
+        rows.add(
+            bottomRow(
+                language = language,
+                layer = layer,
+                inputFieldMode = inputFieldMode,
+                imeAction = imeAction,
                 arabicStyleMode = arabicStyleMode
-            ))
+            )
+        )
         return rows
     }
 
@@ -248,7 +254,7 @@ object KeyboardLayouts {
         val backToLettersLabel = if (language == KeyboardLanguage.ARABIC) "أ ب ج" else "ABC"
         val r4 = listOf(
             if (isPhone) KeySpec("*", isActionStyle = true)
-            else KeySpec(backToLettersLabel, action = KeyAction.SYMBOLS_TOGGLE, isActionStyle = true),
+            else KeySpec(backToLettersLabel, action = KeyAction.NUMPAD_TOGGLE, isActionStyle = true),
             KeySpec("0", popupVariants = listOf("٠", "+")),
             KeySpec(
                 label = if (isPhone) "#" else "مسافة",
@@ -447,19 +453,19 @@ object KeyboardLayouts {
     ): List<KeySpec> {
         val symLabel = when {
             layer != KeyboardLayer.LETTERS -> if (language == KeyboardLanguage.ARABIC) "أ ب ج" else "ABC"
-            language == KeyboardLanguage.ARABIC -> "١٢٣"
-            else -> "123"
+            language == KeyboardLanguage.ARABIC -> "؟#!"
+            else -> "!#1"
         }
 
         val leftUtilityKey = when (inputFieldMode) {
-            InputFieldMode.EMAIL -> KeySpec(label = "@", output = "@", weight = 0.9f, isActionStyle = true)
-            InputFieldMode.URI -> KeySpec(label = "/", output = "/", weight = 0.9f, isActionStyle = true)
+            InputFieldMode.EMAIL -> KeySpec(label = "@", output = "@", weight = 0.85f, isActionStyle = true)
+            InputFieldMode.URI -> KeySpec(label = "/", output = "/", weight = 0.85f, isActionStyle = true)
             else -> {
                 val comma = if (language == KeyboardLanguage.ARABIC) "،" else ","
                 KeySpec(
                     label = comma,
                     output = comma,
-                    weight = 0.85f,
+                    weight = 0.8f,
                     isActionStyle = true,
                     popupVariants = arabicVariants[comma].orEmpty()
                 )
@@ -470,7 +476,7 @@ object KeyboardLayouts {
             InputFieldMode.EMAIL, InputFieldMode.URI -> KeySpec(
                 label = ".com",
                 output = ".com",
-                weight = 1.05f,
+                weight = 1.0f,
                 isActionStyle = true,
                 popupVariants = listOf(".net", ".org", ".sa", ".ae", ".io")
             )
@@ -478,7 +484,7 @@ object KeyboardLayouts {
             else -> KeySpec(
                 label = ".",
                 output = ".",
-                weight = 0.85f,
+                weight = 0.8f,
                 isActionStyle = true,
                 popupVariants = if (language == KeyboardLanguage.ARABIC) {
                     arabicVariants["."].orEmpty()
@@ -499,17 +505,24 @@ object KeyboardLayouts {
             "◀ English • UKEY ▶"
         }
 
+        // دمج زر الأرقام الكبيرة (١٢٣/123) في أسفل يسار الكيبورد في موقعه القياسي
         return listOf(
+            KeySpec(
+                label = if (language == KeyboardLanguage.ARABIC) "١٢٣" else "123",
+                action = KeyAction.NUMPAD_TOGGLE,
+                weight = 1.15f,
+                isActionStyle = true
+            ),
             KeySpec(
                 label = symLabel,
                 action = KeyAction.SYMBOLS_TOGGLE,
-                weight = 1.4f,
+                weight = 1.05f,
                 isActionStyle = true
             ),
             KeySpec(
                 label = "😊",
                 action = KeyAction.EMOJI_TOGGLE,
-                weight = 1.1f,
+                weight = 0.95f,
                 isActionStyle = true
             ),
             leftUtilityKey,
@@ -517,14 +530,14 @@ object KeyboardLayouts {
                 label = spaceLabel,
                 output = " ",
                 action = KeyAction.SPACE,
-                weight = if (inputFieldMode == InputFieldMode.EMAIL || inputFieldMode == InputFieldMode.URI) 3.4f else 3.85f
+                weight = if (inputFieldMode == InputFieldMode.EMAIL || inputFieldMode == InputFieldMode.URI) 3.15f else 3.55f
             ),
             rightUtilityKey,
             KeySpec(
                 label = imeAction.labelAr,
                 output = "\n",
                 action = KeyAction.ENTER,
-                weight = 1.55f,
+                weight = 1.45f,
                 isAccent = true,
                 isActionStyle = true
             )

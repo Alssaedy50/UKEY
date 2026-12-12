@@ -694,6 +694,8 @@ fun PrivateClipboardBottomSheet(
     onSavePlain: (String) -> Unit,
     onSaveEncrypted: (String) -> Unit,
     onTogglePin: (clipId: String, encryptedTab: Boolean) -> Unit,
+    onEditClip: (clipId: String, newContent: String, encryptedTab: Boolean) -> Unit,
+    onMoveClip: (clipId: String, fromEncrypted: Boolean) -> Unit,
     onDeleteClip: (clipId: String, encryptedTab: Boolean) -> Unit,
     onInsertClip: (String) -> Unit,
     onDismiss: () -> Unit
@@ -701,6 +703,8 @@ fun PrivateClipboardBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var isEncryptedTab by remember { mutableStateOf(false) }
     var draftClip by remember { mutableStateOf(systemClipboardPreview.orEmpty()) }
+    var editingClipId by remember { mutableStateOf<String?>(null) }
+    var editingClipText by remember { mutableStateOf("") }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -808,6 +812,47 @@ fun PrivateClipboardBottomSheet(
                         onRequestBiometric = onRequestBiometric
                     )
                 } else {
+                    if (editingClipId != null) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = editingClipText,
+                                    onValueChange = { editingClipText = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("تعديل النص المحفوظ") },
+                                    minLines = 3,
+                                    maxLines = 8,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            val id = editingClipId
+                                            if (id != null && editingClipText.isNotBlank()) {
+                                                onEditClip(id, editingClipText.trim(), isEncryptedTab)
+                                            }
+                                            editingClipId = null
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) { Text("حفظ التعديل") }
+                                    OutlinedButton(
+                                        onClick = { editingClipId = null },
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) { Text("إلغاء") }
+                                }
+                            }
+                        }
+                    }
                     val items = if (isEncryptedTab) encryptedClips else plainClips
                     if (items.isEmpty()) {
                         Text(
@@ -844,26 +889,51 @@ fun PrivateClipboardBottomSheet(
                                         modifier = Modifier.weight(1f)
                                     )
                                     IconButton(
+                                        onClick = {
+                                            editingClipId = clip.id
+                                            editingClipText = clip.content
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Edit,
+                                            contentDescription = "تعديل",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                    IconButton(
                                         onClick = { onTogglePin(clip.id, isEncryptedTab) },
-                                        modifier = Modifier.size(34.dp)
+                                        modifier = Modifier.size(32.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.PushPin,
                                             contentDescription = "تثبيت",
                                             tint = if (clip.isPinned) MaterialTheme.colorScheme.primary
                                             else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onMoveClip(clip.id, isEncryptedTab) },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isEncryptedTab) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                                            contentDescription = if (isEncryptedTab) "نقل للعامة" else "نقل للمقفلة",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(17.dp)
                                         )
                                     }
                                     IconButton(
                                         onClick = { onDeleteClip(clip.id, isEncryptedTab) },
-                                        modifier = Modifier.size(34.dp)
+                                        modifier = Modifier.size(32.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.DeleteOutline,
                                             contentDescription = "حذف",
                                             tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(17.dp)
                                         )
                                     }
                                 }

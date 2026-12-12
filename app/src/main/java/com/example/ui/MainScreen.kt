@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -76,6 +77,7 @@ import com.example.crypto.LocalCryptoEngine
 import com.example.keyboard.ImeActionType
 import com.example.keyboard.InputFieldMode
 import com.example.ui.components.CryptoWorkbenchBottomSheet
+import com.example.ui.components.DictionaryFeedBottomSheet
 import com.example.ui.components.InteractiveShieldKeyboard
 import com.example.ui.components.OfflineAuditPopupCard
 import com.example.ui.components.PasswordVaultBottomSheet
@@ -105,6 +107,7 @@ fun ShieldKeyboardMainScreen(
     val inlineDecryptPreview by viewModel.inlineDecryptPreview.collectAsStateWithLifecycle()
     val inlineDecryptSeconds by viewModel.inlineDecryptSecondsLeft.collectAsStateWithLifecycle()
     val cryptoState by viewModel.cryptoState.collectAsStateWithLifecycle()
+    val dictionaryStats by viewModel.dictionaryStats.collectAsStateWithLifecycle()
     val snackbarMsg by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -222,6 +225,17 @@ fun ShieldKeyboardMainScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+
+                        PopupHubCard(
+                            title = "تغذية القاموس والذكاء الأوفلاين",
+                            subtitle = "${dictionaryStats.baseWords + dictionaryStats.userWords} كلمة • ${dictionaryStats.baseLinks + dictionaryStats.userLinks} رابط جمل (Trigram)",
+                            badge = "تغذية يدوية",
+                            icon = Icons.Rounded.AutoFixHigh,
+                            isHighlighted = false,
+                            testTag = "hub_dictionary_feed_card",
+                            onClick = { viewModel.openPopup(ActivePopup.DICTIONARY_FEED) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
                     // 4. مساحة التجربة الحية مع تبديل أوضاع الإدخال (نص/أرقام/بريد/رابط/كلمة مرور)
@@ -285,6 +299,8 @@ fun ShieldKeyboardMainScreen(
                         onSavePlain = { viewModel.saveClipAsPlain(it) },
                         onSaveEncrypted = { viewModel.saveClipAsEncrypted(it) },
                         onTogglePin = { id, enc -> viewModel.togglePinClip(id, enc) },
+                        onEditClip = { id, txt, enc -> viewModel.updateClipContent(id, txt, enc) },
+                        onMoveClip = { id, enc -> viewModel.moveClipBetweenTabs(id, enc) },
                         onDeleteClip = { id, enc -> viewModel.deleteClip(id, enc) },
                         onInsertClip = { viewModel.injectDirectIntoPlayground(it, false) },
                         onDismiss = { viewModel.dismissPopup() }
@@ -326,6 +342,8 @@ fun ShieldKeyboardMainScreen(
                         settings = settings,
                         onDismiss = { viewModel.dismissPopup() },
                         onDefaultLanguageChange = { viewModel.updateDefaultLanguage(it) },
+                        onArabicLayoutChange = { viewModel.updateArabicLayout(it) },
+                        onKeyboardFontChange = { viewModel.updateKeyboardFont(it) },
                         onKeyHeightChange = { viewModel.updateKeyHeight(it) },
                         onDefaultArmorChange = { viewModel.updateDefaultArmorMode(it) },
                         onOptionalAutoDeleteMinutesChange = {
@@ -337,7 +355,18 @@ fun ShieldKeyboardMainScreen(
                         onShowNumberRowChange = { viewModel.updateShowNumberRow(it) },
                         onKeyPopupChange = { viewModel.updateKeyPopupPreview(it) },
                         onHapticChange = { viewModel.updateHapticFeedback(it) },
+                        onSoundChange = { viewModel.updateSoundEnabled(it) },
+                        onSuggestionsChange = { viewModel.updateSuggestionsEnabled(it) },
                         onScreenShieldChange = { viewModel.updateScreenShield(it) }
+                    )
+                }
+
+                ActivePopup.DICTIONARY_FEED -> {
+                    DictionaryFeedBottomSheet(
+                        stats = dictionaryStats,
+                        onFeedText = { viewModel.feedDictionaryText(it) },
+                        onClearUserFeed = { viewModel.clearDictionaryFeed() },
+                        onDismiss = { viewModel.dismissPopup() }
                     )
                 }
 
