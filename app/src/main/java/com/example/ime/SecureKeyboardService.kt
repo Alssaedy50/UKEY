@@ -28,6 +28,7 @@ import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.crypto.CryptoResult
@@ -367,9 +368,17 @@ class SecureKeyboardService : InputMethodService() {
         sb.setLength(0)
     }
 
+    private fun updateNavigationBarTheme() {
+        val win = window?.window ?: return
+        @Suppress("DEPRECATION")
+        win.navigationBarColor = activeTheme.boardBgArgb
+        WindowInsetsControllerCompat(win, win.decorView).isAppearanceLightNavigationBars = !activeTheme.isDark
+    }
+
     private fun rebuildKeyboardUi() {
         val root = rootContainer ?: return
         root.setBackgroundColor(activeTheme.boardBgArgb)
+        updateNavigationBarTheme()
         buildToolbar()
         buildInlinePanel()
         buildKeyRows()
