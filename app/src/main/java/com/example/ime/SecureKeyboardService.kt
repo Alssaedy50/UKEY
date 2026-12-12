@@ -1508,7 +1508,7 @@ class SecureKeyboardService : InputMethodService() {
     }
 
     private fun currentKeyHeightDp(): Int {
-        return if (settings.customKeyHeightDp in 38..62) {
+        return if (settings.customKeyHeightDp in 34..58) {
             settings.customKeyHeightDp
         } else {
             settings.keyHeightPreset.keyHeightDp
@@ -1561,11 +1561,11 @@ class SecureKeyboardService : InputMethodService() {
             }
             val hNow = currentKeyHeightDp()
             r1.addView(createToolbarChip("−", highlighted = false) {
-                serviceScope.launch { prefsRepo.updateCustomKeyHeightDp((hNow - 3).coerceAtLeast(38)) }
+                serviceScope.launch { prefsRepo.updateCustomKeyHeightDp((hNow - 2).coerceAtLeast(34)) }
             })
             r1.addView(makePanelText("${hNow}dp", 11.5f, true, activeTheme.keyTextArgb))
             r1.addView(createToolbarChip("+", highlighted = false) {
-                serviceScope.launch { prefsRepo.updateCustomKeyHeightDp((hNow + 3).coerceAtMost(62)) }
+                serviceScope.launch { prefsRepo.updateCustomKeyHeightDp((hNow + 2).coerceAtMost(58)) }
             })
             r1.addView(createToolbarChip(if (settings.soundEnabled) "🔊 صوت" else "🔇 صامت", highlighted = settings.soundEnabled) {
                 serviceScope.launch { prefsRepo.updateSoundEnabled(!settings.soundEnabled) }
@@ -1687,12 +1687,21 @@ class SecureKeyboardService : InputMethodService() {
 
         val baseH = currentKeyHeightDp()
         val keyHeightPx = dp(baseH)
-        val numRowHeightPx = dp((baseH * 0.78f).toInt())
+        val numRowHeightPx = dp((baseH * 0.76f).toInt())
+        val bottomRowHeightPx = dp((baseH * 0.84f).toInt().coerceAtLeast(36))
 
         rows.forEachIndexed { rowIndex, row ->
             val isNumberRow = settings.showNumberRow &&
                 currentLayer == KeyboardLayer.LETTERS &&
                 rowIndex == 0
+            val isBottomRow = currentLayer != KeyboardLayer.NUMPAD &&
+                rowIndex == rows.lastIndex
+
+            val rowHeightPx = when {
+                isNumberRow -> numRowHeightPx
+                isBottomRow -> bottomRowHeightPx
+                else -> keyHeightPx
+            }
 
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1700,8 +1709,8 @@ class SecureKeyboardService : InputMethodService() {
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    if (isNumberRow) numRowHeightPx else keyHeightPx
-                ).apply { topMargin = dp(4) }
+                    rowHeightPx
+                ).apply { topMargin = dp(3) }
             }
 
             row.forEach { keySpec ->

@@ -264,14 +264,21 @@ fun InteractiveShieldKeyboard(
 
             // صفوف المفاتيح
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                val baseHeight = settings.keyHeightPreset.keyHeightDp.dp
-                val numRowHeight = (settings.keyHeightPreset.keyHeightDp * 0.78f).toInt().dp
+                val baseH = if (settings.customKeyHeightDp in 34..58) settings.customKeyHeightDp else settings.keyHeightPreset.keyHeightDp
+                val baseHeight = baseH.dp
+                val numRowHeight = (baseH * 0.76f).toInt().dp
+                val bottomRowHeight = (baseH * 0.84f).toInt().coerceAtLeast(36).dp
 
                 rows.forEachIndexed { rowIdx, row ->
                     val isNumberRow = settings.showNumberRow &&
                         layer == KeyboardLayer.LETTERS &&
                         rowIdx == 0
-                    val rowHeight = if (isNumberRow) numRowHeight else baseHeight
+                    val isBottomRow = layer != KeyboardLayer.NUMPAD && rowIdx == rows.lastIndex
+                    val rowHeight = when {
+                        isNumberRow -> numRowHeight
+                        isBottomRow -> bottomRowHeight
+                        else -> baseHeight
+                    }
 
                     Row(
                         modifier = Modifier
