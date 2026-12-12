@@ -496,13 +496,13 @@ object KeyboardLayouts {
 
         val spaceLabel = if (language == KeyboardLanguage.ARABIC) {
             when (arabicStyleMode) {
-                ArabicStyleMode.NORMAL -> "◀ العربية • UKEY ▶"
-                ArabicStyleMode.KASHIDA -> "◀ مدّ • UKEY ▶"
-                ArabicStyleMode.ORNATE -> "◀ مزخرف • UKEY ▶"
-                ArabicStyleMode.MUSNAD -> "◀ 𐩣 مسند • UKEY ▶"
+                ArabicStyleMode.NORMAL -> "◀ العربية • نُون ▶"
+                ArabicStyleMode.KASHIDA -> "◀ مدّ • نُون ▶"
+                ArabicStyleMode.ORNATE -> "◀ مزخرف • نُون ▶"
+                ArabicStyleMode.MUSNAD -> "◀ 𐩣 مسند • نُون ▶"
             }
         } else {
-            "◀ English • UKEY ▶"
+            "◀ English • نُون ▶"
         }
 
         // دمج زر الأرقام الكبيرة (١٢٣/123) في أسفل يسار الكيبورد في موقعه القياسي

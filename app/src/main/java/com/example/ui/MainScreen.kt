@@ -113,6 +113,7 @@ fun ShieldKeyboardMainScreen(
     val inlineDecryptSeconds by viewModel.inlineDecryptSecondsLeft.collectAsStateWithLifecycle()
     val cryptoState by viewModel.cryptoState.collectAsStateWithLifecycle()
     val dictionaryStats by viewModel.dictionaryStats.collectAsStateWithLifecycle()
+    val userShortcuts by viewModel.userShortcuts.collectAsStateWithLifecycle()
     val snackbarMsg by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -238,9 +239,9 @@ fun ShieldKeyboardMainScreen(
                         }
 
                         PopupHubCard(
-                            title = "تغذية القاموس والذكاء الأوفلاين",
-                            subtitle = "${dictionaryStats.baseWords + dictionaryStats.userWords} كلمة • ${dictionaryStats.baseLinks + dictionaryStats.userLinks} رابط جمل (Trigram)",
-                            badge = "تغذية يدوية",
+                            title = "القاموس والاختصارات وحزم .txt",
+                            subtitle = "${dictionaryStats.baseWords + dictionaryStats.userWords} كلمة • ${dictionaryStats.shortcutsCount} اختصار" + if (settings.medicalPackEnabled) " • 🩺 طبي" else "",
+                            badge = "حزم .txt",
                             icon = Icons.Rounded.AutoFixHigh,
                             isHighlighted = false,
                             testTag = "hub_dictionary_feed_card",
@@ -369,6 +370,9 @@ fun ShieldKeyboardMainScreen(
                         onKeyPopupChange = { viewModel.updateKeyPopupPreview(it) },
                         onHapticChange = { viewModel.updateHapticFeedback(it) },
                         onSoundChange = { viewModel.updateSoundEnabled(it) },
+                        onSoundStyleChange = { viewModel.updateSoundStyle(it) },
+                        onKeyShapeChange = { viewModel.updateKeyShape(it) },
+                        onMedicalPackChange = { viewModel.updateMedicalPackEnabled(it) },
                         onSuggestionsChange = { viewModel.updateSuggestionsEnabled(it) },
                         onScreenShieldChange = { viewModel.updateScreenShield(it) }
                     )
@@ -377,7 +381,12 @@ fun ShieldKeyboardMainScreen(
                 ActivePopup.DICTIONARY_FEED -> {
                     DictionaryFeedBottomSheet(
                         stats = dictionaryStats,
+                        userShortcuts = userShortcuts,
+                        medicalPackEnabled = settings.medicalPackEnabled,
+                        onToggleMedicalPack = { viewModel.updateMedicalPackEnabled(it) },
                         onFeedText = { viewModel.feedDictionaryText(it) },
+                        onCopyPackPrompt = { viewModel.copyPackCreatorPrompt() },
+                        onDeleteShortcut = { viewModel.deleteUserShortcut(it) },
                         onClearUserFeed = { viewModel.clearDictionaryFeed() },
                         onDismiss = { viewModel.dismissPopup() }
                     )

@@ -33,10 +33,12 @@ data class KeyboardSettings(
     val keyHeightPreset: KeyHeightPreset = KeyHeightPreset.STANDARD,
     val screenShieldEnabled: Boolean = true,
     val defaultArmorMode: CipherArmorMode = CipherArmorMode.STANDARD,
-    // خياران اختياريان للحافظة الخاصة بتحكم كامل للمستخدم (معطلان افتراضياً)
     val optionalClipboardAutoDeleteMinutes: Int = 0,
     val clearSystemClipboardAfterEncryptedSave: Boolean = false,
     val soundEnabled: Boolean = false,
+    val soundStyleId: String = "mechanical",
+    val keyShapeId: String = "classic",
+    val medicalPackEnabled: Boolean = false,
     val suggestionsEnabled: Boolean = true,
     val keyboardFontId: String = "cairo",
     val customKeyHeightDp: Int = 0,
@@ -45,7 +47,6 @@ data class KeyboardSettings(
 
 class KeyboardPreferencesRepository(context: Context) {
 
-    // استخدام Device-Protected Storage لدعم Direct Boot بأمان على Android 7+ (minSdk 24)
     private val safeContext: Context = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
         context.applicationContext.createDeviceProtectedStorageContext()
     } else {
@@ -64,6 +65,9 @@ class KeyboardPreferencesRepository(context: Context) {
         val OPTIONAL_CLIP_AUTO_DELETE_MIN = intPreferencesKey("optional_clip_auto_delete_min")
         val CLEAR_SYS_CLIP_AFTER_ENC_SAVE = booleanPreferencesKey("clear_sys_clip_after_enc_save")
         val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
+        val SOUND_STYLE_ID = stringPreferencesKey("sound_style_id")
+        val KEY_SHAPE_ID = stringPreferencesKey("key_shape_id")
+        val MEDICAL_PACK_ENABLED = booleanPreferencesKey("medical_pack_enabled")
         val SUGGESTIONS_ENABLED = booleanPreferencesKey("suggestions_enabled")
         val KEYBOARD_FONT_ID = stringPreferencesKey("keyboard_font_id")
         val CUSTOM_KEY_HEIGHT_DP = intPreferencesKey("custom_key_height_dp")
@@ -85,6 +89,9 @@ class KeyboardPreferencesRepository(context: Context) {
             optionalClipboardAutoDeleteMinutes = prefs[Keys.OPTIONAL_CLIP_AUTO_DELETE_MIN] ?: 0,
             clearSystemClipboardAfterEncryptedSave = prefs[Keys.CLEAR_SYS_CLIP_AFTER_ENC_SAVE] ?: false,
             soundEnabled = prefs[Keys.SOUND_ENABLED] ?: false,
+            soundStyleId = prefs[Keys.SOUND_STYLE_ID] ?: "mechanical",
+            keyShapeId = prefs[Keys.KEY_SHAPE_ID] ?: "classic",
+            medicalPackEnabled = prefs[Keys.MEDICAL_PACK_ENABLED] ?: false,
             suggestionsEnabled = prefs[Keys.SUGGESTIONS_ENABLED] ?: true,
             keyboardFontId = prefs[Keys.KEYBOARD_FONT_ID] ?: "cairo",
             customKeyHeightDp = prefs[Keys.CUSTOM_KEY_HEIGHT_DP] ?: 0,
@@ -134,6 +141,18 @@ class KeyboardPreferencesRepository(context: Context) {
 
     suspend fun updateSoundEnabled(enabled: Boolean) {
         safeContext.deviceProtectedSettingsStore.edit { it[Keys.SOUND_ENABLED] = enabled }
+    }
+
+    suspend fun updateSoundStyle(soundStyleId: String) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.SOUND_STYLE_ID] = soundStyleId }
+    }
+
+    suspend fun updateKeyShape(keyShapeId: String) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.KEY_SHAPE_ID] = keyShapeId }
+    }
+
+    suspend fun updateMedicalPackEnabled(enabled: Boolean) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.MEDICAL_PACK_ENABLED] = enabled }
     }
 
     suspend fun updateSuggestionsEnabled(enabled: Boolean) {

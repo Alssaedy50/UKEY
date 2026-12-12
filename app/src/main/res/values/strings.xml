@@ -1,17 +1,17 @@
 <resources>
-    <string name="app_name">UKEY</string>
-    <string name="ime_service_label">UKEY</string>
-    <string name="subtype_arabic">العربية (UKEY)</string>
-    <string name="subtype_english">English (UKEY)</string>
+    <string name="app_name">نُون</string>
+    <string name="ime_service_label">نُون</string>
+    <string name="subtype_arabic">العربية (نُون)</string>
+    <string name="subtype_english">English (نُون)</string>
 
     <string name="hero_subtitle">لوحة مفاتيح عربية وإنجليزية رسمية للنظام • أوفلاين بالكامل</string>
 
     <string name="setup_needed_title">الإعداد الأولي السريع (خطوتان فقط)</string>
-    <string name="setup_step_1">1. تفعيل UKEY في إعدادات النظام</string>
+    <string name="setup_step_1">1. تفعيل نُون في إعدادات النظام</string>
     <string name="setup_step_2">2. تعيينها كلوحة مفاتيح افتراضية</string>
     <string name="action_enable_in_settings">تفعيل الآن</string>
     <string name="action_select_keyboard">تعيين كافتراضية</string>
-    <string name="status_keyboard_ready">UKEY مفعّلة كلوحة النظام الافتراضية</string>
+    <string name="status_keyboard_ready">نُون مفعّلة كلوحة النظام الافتراضية</string>
 
     <string name="card_passwords_title">خزنة كلمات المرور</string>
     <string name="card_passwords_sub">إدراج مباشر محمي بالبصمة و PIN</string>
@@ -20,11 +20,11 @@
     <string name="card_crypto_title">التشفير والمفاتيح</string>
     <string name="card_crypto_sub">تشفير AES-256-GCM ومفاتيح Keystore</string>
     <string name="card_settings_title">إعدادات اللوحة</string>
-    <string name="card_settings_sub">المفاتيح والخصوصية وخيارات الحافظة</string>
+    <string name="card_settings_sub">المفاتيح والأصوات والأشكال والخصوصية</string>
 
     <string name="playground_title">تجربة اللوحة وأوضاع الإدخال</string>
-    <string name="playground_hint">جرّب الكتابة العربية والإنجليزية والضغط المطول للهمزات والتشكيل...</string>
+    <string name="playground_hint">جرّب الكتابة العربية والإنجليزية والاختصارات والحاسبة (مثلاً 25*4=)...</string>
     <string name="action_clear_all">مسح</string>
-    <string name="cd_shield_banner">خلفية الدرع التشفيري</string>
+    <string name="cd_shield_banner">خلفية نُون التشفيرية</string>
     <string name="cd_close">إغلاق</string>
 </resources>

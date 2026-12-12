@@ -3,6 +3,31 @@ package com.example.keyboard
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 
+enum class KeyShapeStyle(val id: String, val labelAr: String) {
+    CLASSIC("classic", "كلاسيكي"),
+    ROUNDED("rounded", "دائري ناعم"),
+    TACTILE_3D("tactile_3d", "ثلاثي الأبعاد"),
+    BORDERLESS("borderless", "بلا حدود");
+
+    companion object {
+        fun fromId(id: String?): KeyShapeStyle =
+            entries.firstOrNull { it.id == id } ?: CLASSIC
+    }
+}
+
+enum class KeySoundStyle(val id: String, val labelAr: String) {
+    MECHANICAL("mechanical", "ميكانيكي ناعم"),
+    TYPEWRITER("typewriter", "آلة كاتبة"),
+    WATER("water", "قطرة ماء"),
+    WOOD("wood", "خشبي دافئ"),
+    MEDICAL("medical", "نبض طبي هادئ");
+
+    companion object {
+        fun fromId(id: String?): KeySoundStyle =
+            entries.firstOrNull { it.id == id } ?: MECHANICAL
+    }
+}
+
 data class KeyboardThemeSpec(
     val id: String,
     val nameAr: String,
@@ -54,6 +79,120 @@ object KeyboardThemes {
         keyBorderColor = Color(0xFF233742),
         popupBg = Color(0xFF0F2D25),
         popupTextColor = Color(0xFF6EE7B7)
+    )
+
+    val SABAEAN_GOLD = KeyboardThemeSpec(
+        id = "sabaean_gold",
+        nameAr = "ذهب سبأ",
+        subtitleAr = "هوية نُون الفاخرة: سبج داكن بلمسات ذهبية",
+        isDark = true,
+        boardBg = Color(0xFF0A0908),
+        toolbarBg = Color(0xFF14120F),
+        keyBg = Color(0xFF1D1A15),
+        keyPressedBg = Color(0xFFD4AF37),
+        actionKeyBg = Color(0xFF16130E),
+        accentColor = Color(0xFFD4AF37),
+        onAccentColor = Color(0xFF1E1603),
+        keyTextColor = Color(0xFFFAF3E0),
+        secondaryTextColor = Color(0xFFB59F6B),
+        keyBorderColor = Color(0xFF332B1D),
+        popupBg = Color(0xFF261F12),
+        popupTextColor = Color(0xFFFDE68A)
+    )
+
+    val AMOLED_PURE = KeyboardThemeSpec(
+        id = "amoled_pure",
+        nameAr = "أسود خالص",
+        subtitleAr = "أسود نقي 100% لشاشات AMOLED وتوفير البطارية",
+        isDark = true,
+        boardBg = Color(0xFF000000),
+        toolbarBg = Color(0xFF080808),
+        keyBg = Color(0xFF121212),
+        keyPressedBg = Color(0xFF10B981),
+        actionKeyBg = Color(0xFF0B0B0B),
+        accentColor = Color(0xFF10B981),
+        onAccentColor = Color(0xFF001F15),
+        keyTextColor = Color(0xFFF5F5F5),
+        secondaryTextColor = Color(0xFF8A8A8A),
+        keyBorderColor = Color(0xFF222222),
+        popupBg = Color(0xFF101816),
+        popupTextColor = Color(0xFF6EE7B7)
+    )
+
+    val CLINICAL_TEAL = KeyboardThemeSpec(
+        id = "clinical_teal",
+        nameAr = "أزرق سريري",
+        subtitleAr = "ثيم طبي ليلي هادئ مريح للعين أثناء المذاكرة",
+        isDark = true,
+        boardBg = Color(0xFF081419),
+        toolbarBg = Color(0xFF0E2027),
+        keyBg = Color(0xFF152C35),
+        keyPressedBg = Color(0xFF14B8A6),
+        actionKeyBg = Color(0xFF10242C),
+        accentColor = Color(0xFF14B8A6),
+        onAccentColor = Color(0xFF032320),
+        keyTextColor = Color(0xFFE6FFFA),
+        secondaryTextColor = Color(0xFF7FB3B8),
+        keyBorderColor = Color(0xFF22424E),
+        popupBg = Color(0xFF0D2B30),
+        popupTextColor = Color(0xFF5EEAD4)
+    )
+
+    val CLINICAL_LIGHT = KeyboardThemeSpec(
+        id = "clinical_light",
+        nameAr = "معطف أبيض",
+        subtitleAr = "ثيم طبي نهاري ناصع بلمسة فيروزية هادئة",
+        isDark = false,
+        boardBg = Color(0xFFEAF2F5),
+        toolbarBg = Color(0xFFDFEBEE),
+        keyBg = Color(0xFFFFFFFF),
+        keyPressedBg = Color(0xFF0F766E),
+        actionKeyBg = Color(0xFFD5E4E8),
+        accentColor = Color(0xFF0F766E),
+        onAccentColor = Color(0xFFFFFFFF),
+        keyTextColor = Color(0xFF0F292E),
+        secondaryTextColor = Color(0xFF4F727A),
+        keyBorderColor = Color(0xFFC7DCE1),
+        popupBg = Color(0xFF134E4A),
+        popupTextColor = Color(0xFF99F6E4)
+    )
+
+    val WARM_PAPER = KeyboardThemeSpec(
+        id = "warm_paper",
+        nameAr = "حبر وورق",
+        subtitleAr = "ورق كتابة دافئ بحبر كلاسيكي مريح للقراءة",
+        isDark = false,
+        boardBg = Color(0xFFF3ECE0),
+        toolbarBg = Color(0xFFE9DFCE),
+        keyBg = Color(0xFFFFFCF7),
+        keyPressedBg = Color(0xFF8C3B2B),
+        actionKeyBg = Color(0xFFE4D8C4),
+        accentColor = Color(0xFF8C3B2B),
+        onAccentColor = Color(0xFFFFF8F2),
+        keyTextColor = Color(0xFF211A14),
+        secondaryTextColor = Color(0xFF786858),
+        keyBorderColor = Color(0xFFD8CBB7),
+        popupBg = Color(0xFF2A2018),
+        popupTextColor = Color(0xFFFCD9B6)
+    )
+
+    val CYBER_GLASS = KeyboardThemeSpec(
+        id = "cyber_glass",
+        nameAr = "زجاجي نيون",
+        subtitleAr = "داكن عصري بإطارات سماوية متوهجة",
+        isDark = true,
+        boardBg = Color(0xFF070B14),
+        toolbarBg = Color(0xFF0D1424),
+        keyBg = Color(0xFF131D33),
+        keyPressedBg = Color(0xFF00E5FF),
+        actionKeyBg = Color(0xFF0E1629),
+        accentColor = Color(0xFF00E5FF),
+        onAccentColor = Color(0xFF021C24),
+        keyTextColor = Color(0xFFE8F9FF),
+        secondaryTextColor = Color(0xFF7398B8),
+        keyBorderColor = Color(0xFF1F3B5C),
+        popupBg = Color(0xFF0C2438),
+        popupTextColor = Color(0xFF80F2FF)
     )
 
     val MIDNIGHT_SAPPHIRE = KeyboardThemeSpec(
@@ -152,7 +291,13 @@ object KeyboardThemes {
     )
 
     val allThemes: List<KeyboardThemeSpec> = listOf(
+        SABAEAN_GOLD,
         OBSIDIAN_EMERALD,
+        AMOLED_PURE,
+        CLINICAL_TEAL,
+        CLINICAL_LIGHT,
+        WARM_PAPER,
+        CYBER_GLASS,
         MIDNIGHT_SAPPHIRE,
         DESERT_SAND,
         ROYAL_AMETHYST,

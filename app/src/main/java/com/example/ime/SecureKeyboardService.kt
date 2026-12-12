@@ -3,9 +3,13 @@ package com.example.ime
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.SoundPool
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
@@ -57,6 +61,8 @@ import com.example.keyboard.KeySpec
 import com.example.keyboard.KeyboardLanguage
 import com.example.keyboard.KeyboardLayer
 import com.example.keyboard.KeyboardLayouts
+import com.example.keyboard.KeyShapeStyle
+import com.example.keyboard.KeySoundStyle
 import com.example.keyboard.KeyboardThemeSpec
 import com.example.keyboard.KeyboardThemes
 import com.example.security.BiometricUnlockActivity
@@ -105,12 +111,15 @@ class SecureKeyboardService : InputMethodService() {
     private val recentEmojis = ArrayDeque<String>()
     private var arabicStyleMode: ArabicStyleMode = ArabicStyleMode.NORMAL
     private var audioManager: AudioManager? = null
+    private var soundPool: SoundPool? = null
+    private val customSoundIds = HashMap<String, Int>()
     private var suggestionBarContainer: LinearLayout? = null
     private var ibmArabicTypeface: Typeface? = null
     private var feedStatusBanner: String? = null
     private var suggestionJob: Job? = null
     private var currentSuggestions: List<String> = emptyList()
     private var currentSuggestionPrefix: String = ""
+    private var inlineMathResult: String? = null
     private var showToolbarOverride: Boolean = false
     private var activeVariantList: List<String> = emptyList()
     private var activeVariantViews: List<TextView> = emptyList()
@@ -173,6 +182,7 @@ class SecureKeyboardService : InputMethodService() {
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         runCatching { clipboardManager?.addPrimaryClipChangedListener(clipChangedListener) }
+        initCustomSoundPool()
         serviceScope.launch(Dispatchers.IO) {
             OfflineSuggestionEngine.ensureLoaded(applicationContext)
         }
@@ -182,6 +192,7 @@ class SecureKeyboardService : InputMethodService() {
                 val langChanged = settings.defaultLanguage != loaded.defaultLanguage
                 settings = loaded
                 activeTheme = KeyboardThemes.byId(loaded.themeId)
+                OfflineSuggestionEngine.setMedicalPackEnabled(applicationContext, loaded.medicalPackEnabled)
                 if (langChanged && inputFieldMode == InputFieldMode.TEXT) {
                     currentLanguage = loaded.defaultLanguage
                 }
@@ -265,6 +276,7 @@ class SecureKeyboardService : InputMethodService() {
         val keys = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
+            isMotionEventSplittingEnabled = true
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -356,6 +368,9 @@ class SecureKeyboardService : InputMethodService() {
         super.onDestroy()
         mainHandler.removeCallbacks(clipExpiryRunnable)
         runCatching { clipboardManager?.removePrimaryClipChangedListener(clipChangedListener) }
+        runCatching { soundPool?.release() }
+        soundPool = null
+        customSoundIds.clear()
         dismissPopups()
         clearTransientInlineState()
         serviceScope.cancel()
@@ -466,6 +481,35 @@ class SecureKeyboardService : InputMethodService() {
         val toolbar = toolbarContainer ?: return
         toolbar.removeAllViews()
         toolbar.background = roundedRect(activeTheme.toolbarBgArgb, dp(12).toFloat(), activeTheme.keyBorderArgb)
+
+        val mathRes = inlineMathResult
+        if (mathRes != null && panelMode == PanelMode.NONE) {
+            val backBtn = TextView(this).apply {
+                text = "≡"
+                setTextColor(activeTheme.accentArgb)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(2), dp(10), dp(2))
+                setOnClickListener {
+                    inlineMathResult = null
+                    buildToolbar()
+                }
+            }
+            val mathChip = createToolbarChip("🧮 = $mathRes", highlighted = true) {
+                performKeyHaptic(it)
+                playKeyClickSound(KeyAction.SPACE)
+                currentInputConnection?.commitText(mathRes, 1)
+                inlineMathResult = null
+                updateSuggestionStrip()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    setMargins(dp(4), dp(2), dp(4), dp(2))
+                }
+            }
+            toolbar.addView(backBtn)
+            toolbar.addView(mathChip)
+            return
+        }
 
         val showInlineSuggestions = settings.suggestionsEnabled &&
             panelMode == PanelMode.NONE &&
@@ -733,6 +777,15 @@ class SecureKeyboardService : InputMethodService() {
     private fun buildEmojiPanel(panel: LinearLayout) {
         val categories = listOf(
             "🕒" to (if (recentEmojis.isNotEmpty()) recentEmojis.toList() else listOf("😊", "😂", "❤️", "👍", "🙏", "🔥", "🎉", "🌹", "✨", "🤲", "😍", "🥰", "🫡", "💯")),
+            "🩺" to listOf(
+                "°C", "°F", "μg", "mg", "mL", "mmHg", "bpm",
+                "SpO₂", "±", "≥", "≤", "≈", "≠", "↑",
+                "↓", "→", "←", "↔", "♂", "♀", "α",
+                "β", "γ", "Δ", "μ", "π", "∞", "√",
+                "²", "³", "🩺", "💊", "💉", "🧬", "🫀",
+                "🫁", "🧠", "🦴", "🩸", "🧪", "🔬", "🩹",
+                "🏥", "❤️‍🩹", "⚕️", "📋", "🌡️", "🩻", "🧫"
+            ),
             "😀" to listOf(
                 "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "🙃", "😉", "😊", "😇", "🥰",
                 "😍", "🤩", "😘", "😗", "☺️", "😚", "😙", "🥲", "😋", "😛", "😜", "🤪", "😝", "🤑",
@@ -1682,6 +1735,44 @@ class SecureKeyboardService : InputMethodService() {
             card.addView(r1)
         }
 
+        // القسم 2.5: نمط الصوت وشكل المفاتيح والهوية الطبية
+        addSection("أصوات النقر الحصرية") { card ->
+            KeySoundStyle.entries.chunked(3).forEach { chunk ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                chunk.forEach { st ->
+                    row.addView(createToolbarChip(st.labelAr, highlighted = settings.soundStyleId == st.id) {
+                        serviceScope.launch {
+                            prefsRepo.updateSoundEnabled(true)
+                            prefsRepo.updateSoundStyle(st.id)
+                        }
+                        playCustomSoundById(st.id, 1.0f)
+                    })
+                }
+                card.addView(row)
+            }
+        }
+
+        addSection("شكل المفاتيح والهوية الطبية") { card ->
+            val shapeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            KeyShapeStyle.entries.forEach { sh ->
+                shapeRow.addView(createToolbarChip(sh.labelAr, highlighted = settings.keyShapeId == sh.id) {
+                    serviceScope.launch { prefsRepo.updateKeyShape(sh.id) }
+                })
+            }
+            card.addView(shapeRow)
+            val medRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) }
+            }
+            medRow.addView(createToolbarChip(
+                if (settings.medicalPackEnabled) "🩺 الحزمة الطبية مفعّلة ✓" else "🩺 تفعيل الحزمة الطبية (مصطلحات واختصارات)",
+                highlighted = settings.medicalPackEnabled
+            ) {
+                serviceScope.launch { prefsRepo.updateMedicalPackEnabled(!settings.medicalPackEnabled) }
+            })
+            card.addView(medRow)
+        }
+
         // القسم 3: الخط والزخرفة والمسند
         addSection("الخط ونمط الكتابة") { card ->
             val fRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1776,9 +1867,69 @@ class SecureKeyboardService : InputMethodService() {
         runCatching { startActivity(intent) }
     }
 
+    private fun initCustomSoundPool() {
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val sp = SoundPool.Builder()
+            .setMaxStreams(6)
+            .setAudioAttributes(attrs)
+            .build()
+        soundPool = sp
+        serviceScope.launch(Dispatchers.IO) {
+            runCatching {
+                customSoundIds[KeySoundStyle.MECHANICAL.id] = sp.load(this@SecureKeyboardService, R.raw.click_mechanical, 1)
+                customSoundIds[KeySoundStyle.TYPEWRITER.id] = sp.load(this@SecureKeyboardService, R.raw.click_typewriter, 1)
+                customSoundIds[KeySoundStyle.WATER.id] = sp.load(this@SecureKeyboardService, R.raw.click_water, 1)
+                customSoundIds[KeySoundStyle.WOOD.id] = sp.load(this@SecureKeyboardService, R.raw.click_wood, 1)
+                customSoundIds[KeySoundStyle.MEDICAL.id] = sp.load(this@SecureKeyboardService, R.raw.click_medical, 1)
+            }
+        }
+    }
+
+    private fun playCustomSoundById(styleId: String, pitch: Float) {
+        val sp = soundPool ?: return
+        val sid = customSoundIds[styleId] ?: return
+        runCatching { sp.play(sid, 0.55f, 0.55f, 1, 0, pitch) }
+    }
+
+    private fun makeKeyBackground(fillArgb: Int, isPressed: Boolean, isAccent: Boolean): Drawable {
+        val shape = KeyShapeStyle.fromId(settings.keyShapeId)
+        val strokeArgb = if (isPressed) activeTheme.accentArgb else activeTheme.keyBorderArgb
+        return when (shape) {
+            KeyShapeStyle.CLASSIC -> roundedRect(fillArgb, dp(7).toFloat(), strokeArgb)
+            KeyShapeStyle.ROUNDED -> roundedRect(fillArgb, dp(16).toFloat(), strokeArgb)
+            KeyShapeStyle.BORDERLESS -> {
+                val fill = if (isPressed || isAccent) fillArgb else Color.TRANSPARENT
+                val border = if (isPressed || isAccent) strokeArgb else Color.TRANSPARENT
+                GradientDrawable().apply {
+                    this.shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(10).toFloat()
+                    setColor(fill)
+                    if (border != Color.TRANSPARENT) setStroke(dp(1), border)
+                }
+            }
+            KeyShapeStyle.TACTILE_3D -> {
+                val shadowColor = if (activeTheme.isDark) Color.argb(170, 0, 0, 0) else Color.argb(65, 0, 0, 0)
+                val baseShadow = GradientDrawable().apply {
+                    this.shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(8).toFloat()
+                    setColor(shadowColor)
+                }
+                val topFace = roundedRect(fillArgb, dp(8).toFloat(), strokeArgb)
+                LayerDrawable(arrayOf(baseShadow, topFace)).apply {
+                    val bottomInset = if (isPressed) dp(1) else dp(3)
+                    setLayerInset(1, 0, 0, 0, bottomInset)
+                }
+            }
+        }
+    }
+
     private fun buildKeyRows() {
         val container = keysContainer ?: return
         container.removeAllViews()
+        container.isMotionEventSplittingEnabled = true
 
         val rows = KeyboardLayouts.getRows(
             language = currentLanguage,
@@ -1792,9 +1943,9 @@ class SecureKeyboardService : InputMethodService() {
         )
 
         val baseH = currentKeyHeightDp()
-        val keyHeightPx = dp(baseH)
-        val numRowHeightPx = dp((baseH * 0.76f).toInt())
-        val bottomRowHeightPx = dp((baseH * 0.84f).toInt().coerceAtLeast(36))
+        val keyHeightPx = dp(baseH + 3)
+        val numRowHeightPx = dp((baseH * 0.76f).toInt() + 3)
+        val bottomRowHeightPx = dp((baseH * 0.84f).toInt().coerceAtLeast(36) + 3)
 
         rows.forEachIndexed { rowIndex, row ->
             val isNumberRow = settings.showNumberRow &&
@@ -1813,10 +1964,11 @@ class SecureKeyboardService : InputMethodService() {
                 orientation = LinearLayout.HORIZONTAL
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 gravity = Gravity.CENTER
+                isMotionEventSplittingEnabled = true
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     rowHeightPx
-                ).apply { topMargin = dp(3) }
+                )
             }
 
             row.forEach { keySpec ->
@@ -1838,16 +1990,25 @@ class SecureKeyboardService : InputMethodService() {
         }
         val textArgb = if (spec.isAccent) activeTheme.onAccentArgb else activeTheme.keyTextArgb
 
-        val frame = FrameLayout(this).apply {
+        val touchCell = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 0,
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 spec.weight
-            ).apply { setMargins(dp(1), 0, dp(1), 0) }
-            background = roundedRect(bgArgb, dp(7).toFloat(), activeTheme.keyBorderArgb)
+            )
+            setPadding(dp(1), dp(2), dp(1), dp(1))
             isClickable = true
-            isFocusable = true
+            isFocusable = false
         }
+
+        val keyCap = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            background = makeKeyBackground(bgArgb, isPressed = false, isAccent = spec.isAccent)
+        }
+        touchCell.addView(keyCap)
 
         val labelView = TextView(this).apply {
             text = spec.label
@@ -1870,7 +2031,7 @@ class SecureKeyboardService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
-        frame.addView(labelView)
+        keyCap.addView(labelView)
 
         val firstHint = spec.popupVariants.firstOrNull()
         val isRedundantDigitHint = settings.showNumberRow &&
@@ -1889,14 +2050,17 @@ class SecureKeyboardService : InputMethodService() {
                     marginEnd = dp(3)
                 }
             }
-            frame.addView(hint)
+            keyCap.addView(hint)
         }
 
         var longPressTriggered = false
         var isRepeatingBackspace = false
         var spaceDownX = 0f
+        var spaceLastCursorX = 0f
         var spaceSwiped = false
-        val spaceSwipeStepPx = dp(36).toFloat()
+        var spaceCursorMode = false
+        val spaceSwipeStepPx = dp(40).toFloat()
+        val spaceCursorStepPx = dp(14).toFloat()
 
         val repeatBackspaceRunnable = object : Runnable {
             override fun run() {
@@ -1912,26 +2076,33 @@ class SecureKeyboardService : InputMethodService() {
                 isRepeatingBackspace = true
                 handleBackspace()
                 mainHandler.postDelayed(repeatBackspaceRunnable, 55L)
+            } else if (spec.action == KeyAction.SPACE && panelMode == PanelMode.NONE && !spaceSwiped) {
+                longPressTriggered = true
+                spaceCursorMode = true
+                spaceLastCursorX = spaceDownX
+                performKeyHaptic(touchCell)
             } else if (!suppressPopups && spec.popupVariants.isNotEmpty()) {
                 longPressTriggered = true
                 dismissKeyPreview()
-                showVariantPopup(frame, spec.popupVariants)
+                showVariantPopup(keyCap, spec.popupVariants)
             }
         }
 
-        frame.setOnTouchListener { v, event ->
+        touchCell.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     v.parent?.requestDisallowInterceptTouchEvent(true)
                     longPressTriggered = false
                     isRepeatingBackspace = false
                     spaceDownX = event.rawX
+                    spaceLastCursorX = event.rawX
                     spaceSwiped = false
-                    v.background = roundedRect(activeTheme.keyPressedBgArgb, dp(9).toFloat(), activeTheme.accentArgb)
+                    spaceCursorMode = false
+                    keyCap.background = makeKeyBackground(activeTheme.keyPressedBgArgb, isPressed = true, isAccent = spec.isAccent)
                     labelView.setTextColor(activeTheme.onAccentArgb)
                     performKeyHaptic(v)
                     if (!suppressPopups && settings.keyPopupPreview && spec.action == KeyAction.CHAR) {
-                        showKeyPreview(v, spec.label)
+                        showKeyPreview(keyCap, spec.label)
                     }
                     mainHandler.postDelayed(longPressRunnable, 320L)
                     true
@@ -1940,8 +2111,15 @@ class SecureKeyboardService : InputMethodService() {
                 MotionEvent.ACTION_MOVE -> {
                     if (longPressTriggered && variantPopup != null && activeVariantList.isNotEmpty()) {
                         updateSelectedVariantByRawX(event.rawX)
-                        true
-                    } else if (spec.action == KeyAction.SPACE && panelMode == PanelMode.NONE && !spaceSwiped) {
+                    } else if (spec.action == KeyAction.SPACE && spaceCursorMode) {
+                        val dx = event.rawX - spaceLastCursorX
+                        if (abs(dx) >= spaceCursorStepPx) {
+                            val steps = (dx / spaceCursorStepPx).toInt()
+                            val keyCode = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                            repeat(abs(steps)) { sendDownUpKeyEvents(keyCode) }
+                            spaceLastCursorX += steps * spaceCursorStepPx
+                        }
+                    } else if (spec.action == KeyAction.SPACE && panelMode == PanelMode.NONE && !spaceSwiped && !spaceCursorMode) {
                         val deltaX = event.rawX - spaceDownX
                         if (abs(deltaX) >= spaceSwipeStepPx) {
                             mainHandler.removeCallbacks(longPressRunnable)
@@ -1955,17 +2133,15 @@ class SecureKeyboardService : InputMethodService() {
                             isCapsLocked = false
                             rebuildKeyboardUi()
                         }
-                        true
-                    } else {
-                        false
                     }
+                    true
                 }
 
                 MotionEvent.ACTION_UP -> {
                     mainHandler.removeCallbacks(longPressRunnable)
                     mainHandler.removeCallbacks(repeatBackspaceRunnable)
                     isRepeatingBackspace = false
-                    v.background = roundedRect(bgArgb, dp(9).toFloat(), activeTheme.keyBorderArgb)
+                    keyCap.background = makeKeyBackground(bgArgb, isPressed = false, isAccent = spec.isAccent)
                     labelView.setTextColor(textArgb)
                     dismissKeyPreview()
                     if (longPressTriggered && variantPopup != null && activeVariantList.isNotEmpty()) {
@@ -1976,10 +2152,11 @@ class SecureKeyboardService : InputMethodService() {
                             playKeyClickSound(KeyAction.CHAR)
                             commitCharacter(chosen)
                         }
-                    } else if (!longPressTriggered && !spaceSwiped) {
+                    } else if (!longPressTriggered && !spaceSwiped && !spaceCursorMode) {
                         handleKeyPress(spec)
                     }
                     spaceSwiped = false
+                    spaceCursorMode = false
                     true
                 }
 
@@ -1987,20 +2164,34 @@ class SecureKeyboardService : InputMethodService() {
                     mainHandler.removeCallbacks(longPressRunnable)
                     mainHandler.removeCallbacks(repeatBackspaceRunnable)
                     isRepeatingBackspace = false
-                    v.background = roundedRect(bgArgb, dp(9).toFloat(), activeTheme.keyBorderArgb)
+                    spaceSwiped = false
+                    spaceCursorMode = false
+                    keyCap.background = makeKeyBackground(bgArgb, isPressed = false, isAccent = spec.isAccent)
                     labelView.setTextColor(textArgb)
                     dismissPopups()
                     true
                 }
 
-                else -> false
+                else -> true
             }
         }
-        return frame
+        return touchCell
     }
 
     private fun playKeyClickSound(action: KeyAction) {
         if (!settings.soundEnabled) return
+        val pitch = when (action) {
+            KeyAction.SPACE -> 0.92f
+            KeyAction.BACKSPACE -> 0.88f
+            KeyAction.ENTER -> 1.06f
+            else -> 1.0f
+        }
+        val sid = customSoundIds[settings.soundStyleId]
+        val sp = soundPool
+        if (sp != null && sid != null) {
+            runCatching { sp.play(sid, 0.55f, 0.55f, 1, 0, pitch) }
+            return
+        }
         val effect = when (action) {
             KeyAction.SPACE -> AudioManager.FX_KEYPRESS_SPACEBAR
             KeyAction.BACKSPACE -> AudioManager.FX_KEYPRESS_DELETE
@@ -2012,6 +2203,16 @@ class SecureKeyboardService : InputMethodService() {
 
     private fun updateSuggestionStrip() {
         suggestionJob?.cancel()
+        val before = currentInputConnection?.getTextBeforeCursor(44, 0)?.toString().orEmpty()
+        val mathVal = if (panelMode == PanelMode.NONE && inputFieldMode != InputFieldMode.PASSWORD) {
+            OfflineSuggestionEngine.evaluateInlineMath(before)
+        } else null
+        if (mathVal != inlineMathResult) {
+            inlineMathResult = mathVal
+            buildToolbar()
+        }
+        if (mathVal != null) return
+
         val allow = settings.suggestionsEnabled &&
             panelMode == PanelMode.NONE &&
             inputFieldMode == InputFieldMode.TEXT &&
@@ -2025,7 +2226,6 @@ class SecureKeyboardService : InputMethodService() {
             return
         }
         showToolbarOverride = false
-        val before = currentInputConnection?.getTextBeforeCursor(44, 0)?.toString().orEmpty()
         suggestionJob = serviceScope.launch {
             delay(35L)
             val computed = withContext(Dispatchers.Default) {
@@ -2162,13 +2362,27 @@ class SecureKeyboardService : InputMethodService() {
                     text
                 }
                 if (out == " " && inputFieldMode == InputFieldMode.TEXT &&
-                    settings.suggestionsEnabled &&
                     (currentLanguage != KeyboardLanguage.ARABIC || arabicStyleMode == ArabicStyleMode.NORMAL)
                 ) {
-                    val beforeSpace = currentInputConnection?.getTextBeforeCursor(60, 0)?.toString().orEmpty()
+                    val ic = currentInputConnection
+                    val beforeSpace = ic?.getTextBeforeCursor(60, 0)?.toString().orEmpty()
+                    val endsWithToken = beforeSpace.isNotEmpty() && !beforeSpace.last().isWhitespace()
                     val ws = beforeSpace.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
                     val lastW = ws.lastOrNull()
-                    if (lastW != null) {
+                    if (endsWithToken && lastW != null) {
+                        val expanded = OfflineSuggestionEngine.resolveShortcut(
+                            applicationContext,
+                            lastW,
+                            settings.medicalPackEnabled
+                        )
+                        if (expanded != null && ic != null) {
+                            ic.deleteSurroundingText(lastW.length, 0)
+                            ic.commitText("$expanded ", 1)
+                            updateSuggestionStrip()
+                            return
+                        }
+                    }
+                    if (settings.suggestionsEnabled && lastW != null) {
                         val p1 = if (ws.size >= 2) ws[ws.size - 2] else null
                         val p2 = if (ws.size >= 3) ws[ws.size - 3] else null
                         serviceScope.launch(Dispatchers.IO) {

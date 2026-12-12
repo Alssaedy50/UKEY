@@ -1,6 +1,9 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -119,6 +122,9 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
 
     private val _dictionaryStats = MutableStateFlow(DictionaryStats())
     val dictionaryStats: StateFlow<DictionaryStats> = _dictionaryStats.asStateFlow()
+
+    private val _userShortcuts = MutableStateFlow<Map<String, String>>(emptyMap())
+    val userShortcuts: StateFlow<Map<String, String>> = _userShortcuts.asStateFlow()
 
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
@@ -305,7 +311,10 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
     fun refreshDictionaryStats() {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                _dictionaryStats.value = OfflineSuggestionEngine.getStats(getApplication())
+                val ctx = getApplication<Application>()
+                OfflineSuggestionEngine.setMedicalPackEnabled(ctx, settings.value.medicalPackEnabled)
+                _dictionaryStats.value = OfflineSuggestionEngine.getStats(ctx)
+                _userShortcuts.value = OfflineSuggestionEngine.getAllUserShortcuts(ctx)
             }
         }
     }
@@ -314,20 +323,38 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
         val trimmed = rawText.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            val (wAdded, lAdded) = withContext(Dispatchers.IO) {
-                OfflineSuggestionEngine.feedText(getApplication(), trimmed)
+            val res = withContext(Dispatchers.IO) {
+                OfflineSuggestionEngine.importPackText(getApplication(), trimmed)
             }
             refreshDictionaryStats()
-            _snackbarMessage.value = "تمت تغذية القاموس: $wAdded كلمة جديدة و $lAdded رابط سياقي"
+            _snackbarMessage.value = "تم الاستيراد: ${res.wordsAdded} كلمة • ${res.linksAdded} رابط • ${res.shortcutsAdded} اختصار"
         }
+    }
+
+    fun deleteUserShortcut(trigger: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                OfflineSuggestionEngine.deleteUserShortcut(getApplication(), trigger)
+            }
+            refreshDictionaryStats()
+            _snackbarMessage.value = "تم حذف الاختصار «$trigger»"
+        }
+    }
+
+    fun copyPackCreatorPrompt() {
+        runCatching {
+            val cm = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText("Noon Pack Prompt", OfflineSuggestionEngine.PACK_CREATOR_PROMPT))
+        }
+        _snackbarMessage.value = "تم نسخ برومبت إنشاء الحزمة — ألصقه في أي ذكاء اصطناعي لتوليد ملف .txt جاهز"
     }
 
     fun clearDictionaryFeed() {
         viewModelScope.launch(Dispatchers.IO) {
             OfflineSuggestionEngine.clearUserFeed(getApplication())
-            _dictionaryStats.value = OfflineSuggestionEngine.getStats(getApplication())
+            refreshDictionaryStats()
         }
-        _snackbarMessage.value = "تم مسح التغذية اليدوية مع الإبقاء على القاموس المدمج"
+        _snackbarMessage.value = "تم مسح التغذية اليدوية والاختصارات المخصصة مع الإبقاء على القاموس المدمج"
     }
 
     // --- مساحة التجربة الحية ---
@@ -610,5 +637,27 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
 
     fun updateSuggestionsEnabled(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.updateSuggestionsEnabled(enabled) }
+    }
+
+    fun updateSoundStyle(styleId: String) {
+        viewModelScope.launch {
+            prefsRepo.updateSoundEnabled(true)
+            prefsRepo.updateSoundStyle(styleId)
+        }
+    }
+
+    fun updateKeyShape(shapeId: String) {
+        viewModelScope.launch { prefsRepo.updateKeyShape(shapeId) }
+    }
+
+    fun updateMedicalPackEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.updateMedicalPackEnabled(enabled)
+            withContext(Dispatchers.IO) {
+                OfflineSuggestionEngine.setMedicalPackEnabled(getApplication(), enabled)
+            }
+            refreshDictionaryStats()
+            _snackbarMessage.value = if (enabled) "تم تفعيل الحزمة الطبية (350+ مصطلح و30+ اختصار سريري)" else "تم إيقاف الحزمة الطبية"
+        }
     }
 }

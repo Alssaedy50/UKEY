@@ -1,0 +1,93 @@
+# حزمة نُون الطبية المدمجة (أوفلاين بالكامل)
+# اختصارات طبية تلقائية (تتوسع عند الضغط على المسافة):
+dx = Diagnosis
+hx = History
+rx = Treatment
+sx = Symptoms
+ddx = Differential Diagnosis
+bp = Blood Pressure
+hr = Heart Rate
+rr = Respiratory Rate
+ecg = Electrocardiogram
+ekg = Electrocardiogram
+sob = Shortness of Breath
+mi = Myocardial Infarction
+chf = Congestive Heart Failure
+cad = Coronary Artery Disease
+afib = Atrial Fibrillation
+htn = Hypertension
+dm = Diabetes Mellitus
+copd = Chronic Obstructive Pulmonary Disease
+cbc = Complete Blood Count
+abg = Arterial Blood Gas
+iv = Intravenous
+im = Intramuscular
+po = Per Os (Oral)
+prn = As Needed
+ضغ = ضغط الدم
+تخ = تخطيط القلب
+تش = التشخيص التفريقي
+اع = الأعراض السريرية
+فح = الفحص السريري
+عج = الخطة العلاجية
+نب = معدل النبض
+تن = معدل التنفس
+
+# مصطلحات وجمل طبية (القلب والأوعية الدموية والطب الباطني والتشريح وعلم الأمراض والأدوية):
+Cardiology Cardiovascular Myocardium Pericardium Endocardium Epicardium
+Atherosclerosis Arteriosclerosis Thrombosis Embolism Ischemia Infarction Necrosis
+Myocardial Infarction Acute Coronary Syndrome Unstable Angina Stable Angina
+Arrhythmia Tachycardia Bradycardia Fibrillation Flutter Asystole
+Hypertension Hypotension Orthostatic Aneurysm Dissection Stenosis Regurgitation
+Heart Failure Cardiomyopathy Hypertrophic Dilated Restrictive Myocarditis
+Endocarditis Pericarditis Tamponade Effusion Murmur Gallop Bruit
+Ventricle Atrium Valve Mitral Tricuspid Aortic Pulmonary Septum
+Aorta Vena Cava Capillary Artery Vein Arterioles Venules Coronary
+Electrocardiogram Echocardiogram Angiography Catheterization Troponin
+Systole Diastole Preload Afterload Contractility Cardiac Output Ejection Fraction
+Stroke Volume Peripheral Resistance Baroreceptor Renin Angiotensin Aldosterone
+Edema Cyanosis Dyspnea Orthopnea Syncope Palpitations Chest Pain Diaphoresis
+Auscultation Percussion Palpation Inspection Stethoscope Sphygmomanometer
+Pathology Pathophysiology Etiology Pathogenesis Morphology Prognosis
+Inflammation Hyperemia Congestion Hemorrhage Hemostasis Coagulation Fibrinolysis
+Apoptosis Autophagy Hyperplasia Hypertrophy Atrophy Metaplasia Dysplasia Neoplasia
+Carcinoma Sarcoma Lymphoma Leukemia Adenoma Metastasis Biopsy Histology
+Pharmacology Pharmacokinetics Pharmacodynamics Bioavailability Half-life
+Beta-blocker ACE inhibitor ARB Calcium Channel Blocker Diuretic Statin Aspirin
+Heparin Warfarin Clopidogrel Nitroglycerin Digoxin Amiodarone Adenosine Epinephrine
+Antibiotic Analgesic Antipyretic Anti-inflammatory Corticosteroid Insulin Metformin
+Neurology Cerebrovascular Stroke Hemorrhagic Ischemic Seizure Epilepsy Migraine
+Meningitis Encephalitis Neuropathy Parkinson Alzheimer Cranial Nerves Reflexes
+Pulmonology Pneumonia Asthma Bronchitis Emphysema Pneumothorax Pulmonary Embolism
+Tuberculosis Pleural Effusion Spirometry Hypoxia Hypercapnia Acidosis Alkalosis
+Gastroenterology Gastritis Ulcer Hepatitis Cirrhosis Pancreatitis Cholecystitis
+Appendicitis Peritonitis Inflammatory Bowel Disease Colitis Diarrhea Constipation
+Nephrology Glomerulonephritis Nephrotic Syndrome Acute Kidney Injury Chronic Kidney Disease
+Dialysis Electrolytes Hyponatremia Hyperkalemia Hypokalemia Acid-Base Balance
+Endocrinology Thyroid Hyperthyroidism Hypothyroidism Cushing Addison Pituitary Adrenal
+Hematology Anemia Thrombocytopenia Leukocytosis Coagulopathy Hemophilia Sepsis Shock
+Immunology Autoimmune Hypersensitivity Anaphylaxis Cytokines Antibodies Complement
+Anatomy Physiology Biochemistry Microbiology Genetics Embryology Epidemiology
+Differential Diagnosis Chief Complaint History of Present Illness Past Medical History
+Physical Examination Vital Signs Laboratory Findings Imaging Ultrasound Radiograph
+Computed Tomography Magnetic Resonance Management Follow-up Contraindication
+القلب الأوعية الدموية عضلة القلب التامور الشغاف الشريان التاجي الشريان الأورطي
+تصلب الشرايين احتشاء عضلة القلب الذبحة الصدرية قصور القلب فشل القلب
+اضطراب النظم تسارع القلب بطء القلب الرجفان الأذيني ارتفاع ضغط الدم انخفاض ضغط الدم
+تضيق الصمام ارتجاع الصمام الصمام الميترالي الصمام الأبهري البطين الأيسر الأذين الأيمن
+تخطيط القلب الكهربائي تخطيط صدى القلب قسطرة القلب إنزيمات القلب التروبونين
+ضيق التنفس خفقان القلب ألم الصدر الإغماء الوذمة الزرقة التعرق البارد
+الفحص السريري التاريخ المرضي الشكوى الرئيسية العلامات الحيوية التشخيص التفريقي
+علم الأمراض علم وظائف الأعضاء علم التشريح علم الأدوية الكيمياء الحيوية الأحياء الدقيقة
+الالتهاب النزيف التخثر الجلطة الصمة نقص التروية النخر التليف التضخم الضمور
+الورم الحميد الورم الخبيث الخزعة الفحص النسيجي المضاعفات الإنذار الطبي
+خافضات الضغط حاصرات بيتا مدرات البول مضادات التخثر مضادات الصفائح الستاتين
+المضادات الحيوية المسكنات خافضات الحرارة الكورتيزون الأنسولين التداخلات الدوائية
+الالتهاب الرئوي الربو الانسداد الرئوي المزمن الانصباب الجنبي استرواح الصدر
+الجلطة الدماغية الصرع الشقيقة التهاب السحايا الأعصاب القحفية المنعكسات العصبية
+التهاب المعدة قرحة المعدة التهاب الكبد تليف الكبد التهاب البنكرياس التهاب الزائدة
+الفشل الكلوي الحاد الفشل الكلوي المزمن المتلازمة الكلوية اضطراب الشوارد الحماض الأيضي
+السكري قصور الغدة الدرقية فرط نشاط الغدة الدرقية فقر الدم نقص الصفائح تسمم الدم الصدمة
+الفحوصات المخبرية صورة الدم الكاملة وظائف الكلى وظائف الكبد الأشعة السينية الأشعة المقطعية
+الرنين المغناطيسي الموجات فوق الصوتية الجرعة اليومية عن طريق الفم عن طريق الوريد
+تاريخ المرض الحالي التاريخ الدوائي التاريخ العائلي الحساسية الدوائية الخطة العلاجية

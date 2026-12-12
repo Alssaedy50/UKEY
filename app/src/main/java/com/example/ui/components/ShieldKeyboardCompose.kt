@@ -61,6 +61,7 @@ import com.example.keyboard.ArabicLayoutPreset
 import com.example.keyboard.ImeActionType
 import com.example.keyboard.InputFieldMode
 import com.example.keyboard.KeyAction
+import com.example.keyboard.KeyShapeStyle
 import com.example.keyboard.KeySpec
 import com.example.keyboard.KeyboardLanguage
 import com.example.keyboard.KeyboardLayer
@@ -292,6 +293,7 @@ fun InteractiveShieldKeyboard(
                             InteractiveKeyCap(
                                 key = key,
                                 theme = theme,
+                                keyShapeStyle = KeyShapeStyle.fromId(settings.keyShapeId),
                                 isNumberRow = isNumberRow,
                                 showPreviewPopup = !isPasswordField && settings.keyPopupPreview,
                                 allowVariantPopup = !isPasswordField,
@@ -402,6 +404,7 @@ private fun KeyboardToolbarPill(
 private fun InteractiveKeyCap(
     key: KeySpec,
     theme: KeyboardThemeSpec,
+    keyShapeStyle: KeyShapeStyle = KeyShapeStyle.CLASSIC,
     isNumberRow: Boolean,
     showPreviewPopup: Boolean,
     allowVariantPopup: Boolean,
@@ -425,12 +428,25 @@ private fun InteractiveKeyCap(
         else -> theme.keyTextColor
     }
 
+    val cornerRadius = when (keyShapeStyle) {
+        KeyShapeStyle.CLASSIC -> 7.dp
+        KeyShapeStyle.ROUNDED -> 16.dp
+        KeyShapeStyle.TACTILE_3D -> 8.dp
+        KeyShapeStyle.BORDERLESS -> 10.dp
+    }
+    val effectiveBg = if (keyShapeStyle == KeyShapeStyle.BORDERLESS && !isPressed && !key.isAccent) {
+        androidx.compose.ui.graphics.Color.Transparent
+    } else bgColor
+    val effectiveBorder = if (keyShapeStyle == KeyShapeStyle.BORDERLESS && !isPressed && !key.isAccent) {
+        androidx.compose.ui.graphics.Color.Transparent
+    } else theme.keyBorderColor
+
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(7.dp))
-            .background(bgColor)
-            .border(0.8.dp, theme.keyBorderColor, RoundedCornerShape(7.dp))
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(effectiveBg)
+            .border(if (keyShapeStyle == KeyShapeStyle.TACTILE_3D) 1.2.dp else 0.8.dp, effectiveBorder, RoundedCornerShape(cornerRadius))
             .pointerInput(key, allowVariantPopup) {
                 detectTapGestures(
                     onPress = {
