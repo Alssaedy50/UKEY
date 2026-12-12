@@ -69,14 +69,6 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
 
     private val prefsRepo = KeyboardPreferencesRepository(application.applicationContext)
 
-    init {
-        val ctx = application.applicationContext
-        VaultLockManager.initialize(ctx)
-        KeyVaultManager.refresh(ctx)
-        PrivateClipboardRepository.refreshAll(ctx)
-        refreshDictionaryStats()
-    }
-
     val settings: StateFlow<KeyboardSettings> = prefsRepo.settingsFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
@@ -130,6 +122,16 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
 
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
+
+    init {
+        val ctx = application.applicationContext
+        runCatching {
+            VaultLockManager.initialize(ctx)
+            KeyVaultManager.refresh(ctx)
+            PrivateClipboardRepository.refreshAll(ctx)
+        }
+        refreshDictionaryStats()
+    }
 
     fun refreshStatus() {
         val ctx = getApplication<Application>().applicationContext
@@ -302,7 +304,9 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
 
     fun refreshDictionaryStats() {
         viewModelScope.launch(Dispatchers.IO) {
-            _dictionaryStats.value = OfflineSuggestionEngine.getStats(getApplication())
+            runCatching {
+                _dictionaryStats.value = OfflineSuggestionEngine.getStats(getApplication())
+            }
         }
     }
 
