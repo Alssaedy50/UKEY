@@ -14,6 +14,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -409,7 +410,21 @@ class SecureKeyboardService : InputMethodService() {
         toolbar.addView(themeBtn)
     }
 
+    private fun updateSecureWindowFlag() {
+        val win = window?.window ?: return
+        val isSensitive = panelMode == PanelMode.PASSWORDS ||
+            panelMode == PanelMode.CLIPBOARD_ENCRYPTED ||
+            panelMode == PanelMode.CRYPTO_TOOL ||
+            panelMode == PanelMode.CRYPTO_SET_RAM_KEY
+        if (isSensitive) {
+            win.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            win.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
     private fun buildInlinePanel() {
+        updateSecureWindowFlag()
         val panel = panelContainer ?: return
         panel.removeAllViews()
         if (panelMode == PanelMode.NONE) {
