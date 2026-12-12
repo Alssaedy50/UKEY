@@ -1,6 +1,8 @@
 package com.example.ime
 
+import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
@@ -38,8 +40,12 @@ import com.example.data.KeyboardPreferencesRepository
 import com.example.data.KeyboardSettings
 import com.example.data.PasswordEntry
 import com.example.data.PasswordVaultRepository
+import com.example.data.OfflineSuggestionEngine
 import com.example.data.PrivateClipboardRepository
+import com.example.keyboard.ArabicDecorators
+import com.example.keyboard.ArabicStyleMode
 import com.example.keyboard.ImeActionType
+import com.example.keyboard.KeyboardFontStyle
 import com.example.keyboard.InputFieldMode
 import com.example.keyboard.KeyAction
 import com.example.keyboard.KeySpec
@@ -92,6 +98,11 @@ class SecureKeyboardService : InputMethodService() {
     private var hasUserSelectedLanguage: Boolean = false
     private var selectedEmojiCategory: Int = 0
     private val recentEmojis = ArrayDeque<String>()
+    private var arabicStyleMode: ArabicStyleMode = ArabicStyleMode.NORMAL
+    private var audioManager: AudioManager? = null
+    private var suggestionBarContainer: LinearLayout? = null
+    private var ibmArabicTypeface: Typeface? = null
+    private var feedStatusBanner: String? = null
 
     private enum class PanelMode {
         NONE,
@@ -126,6 +137,11 @@ class SecureKeyboardService : InputMethodService() {
         prefsRepo = KeyboardPreferencesRepository(applicationContext)
         VaultLockManager.initialize(applicationContext)
         arabicTypeface = runCatching { ResourcesCompat.getFont(this, R.font.cairo) }.getOrNull()
+        ibmArabicTypeface = runCatching { ResourcesCompat.getFont(this, R.font.ibm_plex_sans_arabic) }.getOrNull()
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        serviceScope.launch(Dispatchers.IO) {
+            OfflineSuggestionEngine.ensureLoaded(applicationContext)
+        }
 
         serviceScope.launch {
             prefsRepo.settingsFlow.collectLatest { loaded ->
@@ -221,7 +237,20 @@ class SecureKeyboardService : InputMethodService() {
             )
         }
 
+        val suggBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(34)
+            ).apply { topMargin = dp(2) }
+            visibility = View.GONE
+        }
+        suggestionBarContainer = suggBar
+
         root.addView(toolbar)
+        root.addView(suggBar)
         root.addView(panel)
         root.addView(keys)
 
@@ -343,6 +372,7 @@ class SecureKeyboardService : InputMethodService() {
         buildToolbar()
         buildInlinePanel()
         buildKeyRows()
+        updateSuggestionStrip()
     }
 
     private fun buildToolbar() {
@@ -506,7 +536,8 @@ class SecureKeyboardService : InputMethodService() {
             "🌹" to listOf(
                 "🌹", "🌺", "🌸", "💐", "🌷", "🌻", "🌙", "☀️", "☁️", "🌧️", "⚡", "🎉", "🎊", "🎁",
                 "🏆", "📌", "📎", "📝", "📚", "💻", "📱", "🔑", "🛡️", "☕", "🍵", "🕌", "🕋", "✨"
-            )
+            ),
+            "✦" to ArabicDecorators.decorativeSymbols
         )
 
         val catRow = LinearLayout(this).apply {
@@ -1147,8 +1178,103 @@ class SecureKeyboardService : InputMethodService() {
         }
     }
 
+    private fun resolveActiveTypeface(): Typeface {
+        return when (KeyboardFontStyle.fromId(settings.keyboardFontId)) {
+            KeyboardFontStyle.CAIRO -> arabicTypeface ?: Typeface.DEFAULT_BOLD
+            KeyboardFontStyle.IBM_ARABIC -> ibmArabicTypeface ?: arabicTypeface ?: Typeface.DEFAULT_BOLD
+            KeyboardFontStyle.SYSTEM_NASKH -> Typeface.SERIF
+        }
+    }
+
+    private fun currentKeyHeightDp(): Int {
+        return if (settings.customKeyHeightDp in 38..62) {
+            settings.customKeyHeightDp
+        } else {
+            settings.keyHeightPreset.keyHeightDp
+        }
+    }
+
     private fun buildThemeSettingsPanel(panel: LinearLayout) {
-        panel.addView(makePanelText("تبديل الثيم الفوري أو فتح إعدادات درع المفاتيح:", 11.5f, true, activeTheme.popupTextArgb))
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(215)
+            )
+        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        // 1. الحجم السريع + الصوت + الاقتراحات
+        val quickRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val hNow = currentKeyHeightDp()
+        quickRow.addView(createToolbarChip("حجم -", highlighted = false) {
+            val next = (hNow - 3).coerceAtLeast(38)
+            serviceScope.launch { prefsRepo.updateCustomKeyHeightDp(next) }
+        })
+        quickRow.addView(makePanelText("${hNow}dp", 11f, true, activeTheme.popupTextArgb))
+        quickRow.addView(createToolbarChip("حجم +", highlighted = false) {
+            val next = (hNow + 3).coerceAtMost(62)
+            serviceScope.launch { prefsRepo.updateCustomKeyHeightDp(next) }
+        })
+        quickRow.addView(createToolbarChip(if (settings.soundEnabled) "🔊 صوت" else "🔇 صامت", highlighted = settings.soundEnabled) {
+            serviceScope.launch { prefsRepo.updateSoundEnabled(!settings.soundEnabled) }
+        })
+        quickRow.addView(createToolbarChip(if (settings.suggestionsEnabled) "💡 اقتراحات" else "اقتراحات", highlighted = settings.suggestionsEnabled) {
+            serviceScope.launch { prefsRepo.updateSuggestionsEnabled(!settings.suggestionsEnabled) }
+        })
+        box.addView(quickRow)
+
+        // 2. الخط العربي (3 خطوط)
+        val fontRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fontRow.addView(makePanelText("الخط:", 11f, true, activeTheme.secondaryTextArgb))
+        KeyboardFontStyle.entries.forEach { f ->
+            fontRow.addView(createToolbarChip(f.labelAr, highlighted = settings.keyboardFontId == f.id) {
+                serviceScope.launch { prefsRepo.updateKeyboardFont(f.id) }
+            })
+        }
+        box.addView(fontRow)
+
+        // 3. نمط الكتابة العربية والزخرفة والمسند
+        val styleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        styleRow.addView(makePanelText("النمط:", 11f, true, activeTheme.secondaryTextArgb))
+        ArabicStyleMode.entries.forEach { mode ->
+            styleRow.addView(createToolbarChip(mode.labelAr, highlighted = arabicStyleMode == mode) {
+                arabicStyleMode = mode
+                rebuildKeyboardUi()
+            })
+        }
+        box.addView(styleRow)
+
+        // 4. تغذية القاموس الأوفلاين بالجمل والكلمات من الحافظة
+        val feedRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        feedRow.addView(createToolbarChip("📥 تغذية القاموس من الحافظة", highlighted = true) {
+            val clip = VolatileSessionVault.readSystemClipboardText(applicationContext)
+            if (clip.isNullOrBlank()) {
+                feedStatusBanner = "انسخ جمل أو كلمات أولاً ثم اضغط تغذية"
+            } else {
+                val (wAdded, bAdded) = OfflineSuggestionEngine.feedText(applicationContext, clip)
+                val total = OfflineSuggestionEngine.getUserFeedWordCount()
+                feedStatusBanner = "تمت تغذية $wAdded كلمة و $bAdded رابط جمل (الإجمالي: $total)"
+            }
+            buildInlinePanel()
+        })
+        if (OfflineSuggestionEngine.getUserFeedWordCount() > 0) {
+            feedRow.addView(createToolbarChip("مسح التغذية", highlighted = false) {
+                OfflineSuggestionEngine.clearUserFeed(applicationContext)
+                feedStatusBanner = "تم مسح قاموس التغذية"
+                buildInlinePanel()
+            })
+        }
+        box.addView(feedRow)
+
+        feedStatusBanner?.let { msg ->
+            box.addView(makePanelText(msg, 11f, false, activeTheme.accentArgb))
+        }
+
+        // 5. الثيمات
+        box.addView(makePanelText("الثيم:", 11f, true, activeTheme.secondaryTextArgb))
         KeyboardThemes.allThemes.chunked(3).forEach { chunk ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             chunk.forEach { spec ->
@@ -1158,24 +1284,23 @@ class SecureKeyboardService : InputMethodService() {
                     }
                 )
             }
-            panel.addView(row)
+            box.addView(row)
         }
+
         val footer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
         }
-        footer.addView(
-            createToolbarChip("⚙ فتح الإعدادات الكاملة", highlighted = true) {
-                openCompanionApp()
-            }
-        )
-        footer.addView(
-            createToolbarChip("إغلاق", highlighted = false) {
-                clearTransientInlineState()
-                rebuildKeyboardUi()
-            }
-        )
-        panel.addView(footer)
+        footer.addView(createToolbarChip("⚙ التطبيق", highlighted = false) { openCompanionApp() })
+        footer.addView(createToolbarChip("إغلاق", highlighted = true) {
+            feedStatusBanner = null
+            clearTransientInlineState()
+            rebuildKeyboardUi()
+        })
+        box.addView(footer)
+
+        scroll.addView(box)
+        panel.addView(scroll)
     }
 
     private fun openCompanionApp() {
@@ -1198,8 +1323,9 @@ class SecureKeyboardService : InputMethodService() {
             imeAction = currentImeAction
         )
 
-        val keyHeightPx = dp(settings.keyHeightPreset.keyHeightDp)
-        val numRowHeightPx = dp((settings.keyHeightPreset.keyHeightDp * 0.78f).toInt())
+        val baseH = currentKeyHeightDp()
+        val keyHeightPx = dp(baseH)
+        val numRowHeightPx = dp((baseH * 0.78f).toInt())
 
         rows.forEachIndexed { rowIndex, row ->
             val isNumberRow = settings.showNumberRow &&
@@ -1250,7 +1376,7 @@ class SecureKeyboardService : InputMethodService() {
             text = spec.label
             setTextColor(textArgb)
             gravity = Gravity.CENTER
-            typeface = arabicTypeface ?: Typeface.DEFAULT_BOLD
+            typeface = resolveActiveTypeface()
             setTextSize(
                 TypedValue.COMPLEX_UNIT_SP,
                 when {
@@ -1381,7 +1507,65 @@ class SecureKeyboardService : InputMethodService() {
         return frame
     }
 
+    private fun playKeyClickSound(action: KeyAction) {
+        if (!settings.soundEnabled) return
+        val effect = when (action) {
+            KeyAction.SPACE -> AudioManager.FX_KEYPRESS_SPACEBAR
+            KeyAction.BACKSPACE -> AudioManager.FX_KEYPRESS_DELETE
+            KeyAction.ENTER -> AudioManager.FX_KEYPRESS_RETURN
+            else -> AudioManager.FX_KEYPRESS_STANDARD
+        }
+        runCatching { audioManager?.playSoundEffect(effect, -1f) }
+    }
+
+    private fun updateSuggestionStrip() {
+        val bar = suggestionBarContainer ?: return
+        val allow = settings.suggestionsEnabled &&
+            panelMode == PanelMode.NONE &&
+            inputFieldMode == InputFieldMode.TEXT
+        if (!allow) {
+            bar.visibility = View.GONE
+            return
+        }
+        val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
+        val endsWithSpace = before.isEmpty() || before.last().isWhitespace()
+        val words = before.trim().split(Regex("\s+")).filter { it.isNotEmpty() }
+        val prefix = if (endsWithSpace) "" else words.lastOrNull().orEmpty()
+        val prevWord = if (endsWithSpace) words.lastOrNull() else if (words.size >= 2) words[words.size - 2] else null
+
+        val suggestions = OfflineSuggestionEngine.suggest(
+            context = applicationContext,
+            prefix = prefix,
+            previousWord = prevWord,
+            limit = 3
+        )
+        bar.removeAllViews()
+        if (suggestions.isEmpty()) {
+            bar.visibility = View.GONE
+            return
+        }
+        bar.visibility = View.VISIBLE
+        suggestions.forEach { word ->
+            val chip = createToolbarChip(word, highlighted = false) {
+                performKeyHaptic(it)
+                playKeyClickSound(KeyAction.SPACE)
+                val ic = currentInputConnection ?: return@createToolbarChip
+                if (prefix.isNotEmpty()) {
+                    ic.deleteSurroundingText(prefix.length, 0)
+                }
+                ic.commitText("$word ", 1)
+                updateSuggestionStrip()
+            }
+            (chip.layoutParams as? LinearLayout.LayoutParams)?.apply {
+                width = 0
+                weight = 1f
+            }
+            bar.addView(chip)
+        }
+    }
+
     private fun handleKeyPress(spec: KeySpec) {
+        playKeyClickSound(spec.action)
         when (spec.action) {
             KeyAction.CHAR, KeyAction.SPACE -> commitCharacter(spec.output)
             KeyAction.BACKSPACE -> handleBackspace()
@@ -1457,7 +1641,16 @@ class SecureKeyboardService : InputMethodService() {
             }
 
             else -> {
-                currentInputConnection?.commitText(text, 1)
+                val out = if (currentLanguage == KeyboardLanguage.ARABIC &&
+                    inputFieldMode == InputFieldMode.TEXT &&
+                    arabicStyleMode != ArabicStyleMode.NORMAL
+                ) {
+                    ArabicDecorators.transformChar(text, arabicStyleMode)
+                } else {
+                    text
+                }
+                currentInputConnection?.commitText(out, 1)
+                updateSuggestionStrip()
             }
         }
 
@@ -1492,6 +1685,7 @@ class SecureKeyboardService : InputMethodService() {
                 } else {
                     sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
                 }
+                mainHandler.postDelayed({ updateSuggestionStrip() }, 30L)
             }
         }
     }
@@ -1521,7 +1715,7 @@ class SecureKeyboardService : InputMethodService() {
             text = label
             setTextColor(activeTheme.popupTextArgb)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
-            typeface = arabicTypeface ?: Typeface.DEFAULT_BOLD
+            typeface = resolveActiveTypeface()
             gravity = Gravity.CENTER
             background = roundedRect(activeTheme.popupBgArgb, dp(12).toFloat(), activeTheme.accentArgb)
             setPadding(dp(12), dp(6), dp(12), dp(6))
@@ -1549,7 +1743,7 @@ class SecureKeyboardService : InputMethodService() {
                 text = variant
                 setTextColor(activeTheme.popupTextArgb)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                typeface = arabicTypeface ?: Typeface.DEFAULT_BOLD
+                typeface = resolveActiveTypeface()
                 gravity = Gravity.CENTER
                 minWidth = dp(38)
                 minHeight = dp(38)
@@ -1598,7 +1792,7 @@ class SecureKeyboardService : InputMethodService() {
     ): TextView {
         return TextView(this).apply {
             text = label
-            typeface = arabicTypeface ?: Typeface.DEFAULT_BOLD
+            typeface = resolveActiveTypeface()
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setTextColor(if (highlighted) activeTheme.onAccentArgb else activeTheme.keyTextArgb)
             gravity = Gravity.CENTER
