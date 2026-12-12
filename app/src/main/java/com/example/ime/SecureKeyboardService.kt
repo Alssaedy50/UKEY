@@ -90,6 +90,8 @@ class SecureKeyboardService : InputMethodService() {
     private var isCapsLocked: Boolean = false
     private var lastShiftTapTime: Long = 0L
     private var hasUserSelectedLanguage: Boolean = false
+    private var selectedEmojiCategory: Int = 0
+    private val recentEmojis = ArrayDeque<String>()
 
     private enum class PanelMode {
         NONE,
@@ -98,6 +100,7 @@ class SecureKeyboardService : InputMethodService() {
         PASSWORDS,
         CRYPTO_TOOL,
         CRYPTO_SET_RAM_KEY,
+        EMOJI,
         THEMES_AND_SETTINGS
     }
 
@@ -368,7 +371,7 @@ class SecureKeyboardService : InputMethodService() {
         }
 
         val passBtn = createToolbarChip(
-            label = "🔑 كلمات المرور",
+            label = "🔑 خزنة",
             highlighted = panelMode == PanelMode.PASSWORDS
         ) {
             performKeyHaptic(it)
@@ -401,7 +404,7 @@ class SecureKeyboardService : InputMethodService() {
         }
 
         val themeBtn = createToolbarChip(
-            label = "🎨 المظهر",
+            label = "🎨",
             highlighted = panelMode == PanelMode.THEMES_AND_SETTINGS
         ) {
             performKeyHaptic(it)
@@ -418,6 +421,21 @@ class SecureKeyboardService : InputMethodService() {
             layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
         }
 
+        val emojiBtn = createToolbarChip(
+            label = "😊",
+            highlighted = panelMode == PanelMode.EMOJI
+        ) {
+            performKeyHaptic(it)
+            if (panelMode == PanelMode.EMOJI) {
+                clearTransientInlineState()
+            } else {
+                clearTransientInlineState()
+                panelMode = PanelMode.EMOJI
+            }
+            rebuildKeyboardUi()
+        }
+
+        toolbar.addView(emojiBtn)
         toolbar.addView(clipBtn)
         toolbar.addView(passBtn)
         toolbar.addView(cryptoBtn)
@@ -457,9 +475,102 @@ class SecureKeyboardService : InputMethodService() {
             PanelMode.PASSWORDS -> buildPasswordsPanel(panel)
             PanelMode.CRYPTO_TOOL -> buildCryptoToolPanel(panel)
             PanelMode.CRYPTO_SET_RAM_KEY -> buildSetRamKeyPanel(panel)
+            PanelMode.EMOJI -> buildEmojiPanel(panel)
             PanelMode.THEMES_AND_SETTINGS -> buildThemeSettingsPanel(panel)
             PanelMode.NONE -> Unit
         }
+    }
+
+    private fun buildEmojiPanel(panel: LinearLayout) {
+        val categories = listOf(
+            "🕒" to (if (recentEmojis.isNotEmpty()) recentEmojis.toList() else listOf("😊", "😂", "❤️", "👍", "🙏", "🔥", "🎉", "🌹")),
+            "😀" to listOf(
+                "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣", "😊", "😇", "🙂", "😉", "😍", "🥰",
+                "😘", "😋", "😎", "🤩", "🥳", "😏", "😌", "😔", "😢", "😭", "😤", "😡", "🤔", "🫡",
+                "🤗", "🤭", "🤫", "🤐", "😴", "🤒", "🤕", "😷"
+            ),
+            "❤️" to listOf(
+                "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🤎", "💔", "❣️", "💕", "💞", "💓",
+                "💗", "💖", "💘", "💝", "✨", "⭐", "🌟", "💫", "🔥", "💯", "✅", "❌", "⚠️", "🔒"
+            ),
+            "👍" to listOf(
+                "👍", "👎", "👌", "🤌", "✌️", "🤞", "🤟", "🤘", "🤙", "👏", "🙌", "👐", "🤲", "🤝",
+                "🙏", "💪", "✍️", "👋", "🤚", "🖐️", "✋", "🫶", "☝️", "👆", "👇", "👈", "👉", "👊"
+            ),
+            "🌹" to listOf(
+                "🌹", "🌺", "🌸", "💐", "🌷", "🌻", "🌙", "☀️", "☁️", "🌧️", "⚡", "🎉", "🎊", "🎁",
+                "🏆", "📌", "📎", "📝", "📚", "💻", "📱", "🔑", "🛡️", "☕", "🍵", "🕌", "🕋", "✨"
+            )
+        )
+
+        val catRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        categories.forEachIndexed { idx, (icon, _) ->
+            catRow.addView(
+                createToolbarChip(icon, highlighted = selectedEmojiCategory == idx) {
+                    performKeyHaptic(it)
+                    selectedEmojiCategory = idx
+                    buildInlinePanel()
+                }
+            )
+        }
+        val spacer = View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) }
+        val closeBtn = createToolbarChip("✕", highlighted = false) {
+            clearTransientInlineState()
+            rebuildKeyboardUi()
+        }
+        catRow.addView(spacer)
+        catRow.addView(closeBtn)
+        panel.addView(catRow)
+
+        val emojis = categories.getOrElse(selectedEmojiCategory) { categories[1] }.second
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(145)
+            ).apply { topMargin = dp(4) }
+        }
+        val grid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        val cols = 7
+        emojis.chunked(cols).forEach { chunk ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+            chunk.forEach { emo ->
+                val cell = TextView(this).apply {
+                    text = emo
+                    gravity = Gravity.CENTER
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+                    setPadding(dp(2), dp(6), dp(2), dp(6))
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    setOnClickListener {
+                        performKeyHaptic(it)
+                        commitCharacter(emo)
+                        recentEmojis.remove(emo)
+                        recentEmojis.addFirst(emo)
+                        while (recentEmojis.size > 16) recentEmojis.removeLast()
+                    }
+                }
+                row.addView(cell)
+            }
+            repeat(cols - chunk.size) {
+                row.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                })
+            }
+            grid.addView(row)
+        }
+        scroll.addView(grid)
+        panel.addView(scroll)
     }
 
     private fun buildClipboardPanel(panel: LinearLayout) {
