@@ -11,13 +11,13 @@ data class TranslationResult(
 
 /**
  * محرك الترجمة الفورية الأوفلاين (إنجليزي ⇄ عربي) المدمج داخل تطبيق نُون.
- * يقرأ من assets/noon_translator_dict.txt مرة واحدة في الذاكرة للبحث بزمن O(1)
+ * يدعم أكثر من 87,000 مدخل ثنائي اللغة من assets/noon_translator_dict.txt بزمن بحث O(1)
  * بدون أي اتصال بالإنترنت أو صلاحيات إضافية أو تسجيل لبيانات المستخدم.
  */
 object OfflineTranslatorEngine {
 
-    private val enToAr = HashMap<String, String>(2048)
-    private val arToEn = HashMap<String, String>(2048)
+    private val enToAr = HashMap<String, String>(100_000)
+    private val arToEn = HashMap<String, String>(100_000)
 
     @Volatile
     private var loaded = false
@@ -48,12 +48,12 @@ object OfflineTranslatorEngine {
                             enToAr[enKey] = ar
                         }
 
-                        // فهرسة المعنى العربي ومترادفاته المفصولة بـ / للترجمة العكسية AR→EN
+                        // فهرسة المعاني العربية المختصرة للترجمة العكسية السريعة AR→EN
                         val arParts = ar.split("/", "،")
                         for (part in arParts) {
                             val cleanPart = part.substringBefore("(").trim()
                             val cleanAr = normalizeArabic(cleanPart)
-                            if (cleanAr.length >= 2) {
+                            if (cleanAr.length in 2..32) {
                                 if (!arToEn.containsKey(cleanAr)) {
                                     arToEn[cleanAr] = en
                                 }
@@ -110,7 +110,13 @@ object OfflineTranslatorEngine {
 
     private fun lookupEnglish(lower: String): String? {
         enToAr[lower]?.let { return it }
-        if (lower.contains(' ')) return null
+        if (lower.contains('-')) {
+            enToAr[lower.replace('-', ' ')]?.let { return it }
+            enToAr[lower.replace("-", "")]?.let { return it }
+        } else if (lower.contains(' ')) {
+            enToAr[lower.replace(' ', '-')]?.let { return it }
+            return null
+        }
 
         val candidates = ArrayList<String>(8)
         if (lower.endsWith("ies") && lower.length > 4) {
