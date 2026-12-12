@@ -69,6 +69,17 @@ enum class KeyHeightPreset(val id: String, val labelAr: String, val keyHeightDp:
     }
 }
 
+enum class ArabicLayoutPreset(val id: String, val labelAr: String) {
+    GBOARD_STANDARD("gboard", "جوجل قياسي"),
+    SAMSUNG_ARABIC("samsung", "سامسونج"),
+    COMPACT_WIDE("compact", "مدمج واسع");
+
+    companion object {
+        fun fromId(id: String?): ArabicLayoutPreset =
+            entries.firstOrNull { it.id == id } ?: GBOARD_STANDARD
+    }
+}
+
 enum class KeyAction {
     CHAR,
     SHIFT,
@@ -101,7 +112,7 @@ data class KeySpec(
 object KeyboardLayouts {
 
     private val arabicVariants: Map<String, List<String>> = mapOf(
-        "ا" to listOf("أ", "إ", "آ", "ٱ", "ى", "ـ", "𐩱"),
+        "ا" to listOf("أ", "إ", "آ", "ء", "ى", "ـ", "𐩱"),
         "ب" to listOf("پ", "𐩨"),
         "ت" to listOf("ة", "ث", "ّ", "𐩩"),
         "ث" to listOf("ِ", "ٍ", "𐩻"),
@@ -176,7 +187,8 @@ object KeyboardLayouts {
         showNumberRow: Boolean,
         inputFieldMode: InputFieldMode = InputFieldMode.TEXT,
         imeAction: ImeActionType = ImeActionType.ENTER,
-        arabicStyleMode: ArabicStyleMode = ArabicStyleMode.NORMAL
+        arabicStyleMode: ArabicStyleMode = ArabicStyleMode.NORMAL,
+        arabicLayoutPreset: ArabicLayoutPreset = ArabicLayoutPreset.GBOARD_STANDARD
     ): List<List<KeySpec>> {
         if (layer == KeyboardLayer.NUMPAD) {
             return numpadRows(language = language, 
@@ -193,7 +205,7 @@ object KeyboardLayouts {
         when (layer) {
             KeyboardLayer.LETTERS -> {
                 if (language == KeyboardLanguage.ARABIC) {
-                    rows.addAll(arabicLetterRows(shifted))
+                    rows.addAll(arabicLetterRows(shifted, arabicLayoutPreset))
                 } else {
                     rows.addAll(englishLetterRows(shifted))
                 }
@@ -254,7 +266,10 @@ object KeyboardLayouts {
         return listOf(r1, r2, r3, r4)
     }
 
-    private fun arabicLetterRows(shifted: Boolean): List<List<KeySpec>> {
+    private fun arabicLetterRows(
+        shifted: Boolean,
+        layoutPreset: ArabicLayoutPreset = ArabicLayoutPreset.GBOARD_STANDARD
+    ): List<List<KeySpec>> {
         if (shifted) {
             val r1 = listOf("َ", "ً", "ُ", "ٌ", "ِ", "ٍ", "ْ", "ّ", "ـ", "آ", "أ", "إ")
                 .map { KeySpec(label = it, output = it) }
@@ -285,10 +300,26 @@ object KeyboardLayouts {
             return listOf(r1, r2, r3)
         }
 
-        val r1 = listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "د")
-            .map { ch -> KeySpec(label = ch, output = ch, popupVariants = arabicVariants[ch].orEmpty()) }
-        val r2 = listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط")
-            .map { ch -> KeySpec(label = ch, output = ch, popupVariants = arabicVariants[ch].orEmpty()) }
+        val (row1Chars, row2Chars, row3Chars) = when (layoutPreset) {
+            ArabicLayoutPreset.GBOARD_STANDARD -> Triple(
+                listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "د"),
+                listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
+                listOf("ئ", "ء", "ر", "ى", "ة", "و", "ز", "ظ", "ذ")
+            )
+            ArabicLayoutPreset.SAMSUNG_ARABIC -> Triple(
+                listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "د"),
+                listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
+                listOf("ئ", "ر", "لا", "ى", "ة", "و", "ز", "ظ", "ذ")
+            )
+            ArabicLayoutPreset.COMPACT_WIDE -> Triple(
+                listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"),
+                listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
+                listOf("ئ", "ر", "ى", "ة", "و", "ز", "ظ", "د")
+            )
+        }
+
+        val r1 = row1Chars.map { ch -> KeySpec(label = ch, output = ch, popupVariants = arabicVariants[ch].orEmpty()) }
+        val r2 = row2Chars.map { ch -> KeySpec(label = ch, output = ch, popupVariants = arabicVariants[ch].orEmpty()) }
         val r3 = buildList {
             add(
                 KeySpec(
@@ -298,7 +329,7 @@ object KeyboardLayouts {
                     isActionStyle = true
                 )
             )
-            listOf("ذ", "ظ", "ز", "و", "ة", "ى", "ر", "ئ").forEach { ch ->
+            row3Chars.forEach { ch ->
                 add(KeySpec(label = ch, output = ch, popupVariants = arabicVariants[ch].orEmpty()))
             }
             add(

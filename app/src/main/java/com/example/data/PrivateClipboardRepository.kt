@@ -160,6 +160,72 @@ object PrivateClipboardRepository {
         }
     }
 
+    fun updateClipContent(context: Context, clipId: String, newText: String, encryptedTab: Boolean): Boolean {
+        val clean = newText.trim()
+        if (clean.isEmpty() || !KeystoreCryptoBox.isDeviceUnlocked(context)) return false
+        if (encryptedTab && !VaultLockManager.state.value.isVaultUnlocked) return false
+        synchronized(lock) {
+            if (encryptedTab) {
+                val updated = readEncryptedLocked(context).map {
+                    if (it.id == clipId) it.copy(content = clean) else it
+                }
+                if (writeEncryptedLocked(context, updated)) {
+                    _encryptedClips.value = sortClips(updated)
+                    return true
+                }
+            } else {
+                val updated = readPlainLocked(context).map {
+                    if (it.id == clipId) it.copy(content = clean) else it
+                }
+                writePlainLocked(context, updated)
+                _plainClips.value = sortClips(updated)
+                return true
+            }
+        }
+        return false
+    }
+
+    fun moveClipBetweenTabs(context: Context, clipId: String, fromEncryptedTab: Boolean): Boolean {
+        if (!KeystoreCryptoBox.isDeviceUnlocked(context)) return false
+        if (fromEncryptedTab && !VaultLockManager.state.value.isVaultUnlocked) return false
+        synchronized(lock) {
+            if (!fromEncryptedTab) {
+                // Move Plain -> Encrypted (hides immediately from plain tab and stores in Keystore)
+                val plainList = readPlainLocked(context).toMutableList()
+                val target = plainList.firstOrNull { it.id == clipId } ?: return false
+                plainList.removeAll { it.id == clipId }
+                val encList = readEncryptedLocked(context).toMutableList()
+                if (encList.none { it.content == target.content }) {
+                    encList.add(0, target.copy(isEncrypted = true))
+                }
+                if (writeEncryptedLocked(context, encList)) {
+                    writePlainLocked(context, plainList)
+                    _plainClips.value = sortClips(plainList)
+                    if (VaultLockManager.state.value.isVaultUnlocked) {
+                        _encryptedClips.value = sortClips(encList)
+                    }
+                    return true
+                }
+            } else {
+                // Move Encrypted -> Plain
+                val encList = readEncryptedLocked(context).toMutableList()
+                val target = encList.firstOrNull { it.id == clipId } ?: return false
+                encList.removeAll { it.id == clipId }
+                val plainList = readPlainLocked(context).toMutableList()
+                if (plainList.none { it.content == target.content }) {
+                    plainList.add(0, target.copy(isEncrypted = false))
+                }
+                if (writeEncryptedLocked(context, encList)) {
+                    writePlainLocked(context, plainList)
+                    _encryptedClips.value = sortClips(encList)
+                    _plainClips.value = sortClips(plainList)
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     fun deleteClip(context: Context, clipId: String, encryptedTab: Boolean) {
         if (!KeystoreCryptoBox.isDeviceUnlocked(context)) return
         synchronized(lock) {

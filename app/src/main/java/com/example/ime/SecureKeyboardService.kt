@@ -45,6 +45,8 @@ import com.example.data.PasswordVaultRepository
 import com.example.data.OfflineSuggestionEngine
 import com.example.data.PrivateClipboardRepository
 import com.example.keyboard.ArabicDecorators
+import android.graphics.Color
+import com.example.keyboard.ArabicLayoutPreset
 import com.example.keyboard.ArabicStyleMode
 import com.example.keyboard.ImeActionType
 import com.example.keyboard.KeyboardFontStyle
@@ -105,6 +107,15 @@ class SecureKeyboardService : InputMethodService() {
     private var suggestionBarContainer: LinearLayout? = null
     private var ibmArabicTypeface: Typeface? = null
     private var feedStatusBanner: String? = null
+    private var suggestionJob: Job? = null
+    private var currentSuggestions: List<String> = emptyList()
+    private var currentSuggestionPrefix: String = ""
+    private var showToolbarOverride: Boolean = false
+    private var activeVariantList: List<String> = emptyList()
+    private var activeVariantViews: List<TextView> = emptyList()
+    private var selectedVariantIndex: Int = 0
+    private var viewingClip: ClipboardClip? = null
+    private var viewingClipEncryptedTab: Boolean = false
 
     private enum class PanelMode {
         NONE,
@@ -252,7 +263,6 @@ class SecureKeyboardService : InputMethodService() {
         suggestionBarContainer = suggBar
 
         root.addView(toolbar)
-        root.addView(suggBar)
         root.addView(panel)
         root.addView(keys)
 
@@ -390,6 +400,64 @@ class SecureKeyboardService : InputMethodService() {
         toolbar.removeAllViews()
         toolbar.background = roundedRect(activeTheme.toolbarBgArgb, dp(12).toFloat(), activeTheme.keyBorderArgb)
 
+        val showInlineSuggestions = settings.suggestionsEnabled &&
+            panelMode == PanelMode.NONE &&
+            inputFieldMode == InputFieldMode.TEXT &&
+            (currentLanguage != KeyboardLanguage.ARABIC || arabicStyleMode == ArabicStyleMode.NORMAL) &&
+            currentSuggestions.isNotEmpty() &&
+            !showToolbarOverride
+
+        if (showInlineSuggestions) {
+            val backToTools = TextView(this).apply {
+                text = "≡"
+                setTextColor(activeTheme.accentArgb)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(2), dp(10), dp(2))
+                setOnClickListener {
+                    performKeyHaptic(it)
+                    showToolbarOverride = true
+                    buildToolbar()
+                }
+            }
+            toolbar.addView(backToTools)
+
+            currentSuggestions.forEachIndexed { idx, word ->
+                if (idx > 0) {
+                    val divider = View(this).apply {
+                        setBackgroundColor(activeTheme.keyBorderArgb)
+                        layoutParams = LinearLayout.LayoutParams(dp(1), dp(18)).apply {
+                            gravity = Gravity.CENTER_VERTICAL
+                        }
+                    }
+                    toolbar.addView(divider)
+                }
+                val tv = TextView(this).apply {
+                    text = word
+                    typeface = resolveActiveTypeface()
+                    setTextColor(if (idx == 0) activeTheme.accentArgb else activeTheme.keyTextArgb)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setBackgroundColor(Color.TRANSPARENT)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                    setOnClickListener {
+                        performKeyHaptic(it)
+                        playKeyClickSound(KeyAction.SPACE)
+                        val ic = currentInputConnection ?: return@setOnClickListener
+                        if (currentSuggestionPrefix.isNotEmpty()) {
+                            ic.deleteSurroundingText(currentSuggestionPrefix.length, 0)
+                        }
+                        ic.commitText("$word ", 1)
+                        updateSuggestionStrip()
+                    }
+                }
+                toolbar.addView(tv)
+            }
+            return
+        }
+
         val clipBtn = createToolbarChip(
             label = "📋 الحافظة",
             highlighted = panelMode == PanelMode.CLIPBOARD_PLAIN || panelMode == PanelMode.CLIPBOARD_ENCRYPTED
@@ -509,9 +577,9 @@ class SecureKeyboardService : InputMethodService() {
         }
 
         val replaceKeysWithPanel = panelMode == PanelMode.EMOJI ||
-            panelMode == PanelMode.CLIPBOARD_PLAIN ||
             panelMode == PanelMode.THEMES_AND_SETTINGS ||
-            (panelMode == PanelMode.CLIPBOARD_ENCRYPTED && vaultLock.isVaultUnlocked)
+            (panelMode == PanelMode.CLIPBOARD_PLAIN && viewingClip == null) ||
+            (panelMode == PanelMode.CLIPBOARD_ENCRYPTED && vaultLock.isVaultUnlocked && viewingClip == null)
         keysContainer?.visibility = if (replaceKeysWithPanel) View.GONE else View.VISIBLE
         panel.visibility = View.VISIBLE
         panel.setPadding(dp(8), dp(6), dp(8), dp(6))
@@ -626,7 +694,7 @@ class SecureKeyboardService : InputMethodService() {
         if (!KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
             panel.addView(
                 makePanelText(
-                    "الجهاز في وضع التشغيل المباشر — الحافظة الخاصة مقفلة حتى فتح قفل الجهاز.",
+                    "الحافظة الخاصة مقفلة حتى فتح قفل الجهاز.",
                     12f,
                     true,
                     activeTheme.popupTextArgb
@@ -635,78 +703,109 @@ class SecureKeyboardService : InputMethodService() {
             return
         }
 
+        // وضع عرض وتعديل نص كامل بحجم كبير
+        val editingClip = viewingClip
+        if (editingClip != null) {
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            header.addView(makePanelText("عرض وتعديل النص:", 12f, true, activeTheme.popupTextArgb).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            header.addView(createToolbarChip("✓ حفظ", highlighted = true) {
+                val updated = inlineInputBuffer.toString().trim()
+                if (updated.isNotEmpty()) {
+                    PrivateClipboardRepository.updateClipContent(
+                        applicationContext,
+                        editingClip.id,
+                        updated,
+                        viewingClipEncryptedTab
+                    )
+                }
+                viewingClip = null
+                zeroStringBuilder(inlineInputBuffer)
+                rebuildKeyboardUi()
+            })
+            header.addView(createToolbarChip("✕", highlighted = false) {
+                viewingClip = null
+                zeroStringBuilder(inlineInputBuffer)
+                rebuildKeyboardUi()
+            })
+            panel.addView(header)
+
+            val editorBox = ScrollView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(95)
+                ).apply { topMargin = dp(4) }
+                background = roundedRect(activeTheme.keyBgArgb, dp(10).toFloat(), activeTheme.accentArgb)
+            }
+            editorBox.addView(
+                makePanelText(
+                    inlineInputBuffer.toString().ifEmpty { "اكتب لتعديل النص..." },
+                    13f,
+                    false,
+                    activeTheme.keyTextArgb
+                ).apply { setPadding(dp(10), dp(8), dp(10), dp(8)) }
+            )
+            panel.addView(editorBox)
+            return
+        }
+
         val isEncTab = panelMode == PanelMode.CLIPBOARD_ENCRYPTED
 
-        // تبويبا الحافظة الخاصة: عادية | مشفرة
+        // شريط علوي بأيقونات مختصرة فقط بدون كلمات طويلة
         val tabRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         tabRow.addView(
-            createToolbarChip("نصوص عادية (${plainClips.size})", highlighted = !isEncTab) {
+            createToolbarChip("📋 ${plainClips.size}", highlighted = !isEncTab) {
                 panelMode = PanelMode.CLIPBOARD_PLAIN
                 zeroStringBuilder(inlinePinBuffer)
-                buildInlinePanel()
+                rebuildKeyboardUi()
             }
         )
         tabRow.addView(
-            createToolbarChip("🔒 نصوص مشفرة", highlighted = isEncTab) {
+            createToolbarChip("🔒 ${if (vaultLock.isVaultUnlocked) encryptedClips.size.toString() else ""}".trim(), highlighted = isEncTab) {
                 panelMode = PanelMode.CLIPBOARD_ENCRYPTED
                 VaultLockManager.refreshState(applicationContext)
                 PrivateClipboardRepository.loadEncryptedIfUnlocked(
                     applicationContext,
                     settings.optionalClipboardAutoDeleteMinutes
                 )
-                buildInlinePanel()
+                rebuildKeyboardUi()
             }
         )
-        panel.addView(tabRow)
 
-        // شريط حفظ النص المنسوخ حالياً من حافظة النظام كـ «عادي» أو «مشفر»
         val systemClip = VolatileSessionVault.readClipboardText(applicationContext)?.trim()
         if (!systemClip.isNullOrEmpty()) {
-            val saveRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val preview = makePanelText(
-                "منسوخ: ${systemClip.take(26)}${if (systemClip.length > 26) "…" else ""}",
-                11f,
-                false,
-                activeTheme.keyTextArgb
-            ).apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            val savePlainBtn = createToolbarChip("حفظ كعادي", highlighted = false) {
+            tabRow.addView(createToolbarChip("➕📋", highlighted = false) {
                 PrivateClipboardRepository.savePlainClip(applicationContext, systemClip)
-                inlineStatusMessage = "تم الحفظ في النصوص العادية"
+                inlineStatusMessage = "تم الحفظ"
                 buildInlinePanel()
-            }
-            val saveEncBtn = createToolbarChip("حفظ كمشفر 🔒", highlighted = true) {
+            })
+            tabRow.addView(createToolbarChip("➕🔒", highlighted = true) {
                 PrivateClipboardRepository.saveEncryptedClip(
                     context = applicationContext,
                     text = systemClip,
                     clearSystemClipboardAfterSave = settings.clearSystemClipboardAfterEncryptedSave
                 )
-                inlineStatusMessage = if (settings.clearSystemClipboardAfterEncryptedSave) {
-                    "حُفظ مشفراً وتم تفريغ حافظة النظام"
-                } else {
-                    "تم الحفظ في الحافظة المشفرة"
-                }
+                inlineStatusMessage = "حُفظ مشفراً"
                 buildInlinePanel()
-            }
-            saveRow.addView(preview)
-            saveRow.addView(savePlainBtn)
-            saveRow.addView(saveEncBtn)
-            panel.addView(saveRow)
+            })
         }
 
-        inlineStatusMessage?.let { msg ->
-            panel.addView(makePanelText(msg, 11f, true, activeTheme.popupTextArgb))
-        }
+        tabRow.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+        tabRow.addView(createToolbarChip("✕", highlighted = false) {
+            clearTransientInlineState()
+            rebuildKeyboardUi()
+        })
+        panel.addView(tabRow)
 
         if (isEncTab && !vaultLock.isVaultUnlocked) {
-            buildVaultUnlockControls(panel, "الحافظة المشفرة مقفلة — افتح بالبصمة أو رمز PIN:")
+            buildVaultUnlockControls(panel, "الحافظة المقفلة — افتح بالبصمة أو PIN:")
             return
         }
 
@@ -714,12 +813,11 @@ class SecureKeyboardService : InputMethodService() {
         if (clips.isEmpty()) {
             panel.addView(
                 makePanelText(
-                    if (isEncTab) "لا توجد نصوص مشفرة محفوظة بعد."
-                    else "لا توجد نصوص محفوظة — انسخ أي نص واضغط «حفظ كعادي» أو «حفظ كمشفر».",
-                    12f,
+                    if (isEncTab) "لا توجد نصوص مقفلة." else "لا توجد نصوص محفوظة — انسخ نصاً واضغط ➕📋 أو ➕🔒.",
+                    11.5f,
                     false,
                     activeTheme.keyTextArgb
-                )
+                ).apply { setPadding(dp(6), dp(14), dp(6), dp(14)) }
             )
             return
         }
@@ -727,8 +825,8 @@ class SecureKeyboardService : InputMethodService() {
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(130)
-            )
+                dp(205)
+            ).apply { topMargin = dp(4) }
         }
         val listCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -736,45 +834,65 @@ class SecureKeyboardService : InputMethodService() {
         }
 
         clips.forEach { clip ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 background = roundedRect(activeTheme.keyBgArgb, dp(10).toFloat(), activeTheme.keyBorderArgb)
                 setPadding(dp(8), dp(6), dp(8), dp(6))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(5) }
+            }
+
+            // النص (الضغط عليه يلصقه فوراً)
+            val textView = TextView(this).apply {
+                text = clip.content
+                setTextColor(activeTheme.keyTextArgb)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                typeface = resolveActiveTypeface()
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                setOnClickListener {
+                    performKeyHaptic(it)
+                    currentInputConnection?.commitText(clip.content, 1)
+                    clearTransientInlineState()
+                    rebuildKeyboardUi()
+                }
+            }
+            card.addView(textView)
+
+            // أزرار صغيرة بأيقونات فقط (عرض/تعديل • تثبيت • قفل/نقل • حذف)
+            val actionsRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = dp(4) }
             }
 
-            val textTv = TextView(this).apply {
-                text = (if (clip.isPinned) "📌 " else "") + clip.content
-                setTextColor(activeTheme.keyTextArgb)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-                typeface = arabicTypeface ?: Typeface.DEFAULT
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                setOnClickListener {
-                    performKeyHaptic(it)
-                    // حقن مباشر في حقل الإدخال بدون تسريب للحافظة العامة
-                    currentInputConnection?.commitText(clip.content, 1)
-                }
-            }
-
-            val pinBtn = createToolbarChip(if (clip.isPinned) "مثبّت" else "تثبيت", highlighted = clip.isPinned) {
-                PrivateClipboardRepository.togglePin(applicationContext, clip.id, encryptedTab = isEncTab)
-            }
-            val delBtn = createToolbarChip("✕", highlighted = false) {
-                PrivateClipboardRepository.deleteClip(applicationContext, clip.id, encryptedTab = isEncTab)
-            }
-
-            row.addView(textTv)
-            row.addView(pinBtn)
-            row.addView(delBtn)
-            listCol.addView(row)
+            actionsRow.addView(createToolbarChip("✏️", highlighted = false) {
+                viewingClip = clip
+                viewingClipEncryptedTab = isEncTab
+                zeroStringBuilder(inlineInputBuffer)
+                inlineInputBuffer.append(clip.content)
+                rebuildKeyboardUi()
+            })
+            actionsRow.addView(createToolbarChip("📌", highlighted = clip.isPinned) {
+                PrivateClipboardRepository.togglePin(applicationContext, clip.id, isEncTab)
+                buildInlinePanel()
+            })
+            actionsRow.addView(createToolbarChip(if (isEncTab) "🔓" else "🔒", highlighted = false) {
+                PrivateClipboardRepository.moveClipBetweenTabs(applicationContext, clip.id, isEncTab)
+                buildInlinePanel()
+            })
+            actionsRow.addView(createToolbarChip("🗑️", highlighted = false) {
+                PrivateClipboardRepository.deleteClip(applicationContext, clip.id, isEncTab)
+                buildInlinePanel()
+            })
+            card.addView(actionsRow)
+            listCol.addView(card)
         }
-
         scroll.addView(listCol)
         panel.addView(scroll)
     }
@@ -1210,110 +1328,148 @@ class SecureKeyboardService : InputMethodService() {
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(215)
+                dp(275)
             )
         }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-        // 1. الحجم السريع + الصوت + الاقتراحات
-        val quickRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(2), dp(2), dp(4))
         }
-        val hNow = currentKeyHeightDp()
-        quickRow.addView(createToolbarChip("حجم -", highlighted = false) {
-            val next = (hNow - 3).coerceAtLeast(38)
-            serviceScope.launch { prefsRepo.updateCustomKeyHeightDp(next) }
-        })
-        quickRow.addView(makePanelText("${hNow}dp", 11f, true, activeTheme.popupTextArgb))
-        quickRow.addView(createToolbarChip("حجم +", highlighted = false) {
-            val next = (hNow + 3).coerceAtMost(62)
-            serviceScope.launch { prefsRepo.updateCustomKeyHeightDp(next) }
-        })
-        quickRow.addView(createToolbarChip(if (settings.soundEnabled) "🔊 صوت" else "🔇 صامت", highlighted = settings.soundEnabled) {
-            serviceScope.launch { prefsRepo.updateSoundEnabled(!settings.soundEnabled) }
-        })
-        quickRow.addView(createToolbarChip(if (settings.suggestionsEnabled) "💡 اقتراحات" else "اقتراحات", highlighted = settings.suggestionsEnabled) {
-            serviceScope.launch { prefsRepo.updateSuggestionsEnabled(!settings.suggestionsEnabled) }
-        })
-        box.addView(quickRow)
 
-        // 2. الخط العربي (3 خطوط)
-        val fontRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        fontRow.addView(makePanelText("الخط:", 11f, true, activeTheme.secondaryTextArgb))
-        KeyboardFontStyle.entries.forEach { f ->
-            fontRow.addView(createToolbarChip(f.labelAr, highlighted = settings.keyboardFontId == f.id) {
-                serviceScope.launch { prefsRepo.updateKeyboardFont(f.id) }
-            })
-        }
-        box.addView(fontRow)
-
-        // 3. نمط الكتابة العربية والزخرفة والمسند
-        val styleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        styleRow.addView(makePanelText("النمط:", 11f, true, activeTheme.secondaryTextArgb))
-        ArabicStyleMode.entries.forEach { mode ->
-            styleRow.addView(createToolbarChip(mode.labelAr, highlighted = arabicStyleMode == mode) {
-                arabicStyleMode = mode
-                rebuildKeyboardUi()
-            })
-        }
-        box.addView(styleRow)
-
-        // 4. تغذية القاموس الأوفلاين بالجمل والكلمات من الحافظة
-        val feedRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        feedRow.addView(createToolbarChip("📥 تغذية القاموس من الحافظة", highlighted = true) {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            val clip = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-            if (clip.isNullOrBlank()) {
-                feedStatusBanner = "انسخ جمل أو كلمات أولاً ثم اضغط تغذية"
-            } else {
-                val (wAdded, bAdded) = OfflineSuggestionEngine.feedText(applicationContext, clip)
-                val total = OfflineSuggestionEngine.getUserFeedWordCount()
-                feedStatusBanner = "تمت تغذية $wAdded كلمة و $bAdded رابط جمل (الإجمالي: $total)"
+        fun addSection(title: String, buildContent: (LinearLayout) -> Unit) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = roundedRect(activeTheme.keyBgArgb, dp(10).toFloat(), activeTheme.keyBorderArgb)
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(6) }
             }
-            buildInlinePanel()
-        })
-        if (OfflineSuggestionEngine.getUserFeedWordCount() > 0) {
-            feedRow.addView(createToolbarChip("مسح التغذية", highlighted = false) {
-                OfflineSuggestionEngine.clearUserFeed(applicationContext)
-                feedStatusBanner = "تم مسح قاموس التغذية"
+            card.addView(makePanelText(title, 11f, true, activeTheme.accentArgb))
+            buildContent(card)
+            box.addView(card)
+        }
+
+        // القسم 1: ترتيب وتخطيط الحروف العربية (3 تخطيطات)
+        addSection("ترتيب الأحرف العربية") { card ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            ArabicLayoutPreset.entries.forEach { preset ->
+                row.addView(createToolbarChip(preset.labelAr, highlighted = settings.arabicLayoutId == preset.id) {
+                    serviceScope.launch { prefsRepo.updateArabicLayout(preset.id) }
+                })
+            }
+            card.addView(row)
+        }
+
+        // القسم 2: الحجم والصوت والاقتراحات
+        addSection("الحجم والصوت والاقتراحات") { card ->
+            val r1 = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val hNow = currentKeyHeightDp()
+            r1.addView(createToolbarChip("−", highlighted = false) {
+                serviceScope.launch { prefsRepo.updateCustomKeyHeightDp((hNow - 3).coerceAtLeast(38)) }
+            })
+            r1.addView(makePanelText("${hNow}dp", 11.5f, true, activeTheme.keyTextArgb))
+            r1.addView(createToolbarChip("+", highlighted = false) {
+                serviceScope.launch { prefsRepo.updateCustomKeyHeightDp((hNow + 3).coerceAtMost(62)) }
+            })
+            r1.addView(createToolbarChip(if (settings.soundEnabled) "🔊 صوت" else "🔇 صامت", highlighted = settings.soundEnabled) {
+                serviceScope.launch { prefsRepo.updateSoundEnabled(!settings.soundEnabled) }
+            })
+            r1.addView(createToolbarChip(if (settings.suggestionsEnabled) "💡 اقتراحات" else "اقتراحات", highlighted = settings.suggestionsEnabled) {
+                serviceScope.launch { prefsRepo.updateSuggestionsEnabled(!settings.suggestionsEnabled) }
+            })
+            card.addView(r1)
+        }
+
+        // القسم 3: الخط والزخرفة والمسند
+        addSection("الخط ونمط الكتابة") { card ->
+            val fRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            KeyboardFontStyle.entries.forEach { f ->
+                fRow.addView(createToolbarChip(f.labelAr, highlighted = settings.keyboardFontId == f.id) {
+                    serviceScope.launch { prefsRepo.updateKeyboardFont(f.id) }
+                })
+            }
+            card.addView(fRow)
+            val sRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) }
+            }
+            ArabicStyleMode.entries.forEach { mode ->
+                sRow.addView(createToolbarChip(mode.labelAr, highlighted = arabicStyleMode == mode) {
+                    arabicStyleMode = mode
+                    buildInlinePanel()
+                })
+            }
+            card.addView(sRow)
+        }
+
+        // القسم 4: الثيمات
+        addSection("المظهر (الثيمات)") { card ->
+            KeyboardThemes.allThemes.chunked(3).forEach { chunk ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                chunk.forEach { spec ->
+                    row.addView(createToolbarChip(spec.nameAr, highlighted = spec.id == activeTheme.id) {
+                        serviceScope.launch { prefsRepo.updateTheme(spec.id) }
+                    })
+                }
+                card.addView(row)
+            }
+        }
+
+        // القسم 5: تغذية القاموس الأوفلاين
+        addSection("القاموس الأوفلاين") { card ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(createToolbarChip("📥 تغذية من الحافظة", highlighted = true) {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                val clip = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+                if (clip.isNullOrBlank()) {
+                    feedStatusBanner = "انسخ جمل أو كلمات أولاً ثم اضغط تغذية"
+                } else {
+                    val (wAdded, bAdded) = OfflineSuggestionEngine.feedText(applicationContext, clip)
+                    feedStatusBanner = "تمت تغذية $wAdded كلمة و $bAdded رابط جمل"
+                }
                 buildInlinePanel()
             })
-        }
-        box.addView(feedRow)
-
-        feedStatusBanner?.let { msg ->
-            box.addView(makePanelText(msg, 11f, false, activeTheme.accentArgb))
-        }
-
-        // 5. الثيمات
-        box.addView(makePanelText("الثيم:", 11f, true, activeTheme.secondaryTextArgb))
-        KeyboardThemes.allThemes.chunked(3).forEach { chunk ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            chunk.forEach { spec ->
-                row.addView(
-                    createToolbarChip(spec.nameAr, highlighted = spec.id == activeTheme.id) {
-                        serviceScope.launch { prefsRepo.updateTheme(spec.id) }
-                    }
-                )
+            if (OfflineSuggestionEngine.getUserFeedWordCount() > 0) {
+                row.addView(createToolbarChip("🗑️ مسح", highlighted = false) {
+                    OfflineSuggestionEngine.clearUserFeed(applicationContext)
+                    feedStatusBanner = "تم مسح التغذية"
+                    buildInlinePanel()
+                })
             }
-            box.addView(row)
+            card.addView(row)
+            feedStatusBanner?.let { msg ->
+                card.addView(makePanelText(msg, 11f, false, activeTheme.accentArgb))
+            }
         }
-
-        val footer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-        }
-        footer.addView(createToolbarChip("⚙ التطبيق", highlighted = false) { openCompanionApp() })
-        footer.addView(createToolbarChip("إغلاق", highlighted = true) {
-            feedStatusBanner = null
-            clearTransientInlineState()
-            rebuildKeyboardUi()
-        })
-        box.addView(footer)
 
         scroll.addView(box)
         panel.addView(scroll)
+
+        // شريط الحفظ والإغلاق الثابت بالأسفل
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4) }
+        }
+        val saveCloseBtn = createToolbarChip("✓ حفظ وإغلاق", highlighted = true) {
+            feedStatusBanner = null
+            clearTransientInlineState()
+            rebuildKeyboardUi()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { setMargins(dp(2), 0, dp(2), 0) }
+        }
+        val appBtn = createToolbarChip("⚙", highlighted = false) { openCompanionApp() }
+        footer.addView(saveCloseBtn)
+        footer.addView(appBtn)
+        panel.addView(footer)
     }
 
     private fun openCompanionApp() {
@@ -1334,7 +1490,8 @@ class SecureKeyboardService : InputMethodService() {
             showNumberRow = settings.showNumberRow,
             inputFieldMode = inputFieldMode,
             imeAction = currentImeAction,
-            arabicStyleMode = arabicStyleMode
+            arabicStyleMode = arabicStyleMode,
+            arabicLayoutPreset = ArabicLayoutPreset.fromId(settings.arabicLayoutId)
         )
 
         val baseH = currentKeyHeightDp()
@@ -1459,6 +1616,7 @@ class SecureKeyboardService : InputMethodService() {
         frame.setOnTouchListener { v, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
                     longPressTriggered = false
                     isRepeatingBackspace = false
                     spaceDownX = event.rawX
@@ -1474,7 +1632,10 @@ class SecureKeyboardService : InputMethodService() {
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    if (spec.action == KeyAction.SPACE && panelMode == PanelMode.NONE && !spaceSwiped) {
+                    if (longPressTriggered && variantPopup != null && activeVariantList.isNotEmpty()) {
+                        updateSelectedVariantByRawX(event.rawX)
+                        true
+                    } else if (spec.action == KeyAction.SPACE && panelMode == PanelMode.NONE && !spaceSwiped) {
                         val deltaX = event.rawX - spaceDownX
                         if (abs(deltaX) >= spaceSwipeStepPx) {
                             mainHandler.removeCallbacks(longPressRunnable)
@@ -1501,7 +1662,15 @@ class SecureKeyboardService : InputMethodService() {
                     v.background = roundedRect(bgArgb, dp(9).toFloat(), activeTheme.keyBorderArgb)
                     labelView.setTextColor(textArgb)
                     dismissKeyPreview()
-                    if (!longPressTriggered && !spaceSwiped) {
+                    if (longPressTriggered && variantPopup != null && activeVariantList.isNotEmpty()) {
+                        val chosen = activeVariantList.getOrNull(selectedVariantIndex)
+                        dismissPopups()
+                        if (chosen != null) {
+                            performKeyHaptic(v)
+                            playKeyClickSound(KeyAction.CHAR)
+                            commitCharacter(chosen)
+                        }
+                    } else if (!longPressTriggered && !spaceSwiped) {
                         handleKeyPress(spec)
                     }
                     spaceSwiped = false
@@ -1514,7 +1683,7 @@ class SecureKeyboardService : InputMethodService() {
                     isRepeatingBackspace = false
                     v.background = roundedRect(bgArgb, dp(9).toFloat(), activeTheme.keyBorderArgb)
                     labelView.setTextColor(textArgb)
-                    dismissKeyPreview()
+                    dismissPopups()
                     true
                 }
 
@@ -1536,49 +1705,41 @@ class SecureKeyboardService : InputMethodService() {
     }
 
     private fun updateSuggestionStrip() {
-        val bar = suggestionBarContainer ?: return
+        suggestionJob?.cancel()
         val allow = settings.suggestionsEnabled &&
             panelMode == PanelMode.NONE &&
             inputFieldMode == InputFieldMode.TEXT &&
             (currentLanguage != KeyboardLanguage.ARABIC || arabicStyleMode == ArabicStyleMode.NORMAL)
         if (!allow) {
-            bar.visibility = View.GONE
+            if (currentSuggestions.isNotEmpty()) {
+                currentSuggestions = emptyList()
+                currentSuggestionPrefix = ""
+                buildToolbar()
+            }
             return
         }
-        val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
-        val endsWithSpace = before.isEmpty() || before.last().isWhitespace()
-        val words = before.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        val prefix = if (endsWithSpace) "" else words.lastOrNull().orEmpty()
-        val prevWord = if (endsWithSpace) words.lastOrNull() else if (words.size >= 2) words[words.size - 2] else null
-
-        val suggestions = OfflineSuggestionEngine.suggest(
-            context = applicationContext,
-            prefix = prefix,
-            previousWord = prevWord,
-            limit = 3
-        )
-        bar.removeAllViews()
-        if (suggestions.isEmpty()) {
-            bar.visibility = View.GONE
-            return
-        }
-        bar.visibility = View.VISIBLE
-        suggestions.forEach { word ->
-            val chip = createToolbarChip(word, highlighted = false) {
-                performKeyHaptic(it)
-                playKeyClickSound(KeyAction.SPACE)
-                val ic = currentInputConnection ?: return@createToolbarChip
-                if (prefix.isNotEmpty()) {
-                    ic.deleteSurroundingText(prefix.length, 0)
-                }
-                ic.commitText("$word ", 1)
-                updateSuggestionStrip()
+        showToolbarOverride = false
+        val before = currentInputConnection?.getTextBeforeCursor(44, 0)?.toString().orEmpty()
+        suggestionJob = serviceScope.launch {
+            delay(35L)
+            val computed = withContext(Dispatchers.Default) {
+                val endsWithSpace = before.isEmpty() || before.last().isWhitespace()
+                val words = before.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                val prefix = if (endsWithSpace) "" else words.lastOrNull().orEmpty()
+                val prevWord = if (endsWithSpace) words.lastOrNull() else if (words.size >= 2) words[words.size - 2] else null
+                val list = OfflineSuggestionEngine.suggest(
+                    context = applicationContext,
+                    prefix = prefix,
+                    previousWord = prevWord,
+                    limit = 3
+                )
+                prefix to list
             }
-            (chip.layoutParams as? LinearLayout.LayoutParams)?.apply {
-                width = 0
-                weight = 1f
+            if (computed.second != currentSuggestions || computed.first != currentSuggestionPrefix) {
+                currentSuggestionPrefix = computed.first
+                currentSuggestions = computed.second
+                buildToolbar()
             }
-            bar.addView(chip)
         }
     }
 
@@ -1663,7 +1824,7 @@ class SecureKeyboardService : InputMethodService() {
                 buildInlinePanel()
             }
 
-            panelMode == PanelMode.PASSWORDS && vaultLock.isVaultUnlocked -> {
+            viewingClip != null || (panelMode == PanelMode.PASSWORDS && vaultLock.isVaultUnlocked) -> {
                 inlineInputBuffer.append(text)
                 buildInlinePanel()
             }
@@ -1698,7 +1859,7 @@ class SecureKeyboardService : InputMethodService() {
             }
 
             (panelMode == PanelMode.CRYPTO_TOOL && decryptedPreviewText == null) ||
-                (panelMode == PanelMode.PASSWORDS && vaultLock.isVaultUnlocked) -> {
+                viewingClip != null || (panelMode == PanelMode.PASSWORDS && vaultLock.isVaultUnlocked) -> {
                 if (inlineInputBuffer.isNotEmpty()) {
                     inlineInputBuffer.deleteCharAt(inlineInputBuffer.length - 1)
                     buildInlinePanel()
@@ -1758,25 +1919,58 @@ class SecureKeyboardService : InputMethodService() {
         keyPreviewPopup = popup
     }
 
+    private fun updateSelectedVariantByRawX(rawX: Float) {
+        if (activeVariantViews.isEmpty()) return
+        var bestIdx = selectedVariantIndex
+        var bestDist = Float.MAX_VALUE
+        val loc = IntArray(2)
+        activeVariantViews.forEachIndexed { idx, tv ->
+            tv.getLocationOnScreen(loc)
+            val centerX = loc[0] + tv.width / 2f
+            val dist = abs(rawX - centerX)
+            if (dist < bestDist) {
+                bestDist = dist
+                bestIdx = idx
+            }
+        }
+        if (bestIdx != selectedVariantIndex) {
+            selectedVariantIndex = bestIdx
+            applyVariantHighlight()
+        }
+    }
+
+    private fun applyVariantHighlight() {
+        activeVariantViews.forEachIndexed { idx, tv ->
+            val selected = idx == selectedVariantIndex
+            tv.background = roundedRect(
+                fillArgb = if (selected) activeTheme.accentArgb else activeTheme.keyBgArgb,
+                radiusPx = dp(8).toFloat(),
+                strokeArgb = activeTheme.accentArgb
+            )
+            tv.setTextColor(if (selected) activeTheme.onAccentArgb else activeTheme.keyTextArgb)
+        }
+    }
+
     private fun showVariantPopup(anchor: View, variants: List<String>) {
         dismissPopups()
+        activeVariantList = variants
+        selectedVariantIndex = 0
+        val createdViews = ArrayList<TextView>(variants.size)
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             background = roundedRect(activeTheme.popupBgArgb, dp(14).toFloat(), activeTheme.accentArgb)
             setPadding(dp(6), dp(6), dp(6), dp(6))
         }
-        variants.forEach { variant ->
+        variants.forEachIndexed { idx, variant ->
             val btn = TextView(this).apply {
                 text = variant
-                setTextColor(activeTheme.keyTextArgb)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 19.5f)
                 typeface = Typeface.create(resolveActiveTypeface(), Typeface.BOLD)
                 gravity = Gravity.CENTER
                 minWidth = dp(40)
                 minHeight = dp(42)
                 setPadding(dp(8), dp(4), dp(8), dp(4))
-                background = roundedRect(activeTheme.keyBgArgb, dp(8).toFloat(), activeTheme.accentArgb)
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1787,8 +1981,11 @@ class SecureKeyboardService : InputMethodService() {
                     dismissPopups()
                 }
             }
+            createdViews.add(btn)
             row.addView(btn)
         }
+        activeVariantViews = createdViews
+        applyVariantHighlight()
         val popup = PopupWindow(
             row,
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1811,6 +2008,9 @@ class SecureKeyboardService : InputMethodService() {
         dismissKeyPreview()
         runCatching { variantPopup?.dismiss() }
         variantPopup = null
+        activeVariantList = emptyList()
+        activeVariantViews = emptyList()
+        selectedVariantIndex = 0
     }
 
     private fun createToolbarChip(

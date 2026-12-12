@@ -39,7 +39,8 @@ data class KeyboardSettings(
     val soundEnabled: Boolean = false,
     val suggestionsEnabled: Boolean = true,
     val keyboardFontId: String = "cairo",
-    val customKeyHeightDp: Int = 0
+    val customKeyHeightDp: Int = 0,
+    val arabicLayoutId: String = "gboard"
 )
 
 class KeyboardPreferencesRepository(context: Context) {
@@ -66,6 +67,7 @@ class KeyboardPreferencesRepository(context: Context) {
         val SUGGESTIONS_ENABLED = booleanPreferencesKey("suggestions_enabled")
         val KEYBOARD_FONT_ID = stringPreferencesKey("keyboard_font_id")
         val CUSTOM_KEY_HEIGHT_DP = intPreferencesKey("custom_key_height_dp")
+        val ARABIC_LAYOUT_ID = stringPreferencesKey("arabic_layout_id")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = safeContext.deviceProtectedSettingsStore.data.map { prefs ->
@@ -85,7 +87,8 @@ class KeyboardPreferencesRepository(context: Context) {
             soundEnabled = prefs[Keys.SOUND_ENABLED] ?: false,
             suggestionsEnabled = prefs[Keys.SUGGESTIONS_ENABLED] ?: true,
             keyboardFontId = prefs[Keys.KEYBOARD_FONT_ID] ?: "cairo",
-            customKeyHeightDp = prefs[Keys.CUSTOM_KEY_HEIGHT_DP] ?: 0
+            customKeyHeightDp = prefs[Keys.CUSTOM_KEY_HEIGHT_DP] ?: 0,
+            arabicLayoutId = prefs[Keys.ARABIC_LAYOUT_ID] ?: "gboard"
         )
     }
 
@@ -143,5 +146,9 @@ class KeyboardPreferencesRepository(context: Context) {
 
     suspend fun updateCustomKeyHeightDp(heightDp: Int) {
         safeContext.deviceProtectedSettingsStore.edit { it[Keys.CUSTOM_KEY_HEIGHT_DP] = heightDp }
+    }
+
+    suspend fun updateArabicLayout(layoutId: String) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.ARABIC_LAYOUT_ID] = layoutId }
     }
 }
