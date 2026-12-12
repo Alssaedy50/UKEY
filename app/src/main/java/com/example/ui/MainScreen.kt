@@ -45,7 +45,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -68,6 +70,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -149,9 +154,15 @@ fun ShieldKeyboardMainScreen(
                         .fillMaxSize()
                         .widthIn(max = 620.dp)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(top = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                     // 1. بطاقة الهوية وشارة العزل الرسمية القابلة للنقر
                     HeroShieldBanner(
                         isFullyIsolated = auditReport.isFullyIsolated,
@@ -238,13 +249,15 @@ fun ShieldKeyboardMainScreen(
                         )
                     }
 
-                    // 4. مساحة التجربة الحية مع تبديل أوضاع الإدخال (نص/أرقام/بريد/رابط/كلمة مرور)
+                    // 4. مساحة التجربة الحية (تدعم النقر لفتح كيبورد النظام الفعلي أو التجربة المباشرة بالأسفل)
                     PlaygroundDisplayCard(
                         text = playgroundText,
                         fieldMode = playgroundFieldMode,
+                        onTextChange = { viewModel.setPlaygroundText(it) },
                         onSelectFieldMode = { viewModel.setPlaygroundFieldMode(it) },
                         onClear = { viewModel.clearPlaygroundText() }
                     )
+                    }
 
                     InteractiveShieldKeyboard(
                         theme = activeTheme,
@@ -707,6 +720,7 @@ private fun PopupHubCard(
 private fun PlaygroundDisplayCard(
     text: String,
     fieldMode: InputFieldMode,
+    onTextChange: (String) -> Unit,
     onSelectFieldMode: (InputFieldMode) -> Unit,
     onClear: () -> Unit
 ) {
@@ -782,20 +796,27 @@ private fun PlaygroundDisplayCard(
                 }
             }
 
-            val displayText = when {
-                text.isEmpty() -> stringResource(R.string.playground_hint)
-                fieldMode == InputFieldMode.PASSWORD -> "•".repeat(text.length)
-                else -> text
+            val kbType = when (fieldMode) {
+                InputFieldMode.NUMBER -> KeyboardType.Number
+                InputFieldMode.PHONE -> KeyboardType.Phone
+                InputFieldMode.EMAIL -> KeyboardType.Email
+                InputFieldMode.URI -> KeyboardType.Uri
+                InputFieldMode.PASSWORD -> KeyboardType.Password
+                InputFieldMode.TEXT -> KeyboardType.Text
             }
-            Text(
-                text = displayText,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (text.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            OutlinedTextField(
+                value = text,
+                onValueChange = onTextChange,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("انقر هنا لاختبار كيبورد UKEY الفعلي أو اكتب بالمعاينة بالأسفل...") },
+                keyboardOptions = KeyboardOptions(keyboardType = kbType),
+                visualTransformation = if (fieldMode == InputFieldMode.PASSWORD) {
+                    PasswordVisualTransformation()
+                } else {
+                    VisualTransformation.None
+                },
                 maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 2.dp)
+                shape = RoundedCornerShape(12.dp)
             )
         }
     }

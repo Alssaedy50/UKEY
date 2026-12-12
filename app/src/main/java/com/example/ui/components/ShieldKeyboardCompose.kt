@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -126,15 +127,15 @@ fun InteractiveShieldKeyboard(
             .fillMaxWidth()
             .testTag("live_keyboard_surface"),
         color = theme.boardBg,
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, theme.keyBorderColor),
-        tonalElevation = 4.dp
+        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+        border = BorderStroke(0.5.dp, theme.keyBorderColor),
+        tonalElevation = 2.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 2.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             // الشريط العلوي المختصر (الحافظة • كلمات المرور • تشفير • المظهر)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -284,7 +285,7 @@ fun InteractiveShieldKeyboard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(rowHeight),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         row.forEach { key ->
@@ -426,10 +427,10 @@ private fun InteractiveKeyCap(
 
     Box(
         modifier = modifier
-            .height(54.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(7.dp))
             .background(bgColor)
-            .border(0.8.dp, theme.keyBorderColor, RoundedCornerShape(9.dp))
+            .border(0.8.dp, theme.keyBorderColor, RoundedCornerShape(7.dp))
             .pointerInput(key, allowVariantPopup) {
                 detectTapGestures(
                     onPress = {

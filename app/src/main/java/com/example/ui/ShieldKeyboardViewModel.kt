@@ -347,6 +347,10 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
         _playgroundText.update { it + text }
     }
 
+    fun setPlaygroundText(text: String) {
+        _playgroundText.value = text
+    }
+
     fun backspacePlayground() {
         _playgroundText.update { if (it.isEmpty()) it else it.dropLast(1) }
     }
