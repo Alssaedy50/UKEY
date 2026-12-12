@@ -86,16 +86,12 @@ import com.example.crypto.CipherArmorMode
 import com.example.crypto.ExpiryOption
 import com.example.crypto.KeyVaultSnapshot
 import com.example.crypto.LocalCryptoEngine
-import com.example.data.DictionaryStats
 import com.example.data.KeyboardSettings
 import com.example.keyboard.ArabicLayoutPreset
 import com.example.keyboard.KeyboardFontStyle
 import com.example.keyboard.KeyHeightPreset
 import com.example.keyboard.KeyboardLanguage
 import com.example.keyboard.KeyboardThemeSpec
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import com.example.keyboard.KeyShapeStyle
 import com.example.keyboard.KeySoundStyle
@@ -650,6 +646,7 @@ fun SettingsPopupSheet(
     onKeyShapeChange: (String) -> Unit,
     onMedicalPackChange: (Boolean) -> Unit,
     onSuggestionsChange: (Boolean) -> Unit,
+    onTranslatorChange: (Boolean) -> Unit,
     onScreenShieldChange: (Boolean) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -803,6 +800,12 @@ fun SettingsPopupSheet(
                     subtitle = "توقّع الكلمة التالية عبر Trigram وBigram بدون إنترنت",
                     checked = settings.suggestionsEnabled,
                     onCheckedChange = onSuggestionsChange
+                )
+                SettingSwitchRow(
+                    title = "الترجمة الفورية أوفلاين (إنجليزي ⇄ عربي)",
+                    subtitle = "ترجمة فورية في الشريط العلوي عند نسخ كلمة وعبر قائمة تحديد النص",
+                    checked = settings.translatorEnabled,
+                    onCheckedChange = onTranslatorChange
                 )
                 SettingSwitchRow(
                     title = "الهوية الطبية (مصطلحات واختصارات سريرية)",
@@ -971,218 +974,6 @@ private fun AuditCheckRow(title: String, value: String, passed: Boolean) {
                 style = MaterialTheme.typography.bodySmall,
                 color = if (passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
             )
-        }
-    }
-}
-
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-fun DictionaryFeedBottomSheet(
-    stats: DictionaryStats,
-    userShortcuts: Map<String, String>,
-    medicalPackEnabled: Boolean,
-    onToggleMedicalPack: (Boolean) -> Unit,
-    onFeedText: (String) -> Unit,
-    onCopyPackPrompt: () -> Unit,
-    onDeleteShortcut: (String) -> Unit,
-    onClearUserFeed: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val context = LocalContext.current
-    var inputText by remember { mutableStateOf("") }
-
-    val txtPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            val content = runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-            }.getOrNull()
-            if (!content.isNullOrBlank()) {
-                onFeedText(content)
-            }
-        }
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    ) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                ModalSheetHeader(
-                    icon = Icons.Rounded.AutoFixHigh,
-                    title = "القاموس والاختصارات وحزم .txt",
-                    subtitle = "استورد ملف .txt أو ألصق مصطلحات واختصارات (الاختصار = النص الكامل) بدون تكرار",
-                    onClose = onDismiss
-                )
-
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        FilterChip(
-                            selected = true,
-                            onClick = {},
-                            label = { Text("المدمج: ${stats.baseWords} كلمة") }
-                        )
-                        FilterChip(
-                            selected = stats.shortcutsCount > 0,
-                            onClick = {},
-                            label = { Text("الاختصارات: ${stats.shortcutsCount}") }
-                        )
-                        FilterChip(
-                            selected = stats.userWords > 0,
-                            onClick = {},
-                            label = { Text("كلماتك: ${stats.userWords}") }
-                        )
-                        FilterChip(
-                            selected = medicalPackEnabled,
-                            onClick = { onToggleMedicalPack(!medicalPackEnabled) },
-                            label = { Text(if (medicalPackEnabled) "الطبي: ${stats.medicalWords} ✓" else "الطبي: متوقف") }
-                        )
-                    }
-                }
-
-                SettingSwitchRow(
-                    title = "حزمة نُون الطبية المدمجة (أوفلاين)",
-                    subtitle = "تضيف ${stats.medicalWords} مصطلحاً طبياً واختصارات سريرية (dx، bp، ecg، ضغ، تخ)",
-                    checked = medicalPackEnabled,
-                    onCheckedChange = onToggleMedicalPack
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { txtPicker.launch(arrayOf("text/plain", "text/*")) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("استيراد ملف .txt")
-                    }
-                    OutlinedButton(
-                        onClick = onCopyPackPrompt,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("نسخ برومبت حزمة")
-                    }
-                }
-
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
-                ) {
-                    Text(
-                        text = "صيغة الحزمة الموحّدة (.txt UTF-8): السطر الذي يحتوي على (=) يُسجّل كاختصار تلقائي عند المسافة (مثال: dx = Diagnosis)، والسطور العادية تغذي اقتراحات القاموس، وأي سطر يبدأ بـ # يُتجاهل كتعليق.",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(10.dp)
-                    )
-                }
-
-                OutlinedTextField(
-                    value = inputText,
-                    onValueChange = { inputText = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("ألصق هنا مصطلحات أو اختصارات (مثال: ضغ = ضغط الدم)...") },
-                    minLines = 4,
-                    maxLines = 9,
-                    shape = RoundedCornerShape(14.dp)
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            if (inputText.isNotBlank()) {
-                                onFeedText(inputText)
-                                inputText = ""
-                            }
-                        },
-                        enabled = inputText.isNotBlank(),
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("استيراد وحفظ مشفّر")
-                    }
-                    if (stats.userWords > 0 || userShortcuts.isNotEmpty()) {
-                        OutlinedButton(
-                            onClick = onClearUserFeed,
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "مسح", modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("مسح الكل")
-                        }
-                    }
-                }
-
-                if (userShortcuts.isNotEmpty()) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Text(
-                        text = "اختصاراتك المخصصة (${userShortcuts.size})",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        userShortcuts.entries.take(20).forEach { (trig, exp) ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "$trig  ←  $exp",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    IconButton(
-                                        onClick = { onDeleteShortcut(trig) },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.DeleteOutline,
-                                            contentDescription = "حذف الاختصار",
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }

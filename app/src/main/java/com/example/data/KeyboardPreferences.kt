@@ -40,6 +40,7 @@ data class KeyboardSettings(
     val keyShapeId: String = "classic",
     val medicalPackEnabled: Boolean = false,
     val suggestionsEnabled: Boolean = true,
+    val translatorEnabled: Boolean = true,
     val keyboardFontId: String = "cairo",
     val customKeyHeightDp: Int = 0,
     val arabicLayoutId: String = "gboard"
@@ -69,6 +70,7 @@ class KeyboardPreferencesRepository(context: Context) {
         val KEY_SHAPE_ID = stringPreferencesKey("key_shape_id")
         val MEDICAL_PACK_ENABLED = booleanPreferencesKey("medical_pack_enabled")
         val SUGGESTIONS_ENABLED = booleanPreferencesKey("suggestions_enabled")
+        val TRANSLATOR_ENABLED = booleanPreferencesKey("translator_enabled")
         val KEYBOARD_FONT_ID = stringPreferencesKey("keyboard_font_id")
         val CUSTOM_KEY_HEIGHT_DP = intPreferencesKey("custom_key_height_dp")
         val ARABIC_LAYOUT_ID = stringPreferencesKey("arabic_layout_id")
@@ -93,6 +95,7 @@ class KeyboardPreferencesRepository(context: Context) {
             keyShapeId = prefs[Keys.KEY_SHAPE_ID] ?: "classic",
             medicalPackEnabled = prefs[Keys.MEDICAL_PACK_ENABLED] ?: false,
             suggestionsEnabled = prefs[Keys.SUGGESTIONS_ENABLED] ?: true,
+            translatorEnabled = prefs[Keys.TRANSLATOR_ENABLED] ?: true,
             keyboardFontId = prefs[Keys.KEYBOARD_FONT_ID] ?: "cairo",
             customKeyHeightDp = prefs[Keys.CUSTOM_KEY_HEIGHT_DP] ?: 0,
             arabicLayoutId = prefs[Keys.ARABIC_LAYOUT_ID] ?: "gboard"
@@ -157,6 +160,10 @@ class KeyboardPreferencesRepository(context: Context) {
 
     suspend fun updateSuggestionsEnabled(enabled: Boolean) {
         safeContext.deviceProtectedSettingsStore.edit { it[Keys.SUGGESTIONS_ENABLED] = enabled }
+    }
+
+    suspend fun updateTranslatorEnabled(enabled: Boolean) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.TRANSLATOR_ENABLED] = enabled }
     }
 
     suspend fun updateKeyboardFont(fontId: String) {

@@ -1,0 +1,2256 @@
+# نُون - القاموس الثنائي المدمج (أوفلاين)
+# الصيغة: english|arabic
+# === التحيات والعبارات اليومية ===
+hello|مرحباً
+hi|أهلاً
+welcome|أهلاً وسهلاً
+good morning|صباح الخير
+good evening|مساء الخير
+good night|تصبح على خير
+goodbye|مع السلامة
+bye|وداعاً
+see you|أراك لاحقاً
+thank you|شكراً لك
+thanks|شكراً
+please|من فضلك
+sorry|آسف
+excuse me|عفواً
+you are welcome|على الرحب والسعة
+how are you|كيف حالك
+i am fine|أنا بخير
+what is your name|ما اسمك
+nice to meet you|تشرفت بلقائك
+no problem|لا مشكلة
+of course|بالطبع
+maybe|ربما
+perhaps|ربما
+actually|في الحقيقة
+really|حقاً
+exactly|بالضبط
+certainly|بالتأكيد
+definitely|قطعاً
+probably|على الأرجح
+especially|خاصة
+usually|عادة
+always|دائماً
+never|أبداً
+sometimes|أحياناً
+often|غالباً
+rarely|نادراً
+already|بالفعل
+still|لا يزال
+yet|بعد
+soon|قريباً
+later|لاحقاً
+now|الآن
+today|اليوم
+tomorrow|غداً
+yesterday|أمس
+tonight|الليلة
+here|هنا
+there|هناك
+everywhere|في كل مكان
+nowhere|في أي مكان
+somewhere|في مكان ما
+together|معاً
+alone|بمفرده
+again|مرة أخرى
+almost|تقريباً
+enough|كافٍ
+too much|كثيراً جداً
+a lot|الكثير
+a little|قليلاً
+everything|كل شيء
+nothing|لا شيء
+something|شيء ما
+anything|أي شيء
+everyone|الجميع
+someone|شخص ما
+anyone|أي شخص
+nobody|لا أحد
+yes|نعم
+no|لا
+ok|حسناً
+okay|حسناً
+sure|أكيد
+wait|انتظر
+stop|توقف
+help|مساعدة
+congratulations|مبروك
+bless you|يرحمك الله
+inshallah|إن شاء الله
+
+# === الأفعال الشائعة ===
+be|يكون
+have|يملك
+do|يفعل
+say|يقول
+get|يحصل على
+make|يصنع
+go|يذهب
+know|يعرف
+take|يأخذ
+see|يرى
+come|يأتي
+think|يفكر
+look|ينظر
+want|يريد
+give|يعطي
+use|يستخدم
+find|يجد
+tell|يخبر
+ask|يسأل
+work|يعمل
+seem|يبدو
+feel|يشعر
+try|يحاول
+leave|يغادر
+call|يتصل / ينادي
+keep|يحتفظ
+let|يدع
+begin|يبدأ
+start|يبدأ
+show|يعرض / يُظهر
+hear|يسمع
+play|يلعب
+run|يركض / يشغّل
+move|يتحرك
+live|يعيش
+believe|يؤمن / يعتقد
+hold|يمسك
+bring|يجلب
+happen|يحدث
+write|يكتب
+provide|يوفر
+sit|يجلس
+stand|يقف
+lose|يخسر / يفقد
+pay|يدفع
+meet|يقابل
+include|يشمل
+continue|يستمر
+set|يضبط / يضع
+learn|يتعلم
+change|يغيّر
+lead|يقود
+understand|يفهم
+watch|يشاهد
+follow|يتبع
+create|ينشئ / يخلق
+speak|يتحدث
+read|يقرأ
+allow|يسمح
+add|يضيف
+spend|ينفق / يقضي
+grow|ينمو
+open|يفتح
+walk|يمشي
+win|يفوز
+offer|يعرض / يقدم
+remember|يتذكر
+love|يحب
+consider|يعتبر
+appear|يظهر
+buy|يشتري
+serve|يخدم
+die|يموت
+send|يرسل
+expect|يتوقع
+build|يبني
+stay|يبقى
+fall|يسقط
+cut|يقطع
+reach|يصل
+kill|يقتل
+remain|يبقى
+suggest|يقترح
+raise|يرفع
+pass|يمر / ينجح
+sell|يبيع
+require|يتطلب
+report|يبلّغ / تقرير
+decide|يقرر
+pull|يسحب
+push|يدفع
+break|يكسر
+choose|يختار
+close|يغلق
+explain|يشرح
+hope|يأمل
+develop|يطور
+carry|يحمل
+drive|يقود سيارة
+wear|يرتدي
+eat|يأكل
+drink|يشرب
+sleep|ينام
+wake|يستيقظ
+wash|يغسل
+clean|ينظف
+cook|يطبخ
+smile|يبتسم
+laugh|يضحك
+cry|يبكي
+listen|يستمع
+talk|يتكلم
+answer|يجيب
+reply|يرد
+agree|يوافق
+refuse|يرفض
+accept|يقبل
+reject|يرفض
+forget|ينسى
+imagine|يتخيل
+dream|يحلم
+wish|يتمنى
+prefer|يفضل
+hate|يكره
+fear|يخاف
+worry|يقلق
+trust|يثق
+doubt|يشك
+check|يتحقق
+verify|يتحقق من
+confirm|يؤكد
+cancel|يلغي
+delete|يحذف
+remove|يزيل
+save|يحفظ
+store|يخزن
+copy|ينسخ
+paste|يلصق
+share|يشارك
+search|يبحث
+download|يحمل
+upload|يرفع
+install|يثبت
+update|يحدّث
+connect|يتصل
+disconnect|يفصل الاتصال
+protect|يحمي
+secure|يؤمّن
+encrypt|يشفر
+decrypt|يفك التشفير
+lock|يقفل
+unlock|يفتح القفل
+hide|يخفي
+reveal|يكشف
+compare|يقارن
+measure|يقيس
+calculate|يحسب
+count|يعدّ
+solve|يحل
+fix|يصلح
+repair|يصلح
+improve|يحسّن
+increase|يزيد
+decrease|ينقص
+reduce|يقلل
+prevent|يمنع
+avoid|يتجنب
+cause|يسبب
+produce|ينتج
+contain|يحتوي
+depend|يعتمد
+belong|ينتمي
+exist|يوجد
+occur|يحدث
+affect|يؤثر
+control|يتحكم
+manage|يدير
+organize|ينظم
+prepare|يحضّر
+plan|يخطط
+design|يصمم
+test|يختبر
+examine|يفحص
+analyze|يحلل
+evaluate|يقيّم
+diagnose|يشخّص
+treat|يعالج
+heal|يشفي
+cure|يعالج / يشفي
+recover|يتعافى
+breathe|يتنفس
+cough|يسعل
+bleed|ينزف
+swell|يتورم
+ache|يؤلم
+hurt|يؤذي / يؤلم
+inject|يحقن
+prescribe|يصف دواء
+operate|يجري عملية
+monitor|يراقب
+observe|يلاحظ
+record|يسجل
+describe|يصف
+define|يعرّف
+summarize|يلخص
+translate|يترجم
+interpret|يفسر
+pronounce|ينطق
+spell|يتهجى
+memorize|يحفظ عن ظهر قلب
+review|يراجع
+study|يدرس
+teach|يدرّس
+train|يدرب
+practice|يمارس
+succeed|ينجح
+fail|يفشل
+graduate|يتخرج
+travel|يسافر
+arrive|يصل
+depart|يغادر
+return|يعود
+visit|يزور
+enter|يدخل
+exit|يخرج
+climb|يتسلق
+jump|يقفز
+swim|يسبح
+fly|يطير
+catch|يمسك
+throw|يرمي
+hit|يضرب
+touch|يلمس
+grab|يمسك بقوة
+drop|يسقط
+lift|يرفع
+turn|يدور / يلتفت
+spin|يدور
+shake|يهز
+mix|يخلط
+pour|يسكب
+fill|يملأ
+empty|يفرغ
+burn|يحرق
+freeze|يجمد
+melt|يذوب
+boil|يغلي
+dry|يجفف
+wet|يبلل
+shine|يلمع
+glow|يتوهج
+shrink|ينكمش
+expand|يتوسع
+spread|ينتشر
+gather|يجمع
+collect|يجمع
+separate|يفصل
+divide|يقسم
+multiply|يضرب (رياضياً)
+combine|يدمج
+join|ينضم
+attach|يرفق
+replace|يستبدل
+exchange|يتبادل
+borrow|يستعير
+lend|يقرض
+owe|يدين بـ
+earn|يكسب
+afford|يتحمل تكلفة
+cost|يكلف
+charge|يشحن / يفرض رسماً
+donate|يتبرع
+support|يدعم
+encourage|يشجع
+inspire|يلهم
+respect|يحترم
+appreciate|يقدّر
+forgive|يسامح
+apologize|يعتذر
+promise|يعد
+warn|يحذر
+advise|ينصح
+recommend|يوصي
+request|يطلب
+demand|يطالب
+order|يطلب / يأمر
+command|يأمر
+obey|يطيع
+forbid|يمنع
+permit|يسمح
+celebrate|يحتفل
+enjoy|يستمتع
+relax|يسترخي
+rest|يرتاح
+exercise|يتمرن
+focus|يركز
+concentrate|يركز
+notice|يلاحظ
+realize|يدرك
+recognize|يتعرف على
+discover|يكتشف
+explore|يستكشف
+invent|يخترع
+investigate|يحقق في
+prove|يثبت
+demonstrate|يبرهن
+indicate|يشير إلى
+represent|يمثل
+express|يعبر عن
+communicate|يتواصل
+discuss|يناقش
+debate|يناقش / يجادل
+argue|يجادل
+persuade|يقنع
+convince|يقنع
+blame|يلوم
+complain|يشتكي
+criticize|ينتقد
+praise|يمدح
+thank|يشكر
+greet|يحيي
+invite|يدعو
+attend|يحضر
+participate|يشارك
+compete|يتنافس
+cooperate|يتعاون
+collaborate|يتعاون
+contribute|يساهم
+achieve|يحقق
+accomplish|ينجز
+complete|يكمل
+finish|ينهي
+pause|يتوقف مؤقتاً
+resume|يستأنف
+delay|يؤخر
+postpone|يؤجل
+hurry|يسرع
+rush|يستعجل
+repeat|يكرر
+skip|يتخطى
+ignore|يتجاهل
+neglect|يهمل
+destroy|يدمر
+damage|يتلف
+ruin|يفسد
+waste|يهدر
+pollute|يلوث
+recycle|يعيد التدوير
+survive|ينجو
+escape|يهرب
+defend|يدافع
+attack|يهاجم
+fight|يقاتل
+struggle|يكافح
+overcome|يتغلب على
+endure|يتحمل
+suffer|يعاني
+
+# === الصفات الشائعة ===
+good|جيد
+bad|سيئ
+great|عظيم / رائع
+excellent|ممتاز
+wonderful|رائع
+amazing|مذهل
+awesome|رائع
+terrible|فظيع
+horrible|مرعب / سيئ جداً
+nice|لطيف
+kind|طيب / لطيف
+friendly|ودود
+polite|مهذب
+rude|وقح
+honest|صادق
+loyal|مخلص
+brave|شجاع
+smart|ذكي
+clever|ذكي / ماهر
+intelligent|ذكي
+wise|حكيم
+stupid|غبي
+funny|مضحك
+serious|جاد
+calm|هادئ
+quiet|هادئ
+loud|عالي الصوت
+noisy|صاخب
+happy|سعيد
+sad|حزين
+angry|غاضب
+excited|متحمس
+bored|ملل / ضجر
+tired|متعب
+exhausted|مرهق
+hungry|جائع
+thirsty|عطشان
+sick|مريض
+ill|مريض
+healthy|صحي / سليم
+strong|قوي
+weak|ضعيف
+fast|سريع
+quick|سريع
+slow|بطيء
+early|مبكر
+late|متأخر
+new|جديد
+old|قديم / كبير السن
+young|شاب / صغير السن
+modern|حديث
+ancient|قديم جداً / أثري
+big|كبير
+large|ضخم / كبير
+huge|هائل
+giant|عملاق
+small|صغير
+little|صغير / قليل
+tiny|ضئيل جداً
+short|قصير
+tall|طويل (للقامة)
+long|طويل
+wide|واسع
+narrow|ضيق
+deep|عميق
+shallow|ضحل
+high|مرتفع
+low|منخفض
+heavy|ثقيل
+light|خفيف / ضوء
+thick|سميك
+thin|نحيف / رقيق
+fat|سمين / دهون
+slim|نحيف
+hard|صعب / صلب
+soft|ناعم
+difficult|صعب
+easy|سهل
+simple|بسيط
+complex|معقد
+complicated|معقد
+clear|واضح
+vague|غامض
+obvious|واضح
+hidden|مخفي
+secret|سري
+private|خاص
+public|عام
+closed|مغلق
+free|مجاني / حر
+busy|مشغول
+available|متاح
+ready|جاهز
+possible|ممكن
+impossible|مستحيل
+probable|محتمل
+likely|مرجح
+unlikely|غير مرجح
+necessary|ضروري
+essential|أساسي
+important|مهم
+main|رئيسي
+major|رئيسي / كبير
+minor|ثانوي / بسيط
+common|شائع
+rare|نادر
+usual|معتاد
+normal|طبيعي
+abnormal|غير طبيعي
+strange|غريب
+weird|غريب
+special|خاص / مميز
+unique|فريد
+similar|مشابه
+different|مختلف
+same|نفس
+equal|متساوٍ
+fair|عادل
+unfair|غير عادل
+right|صحيح / يمين
+wrong|خاطئ
+true|صحيح / حقيقي
+false|خاطئ / كاذب
+real|حقيقي
+fake|مزيف
+original|أصلي
+accurate|دقيق
+exact|دقيق
+correct|صحيح
+perfect|مثالي
+full|ممتلئ
+rich|غني
+poor|فقير
+expensive|غالي الثمن
+cheap|رخيص
+valuable|قيّم
+useful|مفيد
+useless|عديم الفائدة
+helpful|مفيد / متعاون
+harmful|ضار
+safe|آمن
+dangerous|خطير
+dirty|متسخ
+pure|نقي
+fresh|طازج
+sweet|حلو
+sour|حامض
+bitter|مرّ
+salty|مالح
+spicy|حار (طعام)
+hot|ساخن / حار
+warm|دافئ
+cool|بارد قليلاً / رائع
+cold|بارد
+bright|ساطع / مشرق
+dark|مظلم / داكن
+sharp|حاد
+dull|باهت / غير حاد
+smooth|أملس
+rough|خشن
+flat|مسطح
+round|دائري
+square|مربع
+straight|مستقيم
+curved|منحني
+beautiful|جميل
+pretty|جميلة
+handsome|وسيم
+ugly|قبيح
+elegant|أنيق
+luxury|فاخر
+comfortable|مريح
+convenient|مناسب / مريح
+active|نشيط
+lazy|كسول
+careful|حذر
+careless|مهمل
+patient|صبور / مريض
+confident|واثق
+proud|فخور
+shy|خجول
+nervous|متوتر
+anxious|قلق
+stressed|مضغوط نفسياً
+depressed|مكتئب
+grateful|ممتن
+thankful|شاكر
+lucky|محظوظ
+curious|فضولي
+creative|مبدع
+independent|مستقل
+responsible|مسؤول
+successful|ناجح
+famous|مشهور
+popular|شائع / محبوب
+local|محلي
+national|وطني
+international|دولي
+global|عالمي
+foreign|أجنبي
+official|رسمي
+formal|رسمي
+casual|غير رسمي
+legal|قانوني
+illegal|غير قانوني
+offline|بدون إنترنت
+online|متصل بالإنترنت
+digital|رقمي
+manual|يدوي
+automatic|تلقائي
+instant|فوري
+direct|مباشر
+chronic|مزمن
+acute|حاد (طبي)
+severe|شديد
+mild|خفيف
+moderate|متوسط
+benign|حميد
+malignant|خبيث
+fatal|قاتل / مميت
+stable|مستقر
+critical|حرج
+urgent|عاجل
+sterile|معقّم
+toxic|سام
+infectious|معدٍ
+contagious|معدٍ
+genetic|وراثي
+congenital|خلقي
+systemic|جهازي
+bilateral|ثنائي الجانب
+unilateral|أحادي الجانب
+anterior|أمامي
+posterior|خلفي
+superior|علوي
+inferior|سفلي
+medial|إنسي / وسطي
+lateral|وحشي / جانبي
+proximal|قريب
+distal|بعيد
+superficial|سطحي
+internal|داخلي
+external|خارجي
+primary|أولي
+secondary|ثانوي
+positive|إيجابي
+negative|سلبي
+
+# === الألوان والأرقام والوقت ===
+color|لون
+red|أحمر
+blue|أزرق
+green|أخضر
+yellow|أصفر
+orange|برتقالي
+purple|بنفسجي
+pink|وردي
+black|أسود
+white|أبيض
+gray|رمادي
+grey|رمادي
+brown|بني
+gold|ذهبي
+silver|فضي
+emerald|زمردي
+obsidian|سبجي / أسود بركاني
+zero|صفر
+one|واحد
+two|اثنان
+three|ثلاثة
+four|أربعة
+five|خمسة
+six|ستة
+seven|سبعة
+eight|ثمانية
+nine|تسعة
+ten|عشرة
+hundred|مئة
+thousand|ألف
+million|مليون
+billion|مليار
+first|أول
+second|ثانٍ / ثانية
+third|ثالث
+last|أخير
+next|التالي
+previous|السابق
+time|وقت
+moment|لحظة
+minute|دقيقة
+hour|ساعة
+day|يوم
+week|أسبوع
+month|شهر
+year|سنة
+decade|عقد (10 سنوات)
+century|قرن (100 سنة)
+morning|صباح
+afternoon|بعد الظهر
+evening|مساء
+night|ليل
+midnight|منتصف الليل
+noon|الظهر
+dawn|الفجر
+sunset|غروب الشمس
+sunrise|شروق الشمس
+past|الماضي
+present|الحاضر / هدية
+future|المستقبل
+monday|الاثنين
+tuesday|الثلاثاء
+wednesday|الأربعاء
+thursday|الخميس
+friday|الجمعة
+saturday|السبت
+sunday|الأحد
+spring|الربيع
+summer|الصيف
+autumn|الخريف
+winter|الشتاء
+
+# === الإنسان والعائلة والمجتمع ===
+person|شخص
+people|ناس / أشخاص
+human|إنسان
+man|رجل
+woman|امرأة
+boy|ولد
+girl|بنت
+child|طفل
+children|أطفال
+baby|رضيع
+infant|رضيع
+adult|بالغ
+elderly|مسن
+family|عائلة
+parent|والد
+father|أب
+dad|أبي
+mother|أم
+mom|أمي
+brother|أخ
+sister|أخت
+son|ابن
+daughter|ابنة
+husband|زوج
+wife|زوجة
+grandfather|جد
+grandmother|جدة
+uncle|عم / خال
+aunt|عمة / خالة
+cousin|ابن العم / الخال
+friend|صديق
+neighbor|جار
+colleague|زميل عمل
+partner|شريك
+guest|ضيف
+host|مضيف
+stranger|غريب
+enemy|عدو
+leader|قائد
+manager|مدير
+boss|رئيس عمل
+employee|موظف
+worker|عامل
+student|طالب
+teacher|معلم
+professor|أستاذ جامعي
+doctor|طبيب
+physician|طبيب
+surgeon|جراح
+nurse|ممرض
+pharmacist|صيدلي
+dentist|طبيب أسنان
+engineer|مهندس
+programmer|مبرمج
+developer|مطور
+scientist|عالم
+researcher|باحث
+lawyer|محامٍ
+judge|قاضٍ
+writer|كاتب
+author|مؤلف
+artist|فنان
+driver|سائق
+pilot|طيار
+police|شرطة
+soldier|جندي
+society|مجتمع
+community|مجتمع محلي
+culture|ثقافة
+tradition|تقليد
+history|تاريخ
+religion|دين
+language|لغة
+country|دولة / بلد
+nation|أمة
+city|مدينة
+town|بلدة
+village|قرية
+capital|عاصمة
+street|شارع
+road|طريق
+bridge|جسر
+world|العالم
+earth|الأرض
+
+# === البيت والطعام والحياة اليومية ===
+house|منزل
+home|بيت / وطن
+apartment|شقة
+room|غرفة
+bedroom|غرفة نوم
+kitchen|مطبخ
+bathroom|حمام
+door|باب
+window|نافذة
+wall|جدار
+floor|أرضية / طابق
+roof|سقف
+stairs|درج
+table|طاولة
+chair|كرسي
+bed|سرير
+sofa|أريكة
+mirror|مرآة
+lamp|مصباح
+clock|ساعة حائط
+key|مفتاح
+bag|حقيبة
+box|صندوق
+bottle|زجاجة
+cup|كوب
+glass|كأس / زجاج
+plate|طبق
+spoon|ملعقة
+fork|شوكة
+knife|سكين
+clothes|ملابس
+shirt|قميص
+shoes|حذاء
+coat|معطف
+hat|قبعة
+ring|خاتم
+glasses|نظارات
+food|طعام
+meal|وجبة
+breakfast|فطور
+lunch|غداء
+dinner|عشاء
+water|ماء
+milk|حليب
+coffee|قهوة
+tea|شاي
+juice|عصير
+bread|خبز
+rice|أرز
+meat|لحم
+chicken|دجاج
+fish|سمك
+egg|بيضة
+cheese|جبن
+butter|زبدة
+oil|زيت
+sugar|سكر
+salt|ملح
+honey|عسل
+fruit|فاكهة
+apple|تفاحة
+banana|موز
+grape|عنب
+dates|تمر
+vegetable|خضروات
+tomato|طماطم
+potato|بطاطس
+onion|بصل
+garlic|ثوم
+salad|سلطة
+soup|شوربة
+cake|كعكة
+chocolate|شوكولاتة
+
+# === الطبيعة والطقس ===
+nature|طبيعة
+sky|سماء
+sun|شمس
+moon|قمر
+star|نجم
+cloud|سحابة
+rain|مطر
+snow|ثلج
+wind|رياح
+storm|عاصفة
+thunder|رعد
+lightning|برق
+weather|طقس
+climate|مناخ
+temperature|درجة الحرارة
+air|هواء
+fire|نار
+sea|بحر
+ocean|محيط
+river|نهر
+lake|بحيرة
+mountain|جبل
+hill|تل
+valley|وادي
+desert|صحراء
+forest|غابة
+island|جزيرة
+beach|شاطئ
+tree|شجرة
+flower|زهرة
+plant|نبات
+grass|عشب
+leaf|ورقة شجر
+seed|بذرة
+stone|حجر
+rock|صخرة
+sand|رمل
+soil|تربة
+metal|معدن
+iron|حديد
+wood|خشب
+paper|ورق
+animal|حيوان
+bird|طائر
+cat|قطة
+dog|كلب
+horse|حصان
+camel|جمل
+lion|أسد
+insect|حشرة
+
+# === الدراسة والعلم والعمل ===
+school|مدرسة
+college|كلية
+university|جامعة
+faculty|كلية جامعية
+hospital|مستشفى
+clinic|عيادة
+pharmacy|صيدلية
+laboratory|مختبر
+library|مكتبة
+office|مكتب
+company|شركة
+factory|مصنع
+market|سوق
+shop|متجر
+bank|بنك
+airport|مطار
+station|محطة
+hotel|فندق
+restaurant|مطعم
+mosque|مسجد
+book|كتاب
+notebook|دفتر
+page|صفحة
+chapter|فصل (في كتاب)
+lesson|درس
+lecture|محاضرة
+course|دورة / مقرر
+exam|امتحان
+quiz|اختبار قصير
+question|سؤال
+grade|درجة / تقدير
+score|نتيجة
+degree|شهادة جامعية / درجة
+certificate|شهادة
+research|بحث علمي
+experiment|تجربة علمية
+theory|نظرية
+fact|حقيقة
+evidence|دليل
+proof|برهان
+data|بيانات
+information|معلومات
+knowledge|معرفة
+science|علم
+medicine|طب / دواء
+biology|علم الأحياء
+chemistry|كيمياء
+physics|فيزياء
+mathematics|رياضيات
+art|فن
+literature|أدب
+philosophy|فلسفة
+psychology|علم النفس
+economics|اقتصاد
+politics|سياسة
+law|قانون
+rule|قاعدة
+system|نظام
+method|طريقة
+process|عملية
+result|نتيجة
+conclusion|استنتاج
+summary|ملخص
+notes|ملاحظات
+example|مثال
+detail|تفصيل
+reason|سبب
+effect|أثر / تأثير
+impact|تأثير
+problem|مشكلة
+issue|قضية / مشكلة
+solution|حل
+idea|فكرة
+thought|فكرة
+opinion|رأي
+point|نقطة
+view|وجهة نظر
+goal|هدف
+target|هدف
+purpose|غرض
+project|مشروع
+task|مهمة
+job|وظيفة
+career|مسيرة مهنية
+salary|راتب
+income|دخل
+budget|ميزانية
+price|سعر
+money|مال
+cash|نقد
+payment|دفع
+receipt|إيصال
+invoice|فاتورة
+contract|عقد
+agreement|اتفاقية
+meeting|اجتماع
+schedule|جدول مواعيد
+deadline|موعد نهائي
+experience|خبرة / تجربة
+skill|مهارة
+ability|قدرة
+talent|موهبة
+effort|جهد
+energy|طاقة
+power|قوة / طاقة
+force|قوة
+speed|سرعة
+distance|مسافة
+weight|وزن
+size|حجم
+shape|شكل
+form|شكل / نموذج
+level|مستوى
+rate|معدل
+ratio|نسبة
+percentage|نسبة مئوية
+average|متوسط
+total|مجموع
+amount|كمية
+quantity|كمية
+quality|جودة
+value|قيمة
+standard|معيار
+limit|حد
+range|نطاق
+scale|مقياس
+pattern|نمط
+structure|بنية / هيكل
+function|وظيفة
+role|دور
+stage|مرحلة
+phase|طور / مرحلة
+step|خطوة
+cycle|دورة
+growth|نمو
+progress|تقدم
+success|نجاح
+failure|فشل
+risk|خطر / مخاطرة
+danger|خطر
+safety|سلامة
+security|أمان
+privacy|خصوصية
+freedom|حرية
+peace|سلام
+justice|عدالة
+truth|حقيقة
+memory|ذاكرة
+mind|عقل
+soul|روح
+spirit|روح
+life|حياة
+death|موت
+health|صحة
+happiness|سعادة
+anger|غضب
+stress|توتر / ضغط
+pain|ألم
+pleasure|متعة
+choice|خيار
+decision|قرار
+chance|فرصة
+opportunity|فرصة
+advantage|ميزة
+disadvantage|عيب
+benefit|فائدة
+profit|ربح
+loss|خسارة
+mistake|خطأ
+error|خطأ
+warning|تحذير
+advice|نصيحة
+tip|نصيحة
+hint|تلميح
+news|أخبار
+story|قصة
+letter|رسالة / حرف
+word|كلمة
+sentence|جملة
+paragraph|فقرة
+text|نص
+message|رسالة
+voice|صوت
+sound|صوت
+image|صورة
+picture|صورة
+photo|صورة فوتوغرافية
+video|فيديو
+music|موسيقى
+song|أغنية
+movie|فيلم
+game|لعبة
+sport|رياضة
+
+# === التقنية والهاتف والأمن السيبراني ===
+phone|هاتف
+mobile|جوال
+computer|حاسوب
+laptop|حاسوب محمول
+screen|شاشة
+keyboard|لوحة مفاتيح
+mouse|فأرة
+battery|بطارية
+charger|شاحن
+camera|كاميرا
+microphone|ميكروفون
+speaker|سماعة
+button|زر
+icon|أيقونة
+menu|قائمة
+settings|إعدادات
+option|خيار
+feature|ميزة
+app|تطبيق
+application|تطبيق
+software|برمجيات
+hardware|عتاد صلب
+device|جهاز
+network|شبكة
+internet|إنترنت
+website|موقع إلكتروني
+link|رابط
+email|بريد إلكتروني
+account|حساب
+profile|ملف شخصي
+username|اسم المستخدم
+password|كلمة المرور
+passphrase|عبارة مرور
+pin|رمز سري
+code|كود / رمز
+program|برنامج
+algorithm|خوارزمية
+database|قاعدة بيانات
+server|خادم
+file|ملف
+folder|مجلد
+document|مستند
+backup|نسخة احتياطية
+storage|تخزين
+clipboard|الحافظة
+vault|خزنة
+encryption|تشفير
+decryption|فك التشفير
+cipher|نص مشفر
+token|رمز تحقق
+permission|صلاحية
+fingerprint|بصمة إصبع
+biometric|بيومتري
+theme|مظهر / ثيم
+font|خط
+layout|تخطيط
+shortcut|اختصار
+dictionary|قاموس
+translator|مترجم
+translation|ترجمة
+version|إصدار
+bug|خطأ برمجي
+crash|تعطل مفاجئ
+performance|أداء
+notification|إشعار
+alert|تنبيه
+
+# === الطب والتشريح وعلم الأمراض والقلب والأدوية ===
+anatomy|علم التشريح
+physiology|علم وظائف الأعضاء
+pathology|علم الأمراض
+pharmacology|علم الأدوية
+microbiology|علم الأحياء الدقيقة
+immunology|علم المناعة
+biochemistry|الكيمياء الحيوية
+histology|علم الأنسجة
+embryology|علم الأجنة
+cardiology|طب القلب
+neurology|طب الأعصاب
+pulmonology|طب الرئة
+gastroenterology|طب الجهاز الهضمي
+nephrology|طب الكلى
+endocrinology|طب الغدد الصماء
+hematology|طب الدم
+oncology|طب الأورام
+dermatology|طب الجلدية
+pediatrics|طب الأطفال
+gynecology|طب النساء
+obstetrics|طب التوليد
+orthopedics|جراحة العظام
+ophthalmology|طب العيون
+psychiatry|الطب النفسي
+radiology|علم الأشعة
+surgery|جراحة
+anesthesia|تخدير
+emergency|طوارئ
+body|جسم
+head|رأس
+brain|دماغ
+skull|جمجمة
+face|وجه
+eye|عين
+ear|أذن
+nose|أنف
+mouth|فم
+tongue|لسان
+tooth|سن
+throat|حلق
+neck|رقبة
+shoulder|كتف
+arm|ذراع
+elbow|مرفق
+wrist|معصم
+hand|يد
+finger|إصبع
+chest|صدر
+thorax|القفص الصدري
+breast|ثدي
+back|ظهر
+spine|العمود الفقري
+abdomen|بطن
+stomach|معدة
+waist|خصر
+hip|ورك
+leg|ساق
+knee|ركبة
+ankle|كاحل
+foot|قدم
+skin|جلد
+hair|شعر
+nail|ظفر
+bone|عظم
+joint|مفصل
+cartilage|غضروف
+ligament|رباط
+tendon|وتر
+muscle|عضلة
+nerve|عصب
+cell|خلية
+tissue|نسيج
+organ|عضو
+gland|غدة
+membrane|غشاء
+fluid|سائل
+blood|دم
+plasma|بلازما
+serum|مصل الدم
+hemoglobin|هيموغلوبين
+platelet|صفيحة دموية
+antibody|جسم مضاد
+antigen|مستضد
+enzyme|إنزيم
+hormone|هرمون
+protein|بروتين
+glucose|غلوكوز
+cholesterol|كوليسترول
+lipid|دهن / شحم
+electrolyte|كهرل / إلكتروليت
+oxygen|أكسجين
+carbon dioxide|ثاني أكسيد الكربون
+heart|قلب
+cardiac|قلبي
+myocardium|عضلة القلب
+endocardium|شغاف القلب
+pericardium|التامور (غشاء القلب)
+epicardium|نخاب القلب
+atrium|أذين
+ventricle|بطين
+valve|صمام
+mitral|الصمام التاجي
+aortic|أبهري / أورطي
+tricuspid|ثلاثي الشرفات
+pulmonary|رئوي
+aorta|الشريان الأبهر
+artery|شريان
+vein|وريد
+capillary|شعيرة دموية
+vessel|وعاء دموي
+coronary|تاجي (شريان)
+vascular|وعائي
+circulation|الدورة الدموية
+perfusion|التروية الدموية
+pulse|نبض
+heartbeat|نبضة قلب
+rhythm|نظم القلب
+sinus|جيبي
+systole|انقباض القلب
+diastole|انبساط القلب
+systolic|انقباضي
+diastolic|انبساطي
+cardiac output|النتاج القلبي
+stroke volume|حجم الضربة
+preload|الحمل القبلي
+afterload|الحمل البعدي
+contractility|قوة الانقباض
+ejection fraction|الكسر القذفي
+blood pressure|ضغط الدم
+heart rate|معدل ضربات القلب
+hypertension|ارتفاع ضغط الدم
+hypotension|انخفاض ضغط الدم
+tachycardia|تسرع القلب
+bradycardia|بطء القلب
+arrhythmia|اضطراب نظم القلب
+fibrillation|رجفان
+atrial fibrillation|الرجفان الأذيني
+flutter|رفرفة قلبية
+palpitation|خفقان القلب
+murmur|نفخة قلبية
+ischemia|نقص التروية
+infarction|احتشاء
+myocardial infarction|احتشاء عضلة القلب
+angina|ذبحة صدرية
+atherosclerosis|تصلب الشرايين
+arteriosclerosis|تصلب الشرايين
+plaque|لويحة عصيدية
+thrombosis|تجلط / خثار
+thrombus|خثرة دموية
+embolism|انصمام / جلطة منقولة
+embolus|صمة دموية
+aneurysm|أم الدم / تمدد وعائي
+dissection|تسلخ وعائي
+stenosis|تضيق
+regurgitation|ارتجاع صمامي
+prolapse|تدلّي الصمام
+heart failure|فشل القلب
+cardiomyopathy|اعتلال عضلة القلب
+myocarditis|التهاب عضلة القلب
+pericarditis|التهاب التامور
+endocarditis|التهاب الشغاف
+tamponade|اندحاس قلبي
+cyanosis|ازرقاق (زرقة)
+edema|وذمة / تورم سوائل
+congestion|احتقان
+shock|صدمة دورانية
+syncope|إغماء
+lung|رئة
+trachea|القصبة الهوائية
+bronchus|شعبة هوائية
+alveoli|حويصلات هوائية
+diaphragm|الحجاب الحاجز
+respiration|تنفس
+dyspnea|ضيق التنفس
+orthopnea|ضيق التنفس الاضطجاعي
+apnea|انقطاع التنفس
+hypoxia|نقص الأكسجة
+asthma|ربو
+pneumonia|التهاب رئوي
+bronchitis|التهاب الشعب الهوائية
+tuberculosis|السل
+effusion|انصباب سائل
+pneumothorax|استرواح الصدر
+liver|كبد
+hepatic|كبدي
+gallbladder|المرارة
+bile|العصارة الصفراوية
+pancreas|بنكرياس
+spleen|طحال
+esophagus|مريء
+intestine|أمعاء
+colon|قولون
+rectum|مستقيم
+appendix|الزائدة الدودية
+hepatitis|التهاب الكبد
+cirrhosis|تليف الكبد
+jaundice|يرقان
+ulcer|قرحة
+gastritis|التهاب المعدة
+diarrhea|إسهال
+constipation|إمساك
+nausea|غثيان
+vomiting|قيء
+kidney|كلية
+renal|كلوي
+ureter|حالب
+bladder|مثانة
+urethra|إحليل
+urine|بول
+nephritis|التهاب الكلية
+dialysis|غسيل الكلى
+diabetes|السكري
+insulin|أنسولين
+thyroid|الغدة الدرقية
+adrenal|الغدة الكظرية
+pituitary|الغدة النخامية
+metabolism|الأيض / الاستقلاب
+anemia|فقر الدم
+leukemia|ابيضاض الدم
+lymphoma|لمفوما
+hemorrhage|نزيف
+hematoma|ورم دموي
+coagulation|تخثر الدم
+stroke|سكتة دماغية
+seizure|نوبة صرع
+epilepsy|صرع
+migraine|صداع نصفي
+meningitis|التهاب السحايا
+paralysis|شلل
+coma|غيبوبة
+dementia|خرف
+symptom|عَرَض
+sign|علامة سريرية
+syndrome|متلازمة
+disease|مرض
+disorder|اضطراب
+condition|حالة مرضية
+illness|مرض
+infection|عدوى
+inflammation|التهاب
+fever|حمى / حرارة
+chills|قشعريرة
+fatigue|إرهاق / تعب
+weakness|ضعف
+dizziness|دوخة
+vertigo|دوار
+headache|صداع
+chest pain|ألم في الصدر
+shortness of breath|ضيق في التنفس
+sore throat|التهاب الحلق
+rash|طفح جلدي
+itching|حكة
+swelling|تورم
+bruise|كدمة
+wound|جرح
+fracture|كسر عظم
+sprain|التواء مفصل
+allergy|حساسية
+cancer|سرطان
+tumor|ورم
+neoplasm|ورم / تنشؤ
+metastasis|نقيلة سرطانية
+necrosis|نخر خلوي
+apoptosis|موت خلوي مبرمج
+hypertrophy|تضخم خلوي
+hyperplasia|فرط التنسج
+atrophy|ضمور
+metaplasia|حؤول خلوي
+dysplasia|خلل التنسج
+fibrosis|تليف
+granuloma|ورم حبيبي
+abscess|خراج
+cyst|كيسة
+polyp|سليلة
+bacteria|بكتيريا
+virus|فيروس
+fungus|فطر
+parasite|طفيل
+pathogen|مسبب مرض
+immunity|مناعة
+vaccine|لقاح
+diagnosis|تشخيص
+differential diagnosis|التشخيص التفريقي
+prognosis|الإنذار / مآل المرض
+etiology|مسببات المرض
+pathogenesis|الإمراضية
+epidemiology|علم الأوبئة
+examination|فحص سريري
+inspection|المعاينة بالنظر
+palpation|الجس
+percussion|القرع
+auscultation|التسمع بالسماعة
+vital signs|العلامات الحيوية
+biopsy|خزعة
+autopsy|تشريح الجثة
+screening|فحص مسحي
+imaging|تصوير طبي
+ultrasound|موجات فوق صوتية
+echocardiogram|تخطيط صدى القلب
+electrocardiogram|تخطيط كهربائية القلب
+angiography|تصوير الأوعية
+catheterization|قسطرة
+endoscopy|تنظير
+treatment|علاج
+therapy|علاج
+medication|دواء
+drug|دواء / عقار
+prescription|وصفة طبية
+dose|جرعة
+dosage|الجرعة الدوائية
+side effect|أثر جانبي
+contraindication|مضاد استطباب
+interaction|تداخل دوائي
+mechanism|آلية العمل
+receptor|مستقبل خلوي
+agonist|ناهض / محفز
+antagonist|ضاد / مثبط
+inhibitor|مثبط
+blocker|حاصر
+antibiotic|مضاد حيوي
+antiviral|مضاد فيروسات
+antifungal|مضاد فطريات
+analgesic|مسكن ألم
+antipyretic|خافض حرارة
+antiinflammatory|مضاد التهاب
+anticoagulant|مضاد تخثر
+antiplatelet|مضاد صفائح
+thrombolytic|حالّ للخثرة
+diuretic|مدر للبول
+vasodilator|موسع أوعية
+vasoconstrictor|قابض أوعية
+statin|خافض كوليسترول
+steroid|ستيرويد
+sedative|مهدئ
+anesthetic|مخدر
+tablet|قرص دواء
+capsule|كبسولة
+syrup|شراب دواء
+injection|حقنة
+intravenous|وريدي
+intramuscular|عضلي
+subcutaneous|تحت الجلد
+oral|فموي
+topical|موضعي
+inhaler|بخاخ تنفسي
+ointment|مرهم
+bandage|ضمادة
+stethoscope|سماعة طبية
+syringe|محقنة
+ward|جناح مستشفى
+admission|إدخال / تنويم
+discharge|خروج من المستشفى
+follow up|متابعة طبية
+recovery|تعافي / شفاء
+rehabilitation|إعادة تأهيل
+prevention|وقاية
+complication|مضاعفة مرضية
+relapse|انتكاسة
+remission|هدأة المرض
+mortality|معدل الوفيات
+morbidity|معدل المراضة
+prevalence|معدل الانتشار
+incidence|معدل الحدوث
+sensitivity|حساسية الفحص
+specificity|نوعية الفحص
+
+# === كلمات وعبارات أكاديمية وعامة إضافية ===
+about|حول / عن
+above|فوق
+across|عبر
+after|بعد
+against|ضد
+along|على طول
+among|بين
+around|حول
+before|قبل
+behind|خلف
+below|تحت
+beneath|أسفل
+beside|بجانب
+between|بين
+beyond|ما وراء
+during|أثناء / خلال
+except|باستثناء
+inside|داخل
+instead|بدلاً من
+into|إلى داخل
+near|بالقرب من
+outside|خارج
+over|فوق / عبر
+since|منذ
+through|من خلال
+throughout|طوال
+toward|نحو / تجاه
+towards|نحو / تجاه
+under|تحت
+until|حتى
+upon|على
+within|ضمن / خلال
+without|بدون
+because|لأن
+although|بالرغم من
+though|مع أن
+however|ومع ذلك
+therefore|لذلك
+thus|وهكذا
+moreover|علاوة على ذلك
+furthermore|بالإضافة إلى ذلك
+meanwhile|في هذه الأثناء
+otherwise|وإلا
+unless|ما لم
+whether|سواء
+while|بينما
+whereas|في حين أن
+despite|على الرغم من
+besides|بجانب ذلك
+according to|وفقاً لـ
+in addition|بالإضافة إلى
+for example|على سبيل المثال
+such as|مثل
+in fact|في الواقع
+in general|بشكل عام
+at least|على الأقل
+at most|على الأكثر
+in order to|من أجل
+as well as|بالإضافة إلى
+due to|بسبب
+because of|بسبب
+on the other hand|من ناحية أخرى
+in conclusion|في الختام
+as soon as|بمجرد أن
+as long as|طالما
+even though|حتى لو
+instead of|بدلاً من
+regardless|بغض النظر
+abstract|خلاصة
+introduction|مقدمة
+background|خلفية
+objective|هدف
+hypothesis|فرضية
+methodology|منهجية
+finding|نتيجة / اكتشاف
+discussion|مناقشة
+reference|مرجع
+citation|استشهاد
+figure|شكل توضيحي
+graph|رسم بياني
+chart|مخطط
+sample|عينة
+population|مجتمع الدراسة
+variable|متغير
+factor|عامل
+criteria|معايير
+protocol|بروتوكول
+guideline|دليل إرشادي
+classification|تصنيف
+category|فئة
+type|نوع
+class|صنف / صف
+group|مجموعة
+series|سلسلة
+sequence|تسلسل
+priority|أولوية
+status|حالة
+draft|مسودة
+final|نهائي
+custom|مخصص
+default|افتراضي
+advanced|متقدم
+basic|أساسي
+intermediate|متوسط
+beginner|مبتدئ
+expert|خبير
+professional|احترافي
+amateur|هاوٍ
+volunteer|متطوع
+candidate|مرشح
+member|عضو
+owner|مالك
+founder|مؤسس
+director|مدير
+assistant|مساعد
+secretary|سكرتير
+client|عميل
+customer|زبون
+user|مستخدم
+admin|مشرف
+service|خدمة
+product|منتج
+brand|علامة تجارية
+industry|صناعة
+trade|تجارة
+business|عمل تجاري
+finance|تمويل
+investment|استثمار
+loan|قرض
+debt|دين
+tax|ضريبة
+insurance|تأمين
+warranty|ضمان
+delivery|توصيل
+shipping|شحن
+location|موقع
+address|عنوان
+direction|اتجاه
+north|شمال
+south|جنوب
+east|شرق
+west|غرب
+left|يسار
+center|مركز
+middle|وسط
+top|أعلى
+bottom|أسفل
+front|أمام
+side|جانب
+corner|زاوية
+edge|حافة
+surface|سطح
+depth|عمق
+height|ارتفاع
+width|عرض
+length|طول
+area|مساحة
+volume|حجم
+capacity|سعة
+pressure|ضغط
+tension|توتر / شد
+balance|توازن
+stability|استقرار
+motion|حركة
+gravity|جاذبية
+electricity|كهرباء
+magnet|مغناطيس
+wave|موجة
+frequency|تردد
+signal|إشارة
+radiation|إشعاع
+heat|حرارة
+steam|بخار
+smoke|دخان
+dust|غبار
+shadow|ظل
+reflection|انعكاس
+echo|صدى
+silence|صمت
+noise|ضوضاء
+whisper|همس
+scream|صرخة
+tear|دمعة
+sweat|عرق
+breath|نَفَس
+footprint|أثر قدم
+signature|توقيع
+stamp|ختم
+passport|جواز سفر
+ticket|تذكرة
+visa|تأشيرة
+luggage|أمتعة
+map|خريطة
+compass|بوصلة
+route|مسار
+journey|رحلة
+trip|رحلة قصيرة
+adventure|مغامرة
+vacation|إجازة
+holiday|عطلة
+festival|مهرجان
+wedding|زفاف
+gift|هدية
+surprise|مفاجأة
+mystery|لغز
+miracle|معجزة
+blessing|نعمة / بركة
+gratitude|امتنان
+patience|صبر
+courage|شجاعة
+wisdom|حكمة
+honesty|صدق
+loyalty|وفاء
+mercy|رحمة
+kindness|لطف
+generosity|كرم
+humility|تواضع
+dignity|كرامة
+honor|شرف
+pride|فخر
+shame|خجل
+guilt|ذنب
+regret|ندم
+jealousy|غيرة
+envy|حسد
+greed|طمع
+hatred|كراهية
+revenge|انتقام
+forgiveness|تسامح / مغفرة
+compassion|تعاطف / رحمة
+empathy|تقمص عاطفي
+confidence|ثقة بالنفس
+motivation|تحفيز
+inspiration|إلهام
+ambition|طموح
+passion|شغف
+dedication|تفانٍ
+discipline|انضباط
+clarity|وضوح
+harmony|انسجام
+creativity|إبداع
+curiosity|فضول
+imagination|خيال
+intuition|حدس
+logic|منطق
+emotion|عاطفة
+feeling|شعور
+mood|مزاج
+attitude|موقف / سلوك
+behavior|سلوك
+habit|عادة
+routine|روتين
+lifestyle|نمط حياة
+character|شخصية
+personality|شخصية
+identity|هوية
+reputation|سمعة
+influence|تأثير
+authority|سلطة
+responsibility|مسؤولية
+duty|واجب
+obligation|التزام
+commitment|التزام
+oath|قسم / يمين
+lie|كذبة
+rumor|إشاعة
+gossip|نميمة
+joke|نكتة
+irony|سخرية
+metaphor|استعارة
+proverb|مثل شعبي
+quote|اقتباس
+poem|قصيدة
+poetry|شعر
+novel|رواية
+essay|مقال
+article|مقالة
+journal|مجلة علمية / يوميات
+diary|مذكرات
+calendar|تقويم
+alarm|منبه
+reminder|تذكير
+timer|مؤقت
+stopwatch|ساعة إيقاف
+calculator|آلة حاسبة
+wifi|واي فاي
+bluetooth|بلوتوث
+flight|رحلة طيران
+traffic|حركة المرور
+accident|حادث
+ambulance|إسعاف
+rescue|إنقاذ
+shelter|مأوى
+refuge|ملاذ
+border|حدود
+tunnel|نفق
+tower|برج
+castle|قلعة
+palace|قصر
+museum|متحف
+theater|مسرح
+stadium|ملعب
+park|حديقة
+garden|حديقة منزلية
+farm|مزرعة
+field|حقل
+well|بئر / حسناً
+waterfall|شلال
+cave|كهف
+volcano|بركان
+earthquake|زلزال
+flood|فيضان
+drought|جفاف
+horizon|أفق
+universe|كون
+galaxy|مجرة
+planet|كوكب
+orbit|مدار
+eclipse|كسوف / خسوف
+atom|ذرة
+molecule|جزيء
+element|عنصر
+compound|مركب كيميائي
+acid|حمض
+base|قاعدة
+reaction|تفاعل
+catalyst|محفز
+crystal|بلورة
+diamond|ألماس
+pearl|لؤلؤ
+ink|حبر
+pen|قلم
+pencil|قلم رصاص
+brush|فرشاة
+canvas|لوحة رسم
+frame|إطار
+sculpture|نحت
+architecture|عمارة
+calligraphy|فن الخط
+manuscript|مخطوطة
+scroll|مخطوطة / تمرير
+anchor|مرساة
+sail|شراع
+ship|سفينة
+boat|قارب
+bus|حافلة
+car|سيارة
+bicycle|دراجة هوائية
+wheel|عجلة
+engine|محرك
+fuel|وقود
+brake|مكابح
+gear|ترس
+seat|مقعد
+belt|حزام
+helmet|خوذة
+shield|درع
+sword|سيف
+arrow|سهم
+victory|انتصار
+defeat|هزيمة
+truce|هدنة
+treaty|معاهدة
+alliance|تحالف
+empire|إمبراطورية
+kingdom|مملكة
+republic|جمهورية
+democracy|ديمقراطية
+constitution|دستور
+parliament|برلمان
+election|انتخاب
+vote|تصويت
+citizen|مواطن
+immigrant|مهاجر
+refugee|لاجئ
+tourist|سائح
+pilgrim|حاج / معتمر
+prayer|صلاة / دعاء
+fasting|صيام
+charity|صدقة / إحسان
+faith|إيمان
+worship|عبادة
+paradise|جنة
+creation|خلق
+destiny|قدر
+eternity|أبدية
+guidance|هداية
+darkness|ظلام
+falsehood|باطل
+goodness|خير
+evil|شر
+beauty|جمال
+perfection|كمال
+chaos|فوضى
+origin|أصل
+source|مصدر
+root|جذر
+branch|فرع
+harvest|حصاد
+abundance|وفرة
+scarcity|ندرة
+wealth|ثروة
+poverty|فقر
+simplicity|بساطة
+purity|نقاء
+elegance|أناقة
+grace|رقة / نعمة
+strength|قوة
+resilience|مرونة / صمود
+perseverance|مثابرة
+determination|عزيمة
+mastery|إتقان
+excellence|تميّز
+innovation|ابتكار
+breakthrough|اختراق علمي
+milestone|معلم بارز
+legacy|إرث
+vision|رؤية
+mission|رسالة / مهمة
+strategy|استراتيجية
+tactic|تكتيك
+execution|تنفيذ
+efficiency|كفاءة
+productivity|إنتاجية
+reliability|موثوقية
+accuracy|دقة
+precision|إحكام / دقة متناهية
+integrity|نزاهة
+transparency|شفافية
+accountability|مساءلة
+sustainability|استدامة
+diversity|تنوع
+unity|وحدة
+solidarity|تضامن
+prosperity|ازدهار
+welfare|رفاه
+credibility|مصداقية
+authenticity|أصالة
+originality|أصالة / إبداع
+versatility|تعدد الاستخدامات
+flexibility|مرونة
+adaptability|قابلية التكيف
+compatibility|توافق
+accessibility|سهولة الوصول
+usability|سهولة الاستخدام
+scalability|قابلية التوسع
+confidentiality|سرية
+availability|توافر
+authentication|مصادقة
+authorization|تفويض
+verification|تحقق
+validation|تحقق من الصحة
+compliance|امتثال
+audit|تدقيق
+assessment|تقييم
+evaluation|تقييم
+feedback|ملاحظات / تغذية راجعة
+revision|مراجعة
+edition|طبعة
+publication|نشر
+copyright|حقوق النشر
+patent|براءة اختراع
+license|رخصة
+policy|سياسة
+terms|شروط
+privacy policy|سياسة الخصوصية
+consent|موافقة
+disclaimer|إخلاء مسؤولية
+caution|تنبيه / حذر
+announcement|إعلان
+invitation|دعوة
+reservation|حجز
+appointment|موعد
+consultation|استشارة
+referral|إحالة طبية
+specimen|عينة مخبرية
+smear|مسحة مخبرية
+swab|مسحة
+stain|صبغة مخبرية
+microscope|مجهر
+slide|شريحة مجهرية
+magnifying|مكبر
+lens|عدسة
+spectrum|طيف
+wavelength|طول موجي
+amplitude|سعة الموجة
+velocity|سرعة متجهة
+acceleration|تسارع
+momentum|زخم
+friction|احتكاك
+inertia|قصور ذاتي
+density|كثافة
+mass|كتلة
+matter|مادة
+solid|صلب
+liquid|سائل
+gas|غاز
+vapor|بخار
+evaporation|تبخر
+condensation|تكثف
+diffusion|انتشار
+osmosis|أسموزية / تناضح
+filtration|ترشيح
+absorption|امتصاص
+secretion|إفراز
+excretion|إخراج
+digestion|هضم
+reproduction|تكاثر
+mutation|طفرة جينية
+chromosome|كروموسوم
+gene|جين
+heredity|وراثة
+evolution|تطور
+ecosystem|نظام بيئي
+habitat|موطن
+species|نوع أحيائي
+organism|كائن حي
+vertebrate|فقاري
+mammal|ثديي
+reptile|زاحف
+amphibian|برمائي
+photosynthesis|البناء الضوئي
+chlorophyll|كلوروفيل
+substrate|مادة متفاعلة
+anabolism|بناء أيضي
+catabolism|هدم أيضي
+homeostasis|اتزان داخلي
+reflex|منعكس عصبي
+synapse|مشبك عصبي
+neuron|عصبون / خلية عصبية
+axon|محور عصبي
+dendrite|تغصن عصبي
+neurotransmitter|ناقل عصبي
+dopamine|دوبامين
+serotonin|سيروتونين
+adrenaline|أدرينالين
+epinephrine|إبينفرين
+norepinephrine|نورإبينفرين
+acetylcholine|أسيتيل كولين
+cortisol|كورتيزول
+melatonin|ميلاتونين
+estrogen|إستروجين
+testosterone|تستوستيرون
+progesterone|بروجسترون
+aldosterone|ألدوستيرون
+renin|رينين
+angiotensin|أنجيوتنسين
+vasopressin|فازوبريسين
+oxytocin|أوكسيتوسين
+glucagon|غلوكاغون
+thyroxine|ثيروكسين
+parathyroid|جارات الدرقية
+vitamin|فيتامين
+mineral|معدن
+calcium|كالسيوم
+potassium|بوتاسيوم
+sodium|صوديوم
+magnesium|مغنيسيوم
+zinc|زنك
+iodine|يود
+folate|حمض الفوليك
+carbohydrate|كربوهيدرات
+fiber|ألياف
+calorie|سعرة حرارية
+nutrition|تغذية
+diet|حمية غذائية
+hydration|ترطيب الجسم
+dehydration|جفاف الجسم
+obesity|سمنة
+malnutrition|سوء تغذية
+appetite|شهية
+thirst|عطش
+insomnia|أرق
+sleepiness|نعاس
+snoring|شخير
+nightmare|كابوس
+anxiety|قلق
+depression|اكتئاب
+phobia|رهاب
+trauma|صدمة
+addiction|إدمان
+withdrawal|أعراض انسحابية
+tolerance|تحمل دوائي
+resistance|مقاومة
+overdose|جرعة زائدة
+poisoning|تسمم
+antidote|ترياق
+first aid|إسعافات أولية
+resuscitation|إنعاش
+defibrillator|جهاز صدمات قلبية
+ventilator|جهاز تنفس صناعي
+oxygen mask|قناع أكسجين
+incubator|حاضنة أطفال
+stretcher|نقالة مرضى
+wheelchair|كرسي متحرك
+crutch|عكاز
+cast|جبيرة
+splint|جبيرة مؤقتة
+suture|خياطة جراحية
+incision|شق جراحي
+scar|ندبة
+graft|طُعم نسيجي
+transplant|زراعة عضو
+donor|متبرع
+recipient|متلقي
+compatible|متوافق
+rejection|رفض العضو
+sterilization|تعقيم
+disinfection|تطهير
+hygiene|نظافة شخصية
+quarantine|حجر صحي
+isolation|عزل صحي
+epidemic|وباء
+pandemic|جائحة
+outbreak|تفشي مرض
+endemic|متوطن
+transmission|انتقال العدوى
+droplet|رذاذ
+airborne|محمول جواً
+vector|ناقل للمرض
+carrier|حامل للمرض
+incubation|فترة الحضانة
+immune|محصّن / منيع
+susceptible|عرضة للإصابة
+vulnerable|ضعيف / عرضة للخطر
+protective|وقائي
+preventive|وقائي
+curative|علاجي
+palliative|تلطيفي
+supportive|داعم
+conservative|تحفظي
+invasive|تدخلي / جراحي
+noninvasive|غير تدخلي
+outpatient|مريض عيادات خارجية
+inpatient|مريض منوم
+ambulatory|متنقل / عيادي
+bedridden|طريح الفراش
+conscious|واعٍ
+unconscious|فاقد للوعي
+oriented|مدرك للزمان والمكان
+confused|مشوش الذهن
+lethargic|خامل
+comatose|في غيبوبة
+unstable|غير مستقر
+deteriorating|متدهور
+improving|متحسن
+recovered|متعافٍ
+cured|شُفي تماماً
+deceased|متوفى

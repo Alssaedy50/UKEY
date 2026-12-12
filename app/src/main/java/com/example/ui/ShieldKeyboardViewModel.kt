@@ -1,9 +1,6 @@
 package com.example.ui
 
 import android.app.Application
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,7 +12,6 @@ import com.example.crypto.KeyVaultSnapshot
 import com.example.crypto.LocalCryptoEngine
 import com.example.crypto.VolatileSessionVault
 import com.example.data.ClipboardClip
-import com.example.data.DictionaryStats
 import com.example.data.OfflineSuggestionEngine
 import com.example.data.KeyboardPreferencesRepository
 import com.example.data.KeyboardSettings
@@ -51,8 +47,7 @@ enum class ActivePopup {
     CRYPTO_WORKBENCH,
     THEMES,
     SETTINGS,
-    AUDIT,
-    DICTIONARY_FEED
+    AUDIT
 }
 
 data class CryptoWorkbenchState(
@@ -120,12 +115,6 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
     private val _cryptoState = MutableStateFlow(CryptoWorkbenchState())
     val cryptoState: StateFlow<CryptoWorkbenchState> = _cryptoState.asStateFlow()
 
-    private val _dictionaryStats = MutableStateFlow(DictionaryStats())
-    val dictionaryStats: StateFlow<DictionaryStats> = _dictionaryStats.asStateFlow()
-
-    private val _userShortcuts = MutableStateFlow<Map<String, String>>(emptyMap())
-    val userShortcuts: StateFlow<Map<String, String>> = _userShortcuts.asStateFlow()
-
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
@@ -136,7 +125,11 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
             KeyVaultManager.refresh(ctx)
             PrivateClipboardRepository.refreshAll(ctx)
         }
-        refreshDictionaryStats()
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                OfflineSuggestionEngine.setMedicalPackEnabled(ctx, settings.value.medicalPackEnabled)
+            }
+        }
     }
 
     fun refreshStatus() {
@@ -176,7 +169,6 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
             }
 
             ActivePopup.AUDIT -> refreshStatus()
-            ActivePopup.DICTIONARY_FEED -> refreshDictionaryStats()
             else -> Unit
         }
         _activePopup.value = popup
@@ -304,57 +296,6 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
         if (PrivateClipboardRepository.moveClipBetweenTabs(getApplication(), clipId, fromEncrypted)) {
             _snackbarMessage.value = if (fromEncrypted) "تم نقل النص إلى الحافظة العامة" else "تم قفل النص ونقله إلى الحافظة المقفلة"
         }
-    }
-
-    // --- تغذية القاموس الأوفلاين ---
-
-    fun refreshDictionaryStats() {
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                val ctx = getApplication<Application>()
-                OfflineSuggestionEngine.setMedicalPackEnabled(ctx, settings.value.medicalPackEnabled)
-                _dictionaryStats.value = OfflineSuggestionEngine.getStats(ctx)
-                _userShortcuts.value = OfflineSuggestionEngine.getAllUserShortcuts(ctx)
-            }
-        }
-    }
-
-    fun feedDictionaryText(rawText: String) {
-        val trimmed = rawText.trim()
-        if (trimmed.isEmpty()) return
-        viewModelScope.launch {
-            val res = withContext(Dispatchers.IO) {
-                OfflineSuggestionEngine.importPackText(getApplication(), trimmed)
-            }
-            refreshDictionaryStats()
-            _snackbarMessage.value = "تم الاستيراد: ${res.wordsAdded} كلمة • ${res.linksAdded} رابط • ${res.shortcutsAdded} اختصار"
-        }
-    }
-
-    fun deleteUserShortcut(trigger: String) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                OfflineSuggestionEngine.deleteUserShortcut(getApplication(), trigger)
-            }
-            refreshDictionaryStats()
-            _snackbarMessage.value = "تم حذف الاختصار «$trigger»"
-        }
-    }
-
-    fun copyPackCreatorPrompt() {
-        runCatching {
-            val cm = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            cm?.setPrimaryClip(ClipData.newPlainText("Noon Pack Prompt", OfflineSuggestionEngine.PACK_CREATOR_PROMPT))
-        }
-        _snackbarMessage.value = "تم نسخ برومبت إنشاء الحزمة — ألصقه في أي ذكاء اصطناعي لتوليد ملف .txt جاهز"
-    }
-
-    fun clearDictionaryFeed() {
-        viewModelScope.launch(Dispatchers.IO) {
-            OfflineSuggestionEngine.clearUserFeed(getApplication())
-            refreshDictionaryStats()
-        }
-        _snackbarMessage.value = "تم مسح التغذية اليدوية والاختصارات المخصصة مع الإبقاء على القاموس المدمج"
     }
 
     // --- مساحة التجربة الحية ---
@@ -639,6 +580,10 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
         viewModelScope.launch { prefsRepo.updateSuggestionsEnabled(enabled) }
     }
 
+    fun updateTranslatorEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.updateTranslatorEnabled(enabled) }
+    }
+
     fun updateSoundStyle(styleId: String) {
         viewModelScope.launch {
             prefsRepo.updateSoundEnabled(true)
@@ -656,7 +601,6 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
             withContext(Dispatchers.IO) {
                 OfflineSuggestionEngine.setMedicalPackEnabled(getApplication(), enabled)
             }
-            refreshDictionaryStats()
             _snackbarMessage.value = if (enabled) "تم تفعيل الحزمة الطبية (350+ مصطلح و30+ اختصار سريري)" else "تم إيقاف الحزمة الطبية"
         }
     }

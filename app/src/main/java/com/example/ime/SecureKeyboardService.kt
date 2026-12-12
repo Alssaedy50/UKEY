@@ -48,6 +48,8 @@ import com.example.data.KeyboardSettings
 import com.example.data.PasswordEntry
 import com.example.data.PasswordVaultRepository
 import com.example.data.OfflineSuggestionEngine
+import com.example.data.OfflineTranslatorEngine
+import com.example.data.TranslationResult
 import com.example.data.PrivateClipboardRepository
 import com.example.keyboard.ArabicDecorators
 import android.graphics.Color
@@ -132,12 +134,14 @@ class SecureKeyboardService : InputMethodService() {
 
     private var clipboardManager: ClipboardManager? = null
     private var recentCopiedText: String? = null
+    private var recentTranslation: TranslationResult? = null
     private var recentCopiedAtMs: Long = 0L
     private var lastSeenClipSignature: String = ""
     private var recentClipDismissed: Boolean = false
     private val clipBannerTimeoutMs: Long = 90_000L
     private val clipExpiryRunnable = Runnable {
         recentCopiedText = null
+        recentTranslation = null
         recentClipDismissed = true
         buildToolbar()
     }
@@ -185,6 +189,7 @@ class SecureKeyboardService : InputMethodService() {
         initCustomSoundPool()
         serviceScope.launch(Dispatchers.IO) {
             OfflineSuggestionEngine.ensureLoaded(applicationContext)
+            OfflineTranslatorEngine.ensureLoaded(applicationContext)
         }
 
         serviceScope.launch {
@@ -389,6 +394,11 @@ class SecureKeyboardService : InputMethodService() {
         if (sig == lastSeenClipSignature) return
         lastSeenClipSignature = sig
         recentCopiedText = text
+        recentTranslation = if (settings.translatorEnabled) {
+            OfflineTranslatorEngine.translate(applicationContext, text)
+        } else {
+            null
+        }
         recentCopiedAtMs = System.currentTimeMillis()
         recentClipDismissed = false
         if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
@@ -608,33 +618,66 @@ class SecureKeyboardService : InputMethodService() {
         toolbar.addView(clipBtn)
         toolbar.addView(themeBtn)
 
-        // الوسط: شريط لصق النص المنسوخ حديثاً لفترة محددة (90 ثانية)
+        // الوسط: شريحة الترجمة الفورية أو شريط لصق النص المنسوخ حديثاً (90 ثانية)
         if (hasActiveRecentClip() && panelMode == PanelMode.NONE) {
-            val clipVal = recentCopiedText.orEmpty()
-            val preview = clipVal.replace("\\s+".toRegex(), " ").take(24) + if (clipVal.length > 24) "…" else ""
-            val pasteChip = createToolbarChip(
-                label = "📎 $preview",
-                highlighted = true
-            ) {
-                performKeyHaptic(it)
-                currentInputConnection?.commitText(clipVal, 1)
-                recentClipDismissed = true
-                recentCopiedText = null
-                mainHandler.removeCallbacks(clipExpiryRunnable)
-                buildToolbar()
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    setMargins(dp(4), dp(2), dp(2), dp(2))
+            val tr = if (settings.translatorEnabled) recentTranslation else null
+            if (tr != null) {
+                val srcShort = tr.source.take(14) + if (tr.source.length > 14) "…" else ""
+                val tgtShort = tr.target.take(20) + if (tr.target.length > 20) "…" else ""
+                val translateChip = createToolbarChip(
+                    label = "🌐 $srcShort ← $tgtShort",
+                    highlighted = true
+                ) {
+                    performKeyHaptic(it)
+                    currentInputConnection?.commitText(tr.target, 1)
+                    recentClipDismissed = true
+                    recentCopiedText = null
+                    recentTranslation = null
+                    mainHandler.removeCallbacks(clipExpiryRunnable)
+                    buildToolbar()
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        setMargins(dp(4), dp(2), dp(2), dp(2))
+                    }
                 }
+                val dismissTrBtn = createToolbarChip("✕", highlighted = false) {
+                    recentClipDismissed = true
+                    recentCopiedText = null
+                    recentTranslation = null
+                    mainHandler.removeCallbacks(clipExpiryRunnable)
+                    buildToolbar()
+                }
+                toolbar.addView(translateChip)
+                toolbar.addView(dismissTrBtn)
+            } else {
+                val clipVal = recentCopiedText.orEmpty()
+                val preview = clipVal.replace("\\s+".toRegex(), " ").take(24) + if (clipVal.length > 24) "…" else ""
+                val pasteChip = createToolbarChip(
+                    label = "📎 $preview",
+                    highlighted = true
+                ) {
+                    performKeyHaptic(it)
+                    currentInputConnection?.commitText(clipVal, 1)
+                    recentClipDismissed = true
+                    recentCopiedText = null
+                    recentTranslation = null
+                    mainHandler.removeCallbacks(clipExpiryRunnable)
+                    buildToolbar()
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        setMargins(dp(4), dp(2), dp(2), dp(2))
+                    }
+                }
+                val dismissClipBtn = createToolbarChip("✕", highlighted = false) {
+                    recentClipDismissed = true
+                    recentCopiedText = null
+                    recentTranslation = null
+                    mainHandler.removeCallbacks(clipExpiryRunnable)
+                    buildToolbar()
+                }
+                toolbar.addView(pasteChip)
+                toolbar.addView(dismissClipBtn)
             }
-            val dismissClipBtn = createToolbarChip("✕", highlighted = false) {
-                recentClipDismissed = true
-                recentCopiedText = null
-                mainHandler.removeCallbacks(clipExpiryRunnable)
-                buildToolbar()
-            }
-            toolbar.addView(pasteChip)
-            toolbar.addView(dismissClipBtn)
         } else {
             toolbar.addView(View(this).apply {
                 layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
@@ -1765,10 +1808,16 @@ class SecureKeyboardService : InputMethodService() {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) }
             }
             medRow.addView(createToolbarChip(
-                if (settings.medicalPackEnabled) "🩺 الحزمة الطبية مفعّلة ✓" else "🩺 تفعيل الحزمة الطبية (مصطلحات واختصارات)",
+                if (settings.medicalPackEnabled) "🩺 الحزمة الطبية ✓" else "🩺 الحزمة الطبية",
                 highlighted = settings.medicalPackEnabled
             ) {
                 serviceScope.launch { prefsRepo.updateMedicalPackEnabled(!settings.medicalPackEnabled) }
+            })
+            medRow.addView(createToolbarChip(
+                if (settings.translatorEnabled) "🌐 الترجمة الفورية ✓" else "🌐 الترجمة الفورية",
+                highlighted = settings.translatorEnabled
+            ) {
+                serviceScope.launch { prefsRepo.updateTranslatorEnabled(!settings.translatorEnabled) }
             })
             card.addView(medRow)
         }
@@ -1805,33 +1854,6 @@ class SecureKeyboardService : InputMethodService() {
                     })
                 }
                 card.addView(row)
-            }
-        }
-
-        // القسم 5: تغذية القاموس الأوفلاين
-        addSection("القاموس الأوفلاين") { card ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(createToolbarChip("📥 تغذية من الحافظة", highlighted = true) {
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                val clip = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-                if (clip.isNullOrBlank()) {
-                    feedStatusBanner = "انسخ جمل أو كلمات أولاً ثم اضغط تغذية"
-                } else {
-                    val (wAdded, bAdded) = OfflineSuggestionEngine.feedText(applicationContext, clip)
-                    feedStatusBanner = "تمت تغذية $wAdded كلمة و $bAdded رابط جمل"
-                }
-                buildInlinePanel()
-            })
-            if (OfflineSuggestionEngine.getUserFeedWordCount() > 0) {
-                row.addView(createToolbarChip("🗑️ مسح", highlighted = false) {
-                    OfflineSuggestionEngine.clearUserFeed(applicationContext)
-                    feedStatusBanner = "تم مسح التغذية"
-                    buildInlinePanel()
-                })
-            }
-            card.addView(row)
-            feedStatusBanner?.let { msg ->
-                card.addView(makePanelText(msg, 11f, false, activeTheme.accentArgb))
             }
         }
 
