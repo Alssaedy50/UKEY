@@ -53,7 +53,8 @@ object VaultLockManager {
         synchronized(lock) {
             if (!screenOffRegistered) {
                 val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
-                appCtx.registerReceiver(
+                ContextCompat.registerReceiver(
+                    appCtx,
                     object : BroadcastReceiver() {
                         override fun onReceive(ctx: Context?, intent: Intent?) {
                             if (intent?.action == Intent.ACTION_SCREEN_OFF) {
@@ -61,7 +62,8 @@ object VaultLockManager {
                             }
                         }
                     },
-                    filter
+                    filter,
+                    ContextCompat.RECEIVER_NOT_EXPORTED
                 )
                 screenOffRegistered = true
             }
@@ -159,7 +161,8 @@ object VaultLockManager {
         title: String = "فتح خزنة درع المفاتيح",
         subtitle: String = "استخدم البصمة للوصول إلى كلمات المرور والحافظة المشفرة",
         onSuccess: () -> Unit,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        onCancel: () -> Unit = {}
     ) {
         if (!KeystoreCryptoBox.isDeviceUnlocked(activity)) {
             onError("الجهاز مقفل حالياً — افتح قفل الجهاز أولاً")
@@ -181,9 +184,11 @@ object VaultLockManager {
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    if (errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON &&
-                        errorCode != BiometricPrompt.ERROR_USER_CANCELED
+                    if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+                        errorCode == BiometricPrompt.ERROR_USER_CANCELED
                     ) {
+                        onCancel()
+                    } else {
                         onError("تعذر التحقق بالبصمة، يمكنك استخدام رمز PIN")
                     }
                 }
