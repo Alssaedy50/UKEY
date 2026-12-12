@@ -183,11 +183,11 @@ class SecureKeyboardService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            setPadding(dp(4), dp(4), dp(4), dp(8))
+            setPadding(dp(2), dp(3), dp(2), dp(6))
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            v.setPadding(dp(4), dp(4), dp(4), dp(8) + navBottom)
+            v.setPadding(dp(2), dp(3), dp(2), dp(6) + navBottom)
             insets
         }
 
@@ -462,9 +462,15 @@ class SecureKeyboardService : InputMethodService() {
         panel.removeAllViews()
         if (panelMode == PanelMode.NONE) {
             panel.visibility = View.GONE
+            keysContainer?.visibility = View.VISIBLE
             return
         }
 
+        val replaceKeysWithPanel = panelMode == PanelMode.EMOJI ||
+            panelMode == PanelMode.CLIPBOARD_PLAIN ||
+            panelMode == PanelMode.THEMES_AND_SETTINGS ||
+            (panelMode == PanelMode.CLIPBOARD_ENCRYPTED && vaultLock.isVaultUnlocked)
+        keysContainer?.visibility = if (replaceKeysWithPanel) View.GONE else View.VISIBLE
         panel.visibility = View.VISIBLE
         panel.setPadding(dp(8), dp(6), dp(8), dp(6))
         panel.background = roundedRect(activeTheme.popupBgArgb, dp(12).toFloat(), activeTheme.accentArgb)
@@ -529,8 +535,8 @@ class SecureKeyboardService : InputMethodService() {
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(145)
-            ).apply { topMargin = dp(4) }
+                dp(210)
+            ).apply { topMargin = dp(3) }
         }
         val grid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1234,8 +1240,8 @@ class SecureKeyboardService : InputMethodService() {
                 0,
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 spec.weight
-            ).apply { setMargins(dp(2), 0, dp(2), 0) }
-            background = roundedRect(bgArgb, dp(9).toFloat(), activeTheme.keyBorderArgb)
+            ).apply { setMargins(dp(1), 0, dp(1), 0) }
+            background = roundedRect(bgArgb, dp(7).toFloat(), activeTheme.keyBorderArgb)
             isClickable = true
             isFocusable = true
         }
@@ -1248,10 +1254,10 @@ class SecureKeyboardService : InputMethodService() {
             setTextSize(
                 TypedValue.COMPLEX_UNIT_SP,
                 when {
-                    spec.action == KeyAction.SPACE -> 11.5f
-                    spec.label.length > 2 -> 11.5f
-                    isNumberRow -> 14f
-                    else -> 17f
+                    spec.action == KeyAction.SPACE -> 12f
+                    spec.label.length > 2 -> 12f
+                    isNumberRow -> 15.5f
+                    else -> 19.5f
                 }
             )
             maxLines = 1
@@ -1263,9 +1269,12 @@ class SecureKeyboardService : InputMethodService() {
         }
         frame.addView(labelView)
 
-        if (!suppressPopups && spec.popupVariants.isNotEmpty()) {
+        val firstHint = spec.popupVariants.firstOrNull()
+        val isRedundantDigitHint = settings.showNumberRow &&
+            firstHint != null && firstHint.length == 1 && firstHint[0].isDigit()
+        if (!suppressPopups && firstHint != null && !isRedundantDigitHint) {
             val hint = TextView(this).apply {
-                text = spec.popupVariants.first()
+                text = firstHint
                 setTextColor(activeTheme.secondaryTextArgb)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
                 layoutParams = FrameLayout.LayoutParams(

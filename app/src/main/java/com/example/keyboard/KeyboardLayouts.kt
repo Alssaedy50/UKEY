@@ -272,7 +272,7 @@ object KeyboardLayouts {
                     isActionStyle = true
                 )
             )
-            listOf("ذ", "ظ", "ز", "و", "ة", "ى", "ر", "ؤ", "ئ").forEach { ch ->
+            listOf("ذ", "ظ", "ز", "و", "ة", "ى", "ر", "ئ").forEach { ch ->
                 add(KeySpec(label = ch, output = ch, popupVariants = arabicVariants[ch].orEmpty()))
             }
             add(
@@ -430,7 +430,7 @@ object KeyboardLayouts {
             )
         }
 
-        val spaceLabel = if (language == KeyboardLanguage.ARABIC) "العربية • درع" else "English • Shield"
+        val spaceLabel = if (language == KeyboardLanguage.ARABIC) "العربية • UKEY" else "English • UKEY"
         val langLabel = if (language == KeyboardLanguage.ARABIC) "EN" else "ع"
 
         return listOf(
