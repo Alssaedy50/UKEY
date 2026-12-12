@@ -685,6 +685,14 @@ class SecureKeyboardService : InputMethodService() {
         }
     }
 
+    private fun targetFullPanelHeightPx(): Int {
+        val baseH = currentKeyHeightDp()
+        val numRowH = if (settings.showNumberRow) (baseH * 0.76f).toInt() + 3 else 0
+        val bottomH = (baseH * 0.84f).toInt().coerceAtLeast(36) + 3
+        val totalDp = numRowH + (baseH + 3) * 3 + bottomH
+        return dp(totalDp.coerceIn(220, 310))
+    }
+
     private fun buildInlinePanel() {
         updateSecureWindowFlag()
         val panel = panelContainer ?: return
@@ -698,14 +706,18 @@ class SecureKeyboardService : InputMethodService() {
         val replaceKeysWithPanel = panelMode == PanelMode.EMOJI ||
             panelMode == PanelMode.THEMES_AND_SETTINGS ||
             (panelMode == PanelMode.CLIPBOARD_PLAIN && viewingClip == null) ||
-            (panelMode == PanelMode.CLIPBOARD_ENCRYPTED && vaultLock.isVaultUnlocked && viewingClip == null) ||
-            (panelMode == PanelMode.PASSWORDS && vaultLock.isVaultUnlocked && !isSearchingVault) ||
+            (panelMode == PanelMode.CLIPBOARD_ENCRYPTED && viewingClip == null) ||
+            (panelMode == PanelMode.PASSWORDS && !isSearchingVault) ||
             (panelMode == PanelMode.CRYPTO_TOOL && !isTypingCryptoDraft)
         keysContainer?.visibility = if (replaceKeysWithPanel) View.GONE else View.VISIBLE
         panel.visibility = View.VISIBLE
         panel.setPadding(dp(8), dp(6), dp(8), dp(6))
         panel.background = roundedRect(activeTheme.popupBgArgb, dp(12).toFloat(), activeTheme.accentArgb)
-        (panel.layoutParams as? LinearLayout.LayoutParams)?.setMargins(dp(2), dp(4), dp(2), dp(4))
+        val lp = (panel.layoutParams as? LinearLayout.LayoutParams)
+            ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.height = if (replaceKeysWithPanel) targetFullPanelHeightPx() else ViewGroup.LayoutParams.WRAP_CONTENT
+        lp.setMargins(dp(2), dp(4), dp(2), dp(4))
+        panel.layoutParams = lp
 
         when (panelMode) {
             PanelMode.CLIPBOARD_PLAIN, PanelMode.CLIPBOARD_ENCRYPTED -> buildClipboardPanel(panel)
@@ -807,7 +819,8 @@ class SecureKeyboardService : InputMethodService() {
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(220)
+                0,
+                1f
             ).apply { topMargin = dp(3) }
         }
         val grid = LinearLayout(this).apply {
@@ -982,7 +995,8 @@ class SecureKeyboardService : InputMethodService() {
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(205)
+                0,
+                1f
             ).apply { topMargin = dp(4) }
         }
         val listCol = LinearLayout(this).apply {
@@ -1124,10 +1138,11 @@ class SecureKeyboardService : InputMethodService() {
         }
 
         val scroll = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                if (isSearchingVault) dp(125) else dp(215)
-            ).apply { topMargin = dp(4) }
+            layoutParams = if (isSearchingVault) {
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(125)).apply { topMargin = dp(4) }
+            } else {
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(4) }
+            }
         }
         val listCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1181,55 +1196,126 @@ class SecureKeyboardService : InputMethodService() {
     }
 
     private fun buildVaultUnlockControls(panel: LinearLayout, titleText: String) {
-        panel.addView(makePanelText(titleText, 12f, true, activeTheme.popupTextArgb))
-
-        if (!vaultLock.hasPinConfigured) {
-            panel.addView(
-                makePanelText(
-                    "لم يتم إعداد رمز PIN بعد — افتح التطبيق لإعداد رمز PIN وتفعيل الخزنة.",
-                    12f,
-                    false,
-                    activeTheme.keyTextArgb
-                )
-            )
-            val openAppBtn = createToolbarChip("فتح إعداد الخزنة في التطبيق", highlighted = true) {
-                openCompanionApp()
-            }
-            panel.addView(openAppBtn)
-            return
-        }
-
-        val masked = "•".repeat(inlinePinBuffer.length)
-        panel.addView(
-            makePanelText(
-                if (masked.isEmpty()) "أدخل رمز PIN باستخدام اللوحة بالأسفل..." else "رمز PIN: $masked",
-                13.5f,
-                false,
-                activeTheme.keyTextArgb
-            )
-        )
-        inlineStatusMessage?.let {
-            panel.addView(makePanelText(it, 11.5f, true, activeTheme.accentArgb))
-        }
-
-        val actionRow = LinearLayout(this).apply {
+        val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
+            gravity = Gravity.CENTER_VERTICAL
         }
-        if (vaultLock.isBiometricAvailable) {
-            val bioBtn = createToolbarChip("👆 فتح بالبصمة", highlighted = true) {
+        topRow.addView(makePanelText(titleText, 11.5f, true, activeTheme.popupTextArgb).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        if (vaultLock.isBiometricAvailable && vaultLock.hasPinConfigured) {
+            topRow.addView(createToolbarChip("👆 البصمة", highlighted = true) {
                 val intent = Intent(this, BiometricUnlockActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 runCatching { startActivity(intent) }
+            })
+        }
+        topRow.addView(createToolbarChip("✕", highlighted = false) {
+            clearTransientInlineState()
+            rebuildKeyboardUi()
+        })
+        panel.addView(topRow)
+
+        if (!vaultLock.hasPinConfigured) {
+            val centerCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             }
-            actionRow.addView(bioBtn)
+            centerCol.addView(
+                makePanelText(
+                    "لم يتم إعداد رمز PIN بعد — افتح التطبيق لإعداد رمز PIN وتفعيل القفل.",
+                    12f,
+                    false,
+                    activeTheme.keyTextArgb
+                ).apply { gravity = Gravity.CENTER }
+            )
+            centerCol.addView(createToolbarChip("فتح إعداد الخزنة في التطبيق", highlighted = true) {
+                openCompanionApp()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply {
+                    topMargin = dp(8)
+                }
+            })
+            panel.addView(centerCol)
+            return
         }
-        val pinSubmitBtn = createToolbarChip("فتح بـ PIN ✓", highlighted = !vaultLock.isBiometricAvailable) {
-            verifyInlinePin()
+
+        val masked = "•".repeat(inlinePinBuffer.length)
+        val statusText = inlineStatusMessage ?: if (masked.isEmpty()) "أدخل رمز PIN" else masked
+        panel.addView(
+            makePanelText(
+                statusText,
+                if (masked.isEmpty()) 12.5f else 18f,
+                true,
+                if (inlineStatusMessage != null) activeTheme.accentArgb else activeTheme.keyTextArgb
+            ).apply {
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+        )
+
+        // لوحة أرقام PIN مدمجة داخل الصفحة نفسها بدون الحاجة لإظهار الكيبورد بالأسفل
+        val keypad = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                topMargin = dp(4)
+            }
         }
-        actionRow.addView(pinSubmitBtn)
-        panel.addView(actionRow)
+        val rows = listOf(
+            listOf("1", "2", "3"),
+            listOf("4", "5", "6"),
+            listOf("7", "8", "9"),
+            listOf("⌫", "0", "✓")
+        )
+        rows.forEach { digits ->
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                    topMargin = dp(3)
+                }
+            }
+            digits.forEach { d ->
+                val isSubmit = d == "✓"
+                val btn = TextView(this).apply {
+                    text = d
+                    gravity = Gravity.CENTER
+                    typeface = resolveActiveTypeface()
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    setTextColor(if (isSubmit) activeTheme.onAccentArgb else activeTheme.keyTextArgb)
+                    background = roundedRect(
+                        if (isSubmit) activeTheme.accentArgb else activeTheme.keyBgArgb,
+                        dp(8).toFloat(),
+                        activeTheme.keyBorderArgb
+                    )
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                        setMargins(dp(3), 0, dp(3), 0)
+                    }
+                    setOnClickListener {
+                        performKeyHaptic(it)
+                        inlineStatusMessage = null
+                        when (d) {
+                            "⌫" -> {
+                                if (inlinePinBuffer.isNotEmpty()) {
+                                    inlinePinBuffer.deleteCharAt(inlinePinBuffer.length - 1)
+                                }
+                                buildInlinePanel()
+                            }
+                            "✓" -> verifyInlinePin()
+                            else -> {
+                                inlinePinBuffer.append(d)
+                                buildInlinePanel()
+                            }
+                        }
+                    }
+                }
+                r.addView(btn)
+            }
+            keypad.addView(r)
+        }
+        panel.addView(keypad)
     }
 
     private fun verifyInlinePin() {
@@ -1298,11 +1384,30 @@ class SecureKeyboardService : InputMethodService() {
         panel.addView(topCryptoRow)
 
         val draftPreview = if (inlineInputBuffer.isEmpty()) {
-            "اكتب نصاً هنا للتشفير المباشر عبر commitText (أو حدّد نصاً في الحقل)..."
+            "اضغط ⌨️ لكتابة نص للتشفير، أو حدّد نصاً في الحقل، أو اضغط فك تشفير..."
         } else {
             inlineInputBuffer.toString()
         }
-        panel.addView(makePanelText(draftPreview, 13f, false, activeTheme.keyTextArgb))
+        val draftBox = ScrollView(this).apply {
+            background = roundedRect(activeTheme.keyBgArgb, dp(10).toFloat(), activeTheme.keyBorderArgb)
+            layoutParams = if (isTypingCryptoDraft) {
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply {
+                    topMargin = dp(4)
+                    bottomMargin = dp(4)
+                }
+            } else {
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                    topMargin = dp(6)
+                    bottomMargin = dp(6)
+                }
+            }
+        }
+        draftBox.addView(
+            makePanelText(draftPreview, 13f, false, activeTheme.keyTextArgb).apply {
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+            }
+        )
+        panel.addView(draftBox)
 
         inlineStatusMessage?.let {
             panel.addView(makePanelText(it, 11f, true, activeTheme.popupTextArgb))
@@ -1519,7 +1624,8 @@ class SecureKeyboardService : InputMethodService() {
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(275)
+                0,
+                1f
             )
         }
         val box = LinearLayout(this).apply {
