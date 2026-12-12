@@ -1824,6 +1824,8 @@ class SecureKeyboardService : InputMethodService() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setTextColor(if (highlighted) activeTheme.onAccentArgb else activeTheme.keyTextArgb)
             gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             background = roundedRect(
                 fillArgb = if (highlighted) activeTheme.accentArgb else activeTheme.keyBgArgb,
                 radiusPx = dp(9).toFloat(),
