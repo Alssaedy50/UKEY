@@ -376,6 +376,11 @@ class SecureKeyboardService : InputMethodService() {
         recentCopiedText = text
         recentCopiedAtMs = System.currentTimeMillis()
         recentClipDismissed = false
+        if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
+            serviceScope.launch(Dispatchers.IO) {
+                PrivateClipboardRepository.savePlainClip(applicationContext, text)
+            }
+        }
         mainHandler.removeCallbacks(clipExpiryRunnable)
         mainHandler.postDelayed(clipExpiryRunnable, clipBannerTimeoutMs)
         if (fromListener) {
@@ -531,6 +536,7 @@ class SecureKeyboardService : InputMethodService() {
             } else {
                 clearTransientInlineState()
                 if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
+                    captureRecentClipboard(fromListener = false)
                     PrivateClipboardRepository.refreshAll(
                         applicationContext,
                         settings.optionalClipboardAutoDeleteMinutes
@@ -934,24 +940,6 @@ class SecureKeyboardService : InputMethodService() {
             }
         )
 
-        val systemClip = VolatileSessionVault.readClipboardText(applicationContext)?.trim()
-        if (!systemClip.isNullOrEmpty()) {
-            tabRow.addView(createToolbarChip("➕📋", highlighted = false) {
-                PrivateClipboardRepository.savePlainClip(applicationContext, systemClip)
-                inlineStatusMessage = "تم الحفظ"
-                buildInlinePanel()
-            })
-            tabRow.addView(createToolbarChip("➕🔒", highlighted = true) {
-                PrivateClipboardRepository.saveEncryptedClip(
-                    context = applicationContext,
-                    text = systemClip,
-                    clearSystemClipboardAfterSave = settings.clearSystemClipboardAfterEncryptedSave
-                )
-                inlineStatusMessage = "حُفظ مشفراً"
-                buildInlinePanel()
-            })
-        }
-
         tabRow.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
         tabRow.addView(createToolbarChip("✕", highlighted = false) {
             clearTransientInlineState()
@@ -966,14 +954,28 @@ class SecureKeyboardService : InputMethodService() {
 
         val clips = if (isEncTab) encryptedClips else plainClips
         if (clips.isEmpty()) {
-            panel.addView(
-                makePanelText(
-                    if (isEncTab) "لا توجد نصوص مقفلة." else "لا توجد نصوص محفوظة — انسخ نصاً واضغط ➕📋 أو ➕🔒.",
-                    11.5f,
-                    false,
-                    activeTheme.keyTextArgb
-                ).apply { setPadding(dp(6), dp(14), dp(6), dp(14)) }
-            )
+            val emptyBox = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(205)
+                ).apply { topMargin = dp(4) }
+            }
+            val emptyText = makePanelText(
+                if (isEncTab) "لا توجد نصوص مقفلة حالياً"
+                else "الحافظة فارغة — أي نص تنسخه سيظهر هنا تلقائياً",
+                12.5f,
+                false,
+                activeTheme.secondaryTextArgb
+            ).apply {
+                gravity = Gravity.CENTER
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+            }
+            emptyBox.addView(emptyText)
+            panel.addView(emptyBox)
             return
         }
 
