@@ -1324,7 +1324,8 @@ class SecureKeyboardService : InputMethodService() {
             shifted = isShifted,
             showNumberRow = settings.showNumberRow,
             inputFieldMode = inputFieldMode,
-            imeAction = currentImeAction
+            imeAction = currentImeAction,
+            arabicStyleMode = arabicStyleMode
         )
 
         val baseH = currentKeyHeightDp()
@@ -1529,7 +1530,8 @@ class SecureKeyboardService : InputMethodService() {
         val bar = suggestionBarContainer ?: return
         val allow = settings.suggestionsEnabled &&
             panelMode == PanelMode.NONE &&
-            inputFieldMode == InputFieldMode.TEXT
+            inputFieldMode == InputFieldMode.TEXT &&
+            (currentLanguage != KeyboardLanguage.ARABIC || arabicStyleMode == ArabicStyleMode.NORMAL)
         if (!allow) {
             bar.visibility = View.GONE
             return

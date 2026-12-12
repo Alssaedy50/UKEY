@@ -175,10 +175,11 @@ object KeyboardLayouts {
         shifted: Boolean,
         showNumberRow: Boolean,
         inputFieldMode: InputFieldMode = InputFieldMode.TEXT,
-        imeAction: ImeActionType = ImeActionType.ENTER
+        imeAction: ImeActionType = ImeActionType.ENTER,
+        arabicStyleMode: ArabicStyleMode = ArabicStyleMode.NORMAL
     ): List<List<KeySpec>> {
         if (layer == KeyboardLayer.NUMPAD) {
-            return numpadRows(
+            return numpadRows(language = language, 
                 isPhone = inputFieldMode == InputFieldMode.PHONE,
                 imeAction = imeAction
             )
@@ -203,26 +204,40 @@ object KeyboardLayouts {
             KeyboardLayer.NUMPAD -> Unit
         }
 
-        rows.add(bottomRow(language, layer, inputFieldMode, imeAction))
+        rows.add(bottomRow(language, layer, inputFieldMode, imeAction,
+                arabicStyleMode = arabicStyleMode
+            ))
         return rows
     }
 
-    private fun numpadRows(isPhone: Boolean, imeAction: ImeActionType): List<List<KeySpec>> {
+    private fun numpadRows(
+        language: KeyboardLanguage,
+        isPhone: Boolean,
+        imeAction: ImeActionType
+    ): List<List<KeySpec>> {
         val r1 = listOf(
-            KeySpec("1"), KeySpec("2"), KeySpec("3"),
+            KeySpec("1", popupVariants = listOf("١")),
+            KeySpec("2", popupVariants = listOf("٢")),
+            KeySpec("3", popupVariants = listOf("٣")),
             KeySpec("-", isActionStyle = true)
         )
         val r2 = listOf(
-            KeySpec("4"), KeySpec("5"), KeySpec("6"),
-            KeySpec(if (isPhone) "+" else ".", isActionStyle = true)
+            KeySpec("4", popupVariants = listOf("٤")),
+            KeySpec("5", popupVariants = listOf("٥")),
+            KeySpec("6", popupVariants = listOf("٦")),
+            KeySpec(if (isPhone) "+" else ".", isActionStyle = true, popupVariants = listOf("،", ","))
         )
         val r3 = listOf(
-            KeySpec("7"), KeySpec("8"), KeySpec("9"),
+            KeySpec("7", popupVariants = listOf("٧")),
+            KeySpec("8", popupVariants = listOf("٨")),
+            KeySpec("9", popupVariants = listOf("٩")),
             KeySpec("⌫", action = KeyAction.BACKSPACE, isActionStyle = true)
         )
+        val backToLettersLabel = if (language == KeyboardLanguage.ARABIC) "أ ب ج" else "ABC"
         val r4 = listOf(
-            KeySpec(if (isPhone) "*" else ",", isActionStyle = true),
-            KeySpec("0", popupVariants = listOf("+")),
+            if (isPhone) KeySpec("*", isActionStyle = true)
+            else KeySpec(backToLettersLabel, action = KeyAction.SYMBOLS_TOGGLE, isActionStyle = true),
+            KeySpec("0", popupVariants = listOf("٠", "+")),
             KeySpec(
                 label = if (isPhone) "#" else "مسافة",
                 output = if (isPhone) "#" else " ",
@@ -396,7 +411,8 @@ object KeyboardLayouts {
         language: KeyboardLanguage,
         layer: KeyboardLayer,
         inputFieldMode: InputFieldMode,
-        imeAction: ImeActionType
+        imeAction: ImeActionType,
+        arabicStyleMode: ArabicStyleMode = ArabicStyleMode.NORMAL
     ): List<KeySpec> {
         val symLabel = when {
             layer != KeyboardLayer.LETTERS -> if (language == KeyboardLanguage.ARABIC) "أ ب ج" else "ABC"
@@ -441,7 +457,16 @@ object KeyboardLayouts {
             )
         }
 
-        val spaceLabel = if (language == KeyboardLanguage.ARABIC) "◀ العربية • UKEY ▶" else "◀ English • UKEY ▶"
+        val spaceLabel = if (language == KeyboardLanguage.ARABIC) {
+            when (arabicStyleMode) {
+                ArabicStyleMode.NORMAL -> "◀ العربية • UKEY ▶"
+                ArabicStyleMode.KASHIDA -> "◀ مدّ • UKEY ▶"
+                ArabicStyleMode.ORNATE -> "◀ مزخرف • UKEY ▶"
+                ArabicStyleMode.MUSNAD -> "◀ 𐩣 مسند • UKEY ▶"
+            }
+        } else {
+            "◀ English • UKEY ▶"
+        }
 
         return listOf(
             KeySpec(
