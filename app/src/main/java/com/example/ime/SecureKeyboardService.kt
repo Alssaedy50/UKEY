@@ -570,7 +570,9 @@ class SecureKeyboardService : InputMethodService() {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 typeface = resolveActiveTypeface()
                 maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                if (spec.label.length > 2) {
+                    ellipsize = TextUtils.TruncateAt.END
+                }
             }
             val tgtLine = TextView(this).apply {
                 text = activeTr.target
@@ -2460,8 +2462,8 @@ class SecureKeyboardService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 spec.weight
             )
-            val hGapDp = if (isSculpted3D) settings.keyHorizontalGapDp.coerceIn(3, 6) else settings.keyHorizontalGapDp.coerceIn(0, 6)
-            val vGapDp = if (isSculpted3D) settings.keyVerticalGapDp.coerceIn(3, 6) else settings.keyVerticalGapDp.coerceIn(0, 6)
+            val hGapDp = settings.keyHorizontalGapDp.coerceIn(0, 6)
+            val vGapDp = settings.keyVerticalGapDp.coerceIn(0, 6)
             setPadding(dp(hGapDp), dp(vGapDp), dp(hGapDp), dp(vGapDp))
             clipChildren = false
             clipToPadding = false

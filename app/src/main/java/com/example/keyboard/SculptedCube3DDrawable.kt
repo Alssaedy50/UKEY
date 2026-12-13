@@ -13,9 +13,9 @@ import android.graphics.drawable.Drawable
 
 /**
  * محرك Custom Canvas Drawing لمحاكاة أزرار الزجاج الشفاف ثلاثي الأبعاد المضيء من الأسفل
- * باستخدام BlurMaskFilter (12dp) للتوهج السفلي الخارجي + جسم زجاجي داكن شبه شفاف
- * + حد واحد رفيع (1dp) بتدرج شفاف (أبيض علوي 45% -> جوانب 10% -> سماوي سفلي 60%)
- * مع دعم كامل لثيمات المكعبات الأربعة وحالة الضغط الواقعية.
+ * باستخدام BlurMaskFilter (12dp) للتوهج السفلي الخارجي + جسم زجاجي شبه شفاف
+ * + حد واحد رفيع (1dp) بتدرج شفاف — مع احترام كامل 100% لألوان الثيم واللون المميّز
+ * الذي يختاره المستخدم في التطبيق (تيتانيوم، وردي، ذهبي، كريستال، نيون، إلخ).
  */
 class SculptedCube3DDrawable(
     private val fillArgb: Int,
@@ -34,7 +34,7 @@ class SculptedCube3DDrawable(
         OBSIDIAN_GOLD,
         WARM_CERAMIC,
         CARBON_NEON,
-        GENERIC_GLASS_3D
+        CUSTOM_GLASS_3D
     }
 
     private val style: MaterialStyle = when (themeId) {
@@ -42,8 +42,11 @@ class SculptedCube3DDrawable(
         KeyboardThemes.CUBE_OBSIDIAN_GOLD.id -> MaterialStyle.OBSIDIAN_GOLD
         KeyboardThemes.CUBE_WARM_CERAMIC.id -> MaterialStyle.WARM_CERAMIC
         KeyboardThemes.CUBE_CARBON_EMERALD.id -> MaterialStyle.CARBON_NEON
-        else -> MaterialStyle.GENERIC_GLASS_3D
+        else -> MaterialStyle.CUSTOM_GLASS_3D
     }
+
+    private val isDefaultCrystalAccent: Boolean =
+        style == MaterialStyle.FROSTED_CRYSTAL && (accentArgb and 0x00FFFFFF) == 0x38BDF8
 
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -77,8 +80,8 @@ class SculptedCube3DDrawable(
         val right = b.right.toFloat()
         val bottom = b.bottom.toFloat()
 
-        // 1. انحناء زوايا ميكانيكي مستطيل (8dp افتراضياً)
-        val rad = cornerRadiusPx.coerceAtLeast(dp(4f))
+        // 1. انحناء زوايا ميكانيكي مستطيل (8dp افتراضياً أو حسب اختيار المستخدم)
+        val rad = cornerRadiusPx.coerceAtLeast(dp(2f))
 
         // مستطيل الزر الأساسي (مع إزاحة 1dp للأسفل عند الضغط)
         val pressY = if (isPressed) dp(1f) else 0f
@@ -95,16 +98,15 @@ class SculptedCube3DDrawable(
         // 2. التوهج السفلي الخارجي (Outer Glow) باستخدام BlurMaskFilter بنصف قطر 12dp وإزاحة 3dp للأسفل
         drawOuterGlow(canvas, rad)
 
-        // 3. جسم الزر الزجاجي الشفاف (أو زر الإدخال المضيء)
+        // 3. جسم الزر الزجاجي الشفاف (يتبع ألوان الثيم واللون المميّز المختار بدقة)
         drawGlassBody(canvas, rad)
 
-        // 4. حد واحد رفيع جداً (1dp) بتدرج شفاف (أبيض علوي 45% -> جوانب 10% -> سماوي سفلي 60%)
+        // 4. حد واحد رفيع جداً (1dp) بتدرج شفاف (أبيض علوي -> جوانب 10% -> لون التوهج سفلي)
         drawGradientRim(canvas, rad)
     }
 
     private fun drawOuterGlow(canvas: Canvas, rad: Float) {
-        val cyanBright = Color.rgb(0x38, 0xBD, 0xF8) // #38BDF8
-        val enterBlue = Color.rgb(0x02, 0x84, 0xC7)  // #0284C7
+        val enterBlue = Color.rgb(0x02, 0x84, 0xC7) // #0284C7
 
         val blurRadiusDp: Float
         val glowColor: Int
@@ -116,33 +118,25 @@ class SculptedCube3DDrawable(
                 glowColor = Color.BLACK
                 glowAlpha = 195
             }
-            style == MaterialStyle.OBSIDIAN_GOLD && (isAccent || isPressed) -> {
-                blurRadiusDp = 13f
-                glowColor = accentArgb
-                glowAlpha = if (isPressed) 205 else 165
-            }
-            style == MaterialStyle.WARM_CERAMIC -> {
+            style == MaterialStyle.WARM_CERAMIC && !isAccent && !isPressed -> {
                 blurRadiusDp = 9f
-                glowColor = if (isPressed || isAccent) accentArgb else Color.rgb(74, 55, 40)
-                glowAlpha = if (isPressed) 140 else if (isAccent) 115 else 85
+                glowColor = Color.rgb(74, 55, 40)
+                glowAlpha = 85
             }
-            style == MaterialStyle.CARBON_NEON -> {
-                blurRadiusDp = if (isAccent || isPressed) 14f else 12f
-                glowColor = accentArgb
-                glowAlpha = when {
-                    isPressed -> 215 // ~84% عند الضغط
-                    isAccent -> 200  // ~78% لزر الإدخال
-                    else -> 140      // 55% افتراضياً
-                }
+            !isDark && !isAccent && !isPressed -> {
+                // الثيمات الفاتحة: ظل ناعم دافئ بدلاً من توهّج ساطع
+                blurRadiusDp = 9f
+                glowColor = Color.rgb(55, 65, 81)
+                glowAlpha = 72
             }
             else -> {
-                // الزجاج السماوي ثلاثي الأبعاد (Frosted Crystal & Generic Glass 3D)
+                // الثيمات الداكنة + الكريستال + النيون + أي لون مميّز يختاره المستخدم
                 blurRadiusDp = if (isAccent || isPressed) 14f else 12f
-                glowColor = if (isAccent) enterBlue else cyanBright
+                glowColor = if (isAccent && isDefaultCrystalAccent) enterBlue else accentArgb
                 glowAlpha = when {
-                    isPressed -> 220 // زيادة واضحة لسطوع التوهج عند الضغط
-                    isAccent -> 205  // توهج خارجي أقوى لزر الإدخال
-                    else -> 140      // 55% شفافية بالضبط (#38BDF8)
+                    isPressed -> 220 // ~86% عند الضغط
+                    isAccent -> 205  // ~80% لزر الإدخال
+                    else -> 140      // 55% افتراضياً
                 }
             }
         }
@@ -150,7 +144,6 @@ class SculptedCube3DDrawable(
         glowPaint.color = withAlpha(glowColor, glowAlpha)
         glowPaint.maskFilter = BlurMaskFilter(dp(blurRadiusDp), BlurMaskFilter.Blur.NORMAL)
 
-        // إزاحة التوهج للأسفل بمقدار 3dp لتبدو الإضاءة خارجة من تحت الزر
         glowRect.set(
             keyRect.left + dp(1f),
             keyRect.top + dp(3f),
@@ -166,47 +159,42 @@ class SculptedCube3DDrawable(
         val bottomColor: Int
 
         when {
-            isAccent && (style == MaterialStyle.FROSTED_CRYSTAL || style == MaterialStyle.GENERIC_GLASS_3D) -> {
-                // زر الإدخال: تدرج أزرق ساطع (#0284C7 إلى #2563EB)
+            isAccent && isDefaultCrystalAccent -> {
+                // زر الإدخال في الكريستال الافتراضي: #0284C7 إلى #2563EB
                 topColor = if (isPressed) Color.rgb(0x38, 0xBD, 0xF8) else Color.rgb(0x02, 0x84, 0xC7)
                 bottomColor = if (isPressed) Color.rgb(0x02, 0x84, 0xC7) else Color.rgb(0x25, 0x63, 0xEB)
             }
             isAccent && style == MaterialStyle.OBSIDIAN_GOLD -> {
-                topColor = Color.rgb(0xF5, 0xD6, 0x7A)
-                bottomColor = Color.rgb(0xB8, 0x86, 0x1E)
+                topColor = shiftColor(accentArgb, 1.18f, 255)
+                bottomColor = shiftColor(accentArgb, 0.72f, 255)
             }
             isAccent -> {
-                topColor = shiftColor(accentArgb, 1.15f, 245)
-                bottomColor = shiftColor(accentArgb, 0.80f, 255)
+                // زر الإدخال لأي ثيم أو لون مميّز يختاره المستخدم
+                topColor = shiftColor(accentArgb, if (isPressed) 1.24f else 1.12f, 250)
+                bottomColor = shiftColor(accentArgb, if (isPressed) 0.92f else 0.78f, 255)
             }
-            style == MaterialStyle.FROSTED_CRYSTAL || style == MaterialStyle.GENERIC_GLASS_3D -> {
-                // جسم زجاجي داكن شبه شفاف: من #1E293B (65%) في الأعلى إلى #0F172A (85%) في الأسفل
-                topColor = if (isPressed) {
-                    Color.argb(195, 0x28, 0x3D, 0x56)
-                } else {
-                    Color.argb(166, 0x1E, 0x29, 0x3B)
-                }
-                bottomColor = if (isPressed) {
-                    Color.argb(230, 0x14, 0x26, 0x3E)
-                } else {
-                    Color.argb(217, 0x0F, 0x17, 0x2A)
-                }
+            style == MaterialStyle.FROSTED_CRYSTAL -> {
+                // زجاج الكريستال الشفاف: #1E293B (65%) بالأعلى إلى #0F172A (85%) بالأسفل
+                topColor = if (isPressed) Color.argb(195, 0x28, 0x3D, 0x56) else Color.argb(166, 0x1E, 0x29, 0x3B)
+                bottomColor = if (isPressed) Color.argb(230, 0x14, 0x26, 0x3E) else Color.argb(217, 0x0F, 0x17, 0x2A)
             }
             style == MaterialStyle.OBSIDIAN_GOLD -> {
-                topColor = if (isPressed) Color.argb(220, 0x3A, 0x32, 0x24) else Color.argb(225, 0x28, 0x24, 0x20)
-                bottomColor = if (isPressed) Color.argb(240, 0x22, 0x1D, 0x14) else Color.argb(245, 0x14, 0x12, 0x10)
+                topColor = if (isPressed) Color.argb(225, 0x3A, 0x32, 0x24) else Color.argb(225, 0x28, 0x24, 0x20)
+                bottomColor = if (isPressed) Color.argb(242, 0x22, 0x1D, 0x14) else Color.argb(245, 0x14, 0x12, 0x10)
             }
             style == MaterialStyle.CARBON_NEON -> {
-                topColor = if (isPressed) Color.argb(195, 0x18, 0x38, 0x2C) else Color.argb(175, 0x16, 0x22, 0x1E)
-                bottomColor = if (isPressed) Color.argb(230, 0x0C, 0x22, 0x1A) else Color.argb(225, 0x0A, 0x11, 0x0E)
+                topColor = if (isPressed) shiftColor(fillArgb, 1.35f, 200) else Color.argb(175, 0x16, 0x22, 0x1E)
+                bottomColor = if (isPressed) shiftColor(fillArgb, 0.95f, 232) else Color.argb(225, 0x0A, 0x11, 0x0E)
             }
-            style == MaterialStyle.WARM_CERAMIC -> {
-                topColor = Color.argb(245, 0xFF, 0xFD, 0xF8)
-                bottomColor = Color.argb(250, 0xEC, 0xE2, 0xD2)
+            !isDark -> {
+                // الثيمات الفاتحة والخزف الدافئ: جسم زجاجي/خزفي فاتح يعكس لون الثيم الفعلي
+                topColor = shiftColor(fillArgb, 1.04f, 244)
+                bottomColor = shiftColor(fillArgb, 0.93f, 250)
             }
             else -> {
-                topColor = withAlpha(fillArgb, 175)
-                bottomColor = withAlpha(shiftColor(fillArgb, 0.78f), 220)
+                // أي ثيم داكن آخر (مثل تيتانيوم معدني، وردي منتصف الليل، السبج، إلخ): يعكس fillArgb الفعلي بشفافية زجاجية!
+                topColor = shiftColor(fillArgb, if (isPressed) 1.25f else 1.05f, if (isPressed) 200 else 172)
+                bottomColor = shiftColor(fillArgb, if (isPressed) 0.92f else 0.72f, if (isPressed) 232 else 220)
             }
         }
 
@@ -222,39 +210,27 @@ class SculptedCube3DDrawable(
     }
 
     private fun drawGradientRim(canvas: Canvas, rad: Float) {
-        val cyanBright = Color.rgb(0x38, 0xBD, 0xF8) // #38BDF8
-
         val topStroke: Int
         val sideStroke: Int
         val bottomStroke: Int
 
         when {
-            isAccent && (style == MaterialStyle.FROSTED_CRYSTAL || style == MaterialStyle.GENERIC_GLASS_3D) -> {
-                // زر الإدخال: حد علوي أبيض لامع يتلاشى للجوانب ثم أزرق سماوي سفلي
-                topStroke = Color.argb(200, 255, 255, 255)   // 78% أبيض لامع
-                sideStroke = Color.argb(46, 255, 255, 255)   // 18%
-                bottomStroke = withAlpha(cyanBright, 195)    // 76% سماوي
+            isAccent -> {
+                // زر الإدخال: حد علوي أبيض لامع يتلاشى للجوانب ثم لون الزر المميّز بالأسفل
+                topStroke = Color.argb(205, 255, 255, 255)
+                sideStroke = Color.argb(46, 255, 255, 255)
+                bottomStroke = withAlpha(accentArgb, 200)
             }
-            style == MaterialStyle.OBSIDIAN_GOLD -> {
-                topStroke = if (isAccent) Color.argb(215, 255, 248, 210) else Color.argb(110, 235, 208, 137)
-                sideStroke = Color.argb(26, 255, 255, 255)
-                bottomStroke = withAlpha(accentArgb, if (isPressed || isAccent) 190 else 95)
-            }
-            style == MaterialStyle.CARBON_NEON -> {
-                topStroke = Color.argb(115, 255, 255, 255)
-                sideStroke = Color.argb(26, 255, 255, 255)
-                bottomStroke = withAlpha(accentArgb, if (isPressed) 225 else 153)
-            }
-            style == MaterialStyle.WARM_CERAMIC -> {
-                topStroke = Color.argb(220, 255, 255, 255)
-                sideStroke = Color.argb(45, 180, 160, 135)
-                bottomStroke = Color.argb(120, 148, 128, 104)
+            !isDark -> {
+                topStroke = Color.argb(225, 255, 255, 255)
+                sideStroke = Color.argb(40, 120, 110, 100)
+                bottomStroke = Color.argb(120, 120, 110, 100)
             }
             else -> {
-                // حد واحد رفيع جداً (1dp): أبيض 45% بالأعلى -> 10% بالجوانب -> #38BDF8 60% بالأسفل
-                topStroke = Color.argb(if (isPressed) 155 else 115, 255, 255, 255)
+                // حد واحد رفيع (1dp): أبيض 45% بالأعلى -> 10% بالجوانب -> اللون المميّز 60% بالأسفل
+                topStroke = Color.argb(if (isPressed) 160 else 115, 255, 255, 255)
                 sideStroke = Color.argb(26, 255, 255, 255)
-                bottomStroke = withAlpha(cyanBright, if (isPressed) 235 else 153)
+                bottomStroke = withAlpha(accentArgb, if (isPressed) 235 else 153)
             }
         }
 

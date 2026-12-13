@@ -237,7 +237,7 @@ fun ShieldKeyboardMainScreen(
 
                         PopupHubCard(
                             title = "استوديو التصميم والمقاسات",
-                            subtitle = "الأحجام، الفراغات، 8 أشكال، 18 ثيماً، الحواف، والترتيب",
+                            subtitle = "الأحجام، الفراغات، 9 أشكال، 22 ثيماً، الحواف، والترتيب",
                             badge = "${activeTheme.nameAr} • ${com.example.keyboard.KeyShapeStyle.fromId(settings.keyShapeId).labelAr}",
                             icon = Icons.Rounded.Palette,
                             isHighlighted = true,
