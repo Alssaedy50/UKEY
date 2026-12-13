@@ -82,7 +82,6 @@ object OfflineTranslatorEngine {
             .trim()
         if (cleaned.length < 2 || cleaned.length > 48) return null
         if (cleaned.startsWith("DR2:", ignoreCase = true)) return null
-        if (HAS_DIGIT_REGEX.containsMatchIn(cleaned)) return null
         val words = cleaned.split(" ")
         if (words.size > 4) return null
 

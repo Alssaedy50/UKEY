@@ -1,29 +1,411 @@
-# حزمة نُون الطبية المدمجة (أوفلاين بالكامل)
-# اختصارات طبية تلقائية (تتوسع عند الضغط على المسافة):
+# حزمة نُون الطبية الشاملة (سنة أولى حتى الامتياز) — اختصارات ذاتية التوسع + مصطلحات
+# === اختصارات سريرية ومخبرية ودوائية (إنجليزية) ===
 dx = Diagnosis
+ddx = Differential Diagnosis
 hx = History
+hpi = History of Present Illness
+pmh = Past Medical History
+psh = Past Surgical History
+fhx = Family History
+shx = Social History
+ros = Review of Systems
 rx = Treatment
 sx = Symptoms
-ddx = Differential Diagnosis
+tx = Therapy
+px = Prognosis
+fx = Fracture
+bx = Biopsy
+cx = Culture
+vs = Vital Signs
+loc = Loss of Consciousness
+gcs = Glasgow Coma Scale
+bmi = Body Mass Index
+bsa = Body Surface Area
+soap = Subjective Objective Assessment Plan
+sbar = Situation Background Assessment Recommendation
+abcde = Airway Breathing Circulation Disability Exposure
+cpr = Cardiopulmonary Resuscitation
+bls = Basic Life Support
+acls = Advanced Cardiac Life Support
+atls = Advanced Trauma Life Support
+opd = Outpatient Department
+ipd = Inpatient Department
+icu = Intensive Care Unit
+ccu = Coronary Care Unit
+nicu = Neonatal Intensive Care Unit
+picu = Pediatric Intensive Care Unit
+wnl = Within Normal Limits
+nad = No Acute Distress
+nkda = No Known Drug Allergies
+nka = No Known Allergies
+dnr = Do Not Resuscitate
+dni = Do Not Intubate
+ama = Against Medical Advice
+doa = Dead on Arrival
+los = Length of Stay
+po = Per Os (By Mouth)
+iv = Intravenous
+im = Intramuscular
+sc = Subcutaneous
+sq = Subcutaneous
+sl = Sublingual
+pr = Per Rectum
+pv = Per Vaginam
+inh = Inhalation
+ivf = Intravenous Fluids
+ivp = Intravenous Push
+npo = Nil Per Os (Nothing by Mouth)
+prn = Pro Re Nata (As Needed)
+qd = Once Daily
+tid = Three Times Daily
+qid = Four Times Daily
+qhs = At Bedtime
+stat = Immediately
+q4h = Every 4 Hours
+q6h = Every 6 Hours
+q8h = Every 8 Hours
+q12h = Every 12 Hours
+ns = Normal Saline
+rl = Ringer Lactate
+d5w = Dextrose 5% in Water
+d5ns = Dextrose 5% in Normal Saline
 bp = Blood Pressure
 hr = Heart Rate
 rr = Respiratory Rate
+spo2 = Oxygen Saturation
+fio2 = Fraction of Inspired Oxygen
 ecg = Electrocardiogram
 ekg = Electrocardiogram
-sob = Shortness of Breath
+tte = Transthoracic Echocardiogram
+tee = Transesophageal Echocardiogram
+ef = Ejection Fraction
+lvef = Left Ventricular Ejection Fraction
+svr = Systemic Vascular Resistance
+cvp = Central Venous Pressure
+jvp = Jugular Venous Pressure
 mi = Myocardial Infarction
-chf = Congestive Heart Failure
+stemi = ST-Elevation Myocardial Infarction
+nstemi = Non-ST-Elevation Myocardial Infarction
+acs = Acute Coronary Syndrome
 cad = Coronary Artery Disease
-afib = Atrial Fibrillation
+ihd = Ischemic Heart Disease
+chf = Congestive Heart Failure
+hf = Heart Failure
+hfref = Heart Failure with Reduced Ejection Fraction
+hfpef = Heart Failure with Preserved Ejection Fraction
 htn = Hypertension
-dm = Diabetes Mellitus
+afib = Atrial Fibrillation
+aflutter = Atrial Flutter
+svt = Supraventricular Tachycardia
+psvt = Paroxysmal Supraventricular Tachycardia
+vtach = Ventricular Tachycardia
+vfib = Ventricular Fibrillation
+pvc = Premature Ventricular Contraction
+pac = Premature Atrial Contraction
+lbbb = Left Bundle Branch Block
+rbbb = Right Bundle Branch Block
+avb = Atrioventricular Block
+wpw = Wolff-Parkinson-White Syndrome
+lqts = Long QT Syndrome
+mvp = Mitral Valve Prolapse
+vte = Venous Thromboembolism
+dvt = Deep Vein Thrombosis
+aaa = Abdominal Aortic Aneurysm
+pvd = Peripheral Vascular Disease
+cabg = Coronary Artery Bypass Grafting
+pci = Percutaneous Coronary Intervention
+ptca = Percutaneous Transluminal Coronary Angioplasty
+icd = Implantable Cardioverter-Defibrillator
+crt = Cardiac Resynchronization Therapy
+lad = Left Anterior Descending Artery
+rca = Right Coronary Artery
+lcx = Left Circumflex Artery
+lvh = Left Ventricular Hypertrophy
+rvh = Right Ventricular Hypertrophy
+lae = Left Atrial Enlargement
+rae = Right Atrial Enlargement
+ivc = Inferior Vena Cava
+svc = Superior Vena Cava
+pda = Patent Ductus Arteriosus
+asd = Atrial Septal Defect
+vsd = Ventricular Septal Defect
+tof = Tetralogy of Fallot
+rhd = Rheumatic Heart Disease
+dcm = Dilated Cardiomyopathy
+hcm = Hypertrophic Cardiomyopathy
+rcm = Restrictive Cardiomyopathy
+sob = Shortness of Breath
+doe = Dyspnea on Exertion
+pnd = Paroxysmal Nocturnal Dyspnea
 copd = Chronic Obstructive Pulmonary Disease
-cbc = Complete Blood Count
+pna = Pneumonia
+tb = Tuberculosis
+ards = Acute Respiratory Distress Syndrome
+ild = Interstitial Lung Disease
+ipf = Idiopathic Pulmonary Fibrosis
+osa = Obstructive Sleep Apnea
+cf = Cystic Fibrosis
+ptx = Pneumothorax
+pft = Pulmonary Function Test
+fev1 = Forced Expiratory Volume in 1 Second
+fvc = Forced Vital Capacity
+tlc = Total Lung Capacity
+dlco = Diffusing Capacity for Carbon Monoxide
 abg = Arterial Blood Gas
-iv = Intravenous
-im = Intramuscular
-po = Per Os (Oral)
-prn = As Needed
+vbg = Venous Blood Gas
+peep = Positive End-Expiratory Pressure
+cpap = Continuous Positive Airway Pressure
+bipap = Bilevel Positive Airway Pressure
+ett = Endotracheal Tube
+bal = Bronchoalveolar Lavage
+cxr = Chest X-Ray
+git = Gastrointestinal Tract
+ugib = Upper Gastrointestinal Bleeding
+lgib = Lower Gastrointestinal Bleeding
+gerd = Gastroesophageal Reflux Disease
+pud = Peptic Ulcer Disease
+ibd = Inflammatory Bowel Disease
+ibs = Irritable Bowel Syndrome
+uc = Ulcerative Colitis
+cld = Chronic Liver Disease
+nafld = Non-Alcoholic Fatty Liver Disease
+nash = Non-Alcoholic Steatohepatitis
+hcc = Hepatocellular Carcinoma
+hbv = Hepatitis B Virus
+hcv = Hepatitis C Virus
+hav = Hepatitis A Virus
+sbp = Spontaneous Bacterial Peritonitis
+ercp = Endoscopic Retrograde Cholangiopancreatography
+mrcp = Magnetic Resonance Cholangiopancreatography
+egd = Esophagogastroduodenoscopy
+ngt = Nasogastric Tube
+tpn = Total Parenteral Nutrition
+ruq = Right Upper Quadrant
+luq = Left Upper Quadrant
+rlq = Right Lower Quadrant
+llq = Left Lower Quadrant
+aki = Acute Kidney Injury
+ckd = Chronic Kidney Disease
+esrd = End-Stage Renal Disease
+uti = Urinary Tract Infection
+gn = Glomerulonephritis
+rpgn = Rapidly Progressive Glomerulonephritis
+fsgs = Focal Segmental Glomerulosclerosis
+mcd = Minimal Change Disease
+pkd = Polycystic Kidney Disease
+adpkd = Autosomal Dominant Polycystic Kidney Disease
+rta = Renal Tubular Acidosis
+siadh = Syndrome of Inappropriate Antidiuretic Hormone
+bph = Benign Prostatic Hyperplasia
+luts = Lower Urinary Tract Symptoms
+turp = Transurethral Resection of Prostate
+eswl = Extracorporeal Shock Wave Lithotripsy
+bun = Blood Urea Nitrogen
+gfr = Glomerular Filtration Rate
+egfr = Estimated Glomerular Filtration Rate
+kub = Kidneys Ureters Bladder X-Ray
+vcug = Voiding Cystourethrogram
+dm = Diabetes Mellitus
+t1dm = Type 1 Diabetes Mellitus
+t2dm = Type 2 Diabetes Mellitus
+gdm = Gestational Diabetes Mellitus
+dka = Diabetic Ketoacidosis
+hhs = Hyperosmolar Hyperglycemic State
+hba1c = Hemoglobin A1c
+fbs = Fasting Blood Sugar
+rbs = Random Blood Sugar
+ogtt = Oral Glucose Tolerance Test
+tsh = Thyroid Stimulating Hormone
+ft3 = Free Triiodothyronine
+ft4 = Free Thyroxine
+pth = Parathyroid Hormone
+acth = Adrenocorticotropic Hormone
+adh = Antidiuretic Hormone
+fsh = Follicle Stimulating Hormone
+hcg = Human Chorionic Gonadotropin
+pcos = Polycystic Ovary Syndrome
+cah = Congenital Adrenal Hyperplasia
+dexa = Dual-Energy X-Ray Absorptiometry
+cbc = Complete Blood Count
+fbc = Full Blood Count
+rbc = Red Blood Cell
+wbc = White Blood Cell
+hgb = Hemoglobin
+hct = Hematocrit
+mcv = Mean Corpuscular Volume
+mch = Mean Corpuscular Hemoglobin
+mchc = Mean Corpuscular Hemoglobin Concentration
+rdw = Red Cell Distribution Width
+plt = Platelets
+anc = Absolute Neutrophil Count
+esr = Erythrocyte Sedimentation Rate
+crp = C-Reactive Protein
+aptt = Activated Partial Thromboplastin Time
+inr = International Normalized Ratio
+dic = Disseminated Intravascular Coagulation
+itp = Immune Thrombocytopenic Purpura
+ttp = Thrombotic Thrombocytopenic Purpura
+hus = Hemolytic Uremic Syndrome
+vwd = Von Willebrand Disease
+g6pd = Glucose-6-Phosphate Dehydrogenase
+scd = Sickle Cell Disease
+ida = Iron Deficiency Anemia
+aml = Acute Myeloid Leukemia
+cml = Chronic Myeloid Leukemia
+cll = Chronic Lymphocytic Leukemia
+nhl = Non-Hodgkin Lymphoma
+mgus = Monoclonal Gammopathy of Undetermined Significance
+mds = Myelodysplastic Syndrome
+prbc = Packed Red Blood Cells
+ffp = Fresh Frozen Plasma
+bmt = Bone Marrow Transplant
+tnm = Tumor Node Metastasis Staging
+cea = Carcinoembryonic Antigen
+afp = Alpha-Fetoprotein
+psa = Prostate-Specific Antigen
+ldh = Lactate Dehydrogenase
+tibc = Total Iron Binding Capacity
+cns = Central Nervous System
+pns = Peripheral Nervous System
+ans = Autonomic Nervous System
+csf = Cerebrospinal Fluid
+icp = Intracranial Pressure
+cva = Cerebrovascular Accident
+tia = Transient Ischemic Attack
+ich = Intracerebral Hemorrhage
+sah = Subarachnoid Hemorrhage
+sdh = Subdural Hematoma
+edh = Epidural Hematoma
+tbi = Traumatic Brain Injury
+sci = Spinal Cord Injury
+als = Amyotrophic Lateral Sclerosis
+gbs = Guillain-Barre Syndrome
+eeg = Electroencephalogram
+emg = Electromyography
+ncs = Nerve Conduction Study
+cta = Computed Tomography Angiography
+mri = Magnetic Resonance Imaging
+mra = Magnetic Resonance Angiography
+dwi = Diffusion-Weighted Imaging
+dtr = Deep Tendon Reflexes
+umn = Upper Motor Neuron
+lmn = Lower Motor Neuron
+mdd = Major Depressive Disorder
+gad = Generalized Anxiety Disorder
+ocd = Obsessive-Compulsive Disorder
+ptsd = Post-Traumatic Stress Disorder
+adhd = Attention-Deficit Hyperactivity Disorder
+bpd = Borderline Personality Disorder
+ect = Electroconvulsive Therapy
+mmse = Mini-Mental State Examination
+moca = Montreal Cognitive Assessment
+sle = Systemic Lupus Erythematosus
+anca = Anti-Neutrophil Cytoplasmic Antibody
+dsdna = Anti-Double Stranded DNA
+hla = Human Leukocyte Antigen
+msk = Musculoskeletal System
+acl = Anterior Cruciate Ligament
+pcl = Posterior Cruciate Ligament
+mcl = Medial Collateral Ligament
+lcl = Lateral Collateral Ligament
+orif = Open Reduction Internal Fixation
+thr = Total Hip Replacement
+tkr = Total Knee Replacement
+avn = Avascular Necrosis
+cts = Carpal Tunnel Syndrome
+obgyn = Obstetrics and Gynecology
+lmp = Last Menstrual Period
+edd = Estimated Date of Delivery
+ega = Estimated Gestational Age
+svd = Spontaneous Vaginal Delivery
+lscs = Lower Segment Cesarean Section
+vbac = Vaginal Birth After Cesarean
+pph = Postpartum Hemorrhage
+aph = Antepartum Hemorrhage
+prom = Premature Rupture of Membranes
+pprom = Preterm Premature Rupture of Membranes
+iugr = Intrauterine Growth Restriction
+iufd = Intrauterine Fetal Demise
+hellp = Hemolysis Elevated Liver Enzymes Low Platelets
+pid = Pelvic Inflammatory Disease
+sti = Sexually Transmitted Infection
+iud = Intrauterine Device
+ocp = Oral Contraceptive Pill
+hrt = Hormone Replacement Therapy
+ctg = Cardiotocography
+nst = Non-Stress Test
+usg = Ultrasonography
+tvus = Transvaginal Ultrasound
+apgar = Appearance Pulse Grimace Activity Respiration
+bcg = Bacillus Calmette-Guerin Vaccine
+mmr = Measles Mumps Rubella Vaccine
+ors = Oral Rehydration Solution
+sids = Sudden Infant Death Syndrome
+nec = Necrotizing Enterocolitis
+rds = Respiratory Distress Syndrome
+ttnb = Transient Tachypnea of the Newborn
+abx = Antibiotics
+mrsa = Methicillin-Resistant Staphylococcus Aureus
+vre = Vancomycin-Resistant Enterococci
+esbl = Extended-Spectrum Beta-Lactamase
+hiv = Human Immunodeficiency Virus
+hsv = Herpes Simplex Virus
+vzv = Varicella-Zoster Virus
+cmv = Cytomegalovirus
+ebv = Epstein-Barr Virus
+hpv = Human Papillomavirus
+rsv = Respiratory Syncytial Virus
+pcr = Polymerase Chain Reaction
+elisa = Enzyme-Linked Immunosorbent Assay
+igg = Immunoglobulin G
+igm = Immunoglobulin M
+iga = Immunoglobulin A
+ige = Immunoglobulin E
+mhc = Major Histocompatibility Complex
+tnf = Tumor Necrosis Factor
+bmp = Basic Metabolic Panel
+cmp = Comprehensive Metabolic Panel
+lft = Liver Function Tests
+rft = Renal Function Tests
+kft = Kidney Function Tests
+ast = Aspartate Aminotransferase
+alt = Alanine Aminotransferase
+alp = Alkaline Phosphatase
+ggt = Gamma-Glutamyl Transferase
+ckmb = Creatine Kinase-MB
+bnp = Brain Natriuretic Peptide
+ldl = Low-Density Lipoprotein
+hdl = High-Density Lipoprotein
+vldl = Very Low-Density Lipoprotein
+nsaid = Non-Steroidal Anti-Inflammatory Drug
+nsaids = Non-Steroidal Anti-Inflammatory Drugs
+acei = Angiotensin-Converting Enzyme Inhibitor
+arb = Angiotensin II Receptor Blocker
+ccb = Calcium Channel Blocker
+ppi = Proton Pump Inhibitor
+h2ra = Histamine-2 Receptor Antagonist
+ssri = Selective Serotonin Reuptake Inhibitor
+snri = Serotonin-Norepinephrine Reuptake Inhibitor
+tca = Tricyclic Antidepressant
+maoi = Monoamine Oxidase Inhibitor
+bzd = Benzodiazepine
+lmwh = Low Molecular Weight Heparin
+ufh = Unfractionated Heparin
+doac = Direct Oral Anticoagulant
+dapt = Dual Antiplatelet Therapy
+sglt2 = Sodium-Glucose Cotransporter-2 Inhibitor
+glp1 = Glucagon-Like Peptide-1 Agonist
+dpp4 = Dipeptidyl Peptidase-4 Inhibitor
+dmard = Disease-Modifying Antirheumatic Drug
+ics = Inhaled Corticosteroid
+saba = Short-Acting Beta-Agonist
+laba = Long-Acting Beta-Agonist
+sama = Short-Acting Muscarinic Antagonist
+lama = Long-Acting Muscarinic Antagonist
+ltra = Leukotriene Receptor Antagonist
+ivig = Intravenous Immunoglobulin
+tpa = Tissue Plasminogen Activator
+# === اختصارات طبية عربية ===
 ضغ = ضغط الدم
 تخ = تخطيط القلب
 تش = التشخيص التفريقي
@@ -32,8 +414,43 @@ prn = As Needed
 عج = الخطة العلاجية
 نب = معدل النبض
 تن = معدل التنفس
-
-# مصطلحات وجمل طبية (القلب والأوعية الدموية والطب الباطني والتشريح وعلم الأمراض والأدوية):
+حرا = درجة الحرارة
+اكس = تشبع الأكسجين
+سك = السكر التراكمي
+تدم = صورة الدم الكاملة
+وكب = وظائف الكبد
+وكل = وظائف الكلى
+اشص = أشعة الصدر
+مقط = الأشعة المقطعية
+رني = الرنين المغناطيسي
+ايكو = تخطيط صدى القلب
+قسط = قسطرة قلبية
+احت = احتشاء عضلة القلب
+ذب = ذبحة صدرية
+فش = فشل القلب
+رجف = الرجفان الأذيني
+جلط = جلطة دموية
+انص = انصمام رئوي
+سكت = سكتة دماغية
+قرح = قرحة هضمية
+تلي = تليف الكبد
+غسي = غسيل الكلى
+فقر = فقر الدم
+مضد = مضاد حيوي
+مسك = مسكن ألم
+مضت = مضاد تخثر
+مدر = مدر للبول
+وريد = حقن وريدي
+عضل = حقن عضلي
+فمو = عن طريق الفم
+خزع = خزعة نسيجية
+عنا = العناية المركزة
+طوا = قسم الطوارئ
+تاخ = التاريخ المرضي
+مضاع = المضاعفات المحتملة
+انذ = الإنذار السريري
+الته = التهاب رئوي
+# === مصطلحات طبية لاقتراحات الكتابة ===
 Cardiology Cardiovascular Myocardium Pericardium Endocardium Epicardium
 Atherosclerosis Arteriosclerosis Thrombosis Embolism Ischemia Infarction Necrosis
 Myocardial Infarction Acute Coronary Syndrome Unstable Angina Stable Angina
@@ -91,3 +508,194 @@ Computed Tomography Magnetic Resonance Management Follow-up Contraindication
 الفحوصات المخبرية صورة الدم الكاملة وظائف الكلى وظائف الكبد الأشعة السينية الأشعة المقطعية
 الرنين المغناطيسي الموجات فوق الصوتية الجرعة اليومية عن طريق الفم عن طريق الوريد
 تاريخ المرض الحالي التاريخ الدوائي التاريخ العائلي الحساسية الدوائية الخطة العلاجية
+sternum عظم القص clavicle عظم الترقوة scapula لوح الكتف humerus عظم العضد
+radius عظم الكعبرة ulna عظم الزند femur عظم الفخذ tibia عظم الظنبوب
+fibula عظم الشظية patella الرضفة pelvis عظم الحوض sacrum عظم العجز
+coccyx عظم العصعص vertebra فقرة عمود فقري mandible الفك السفلي maxilla الفك العلوي
+cranium الجمجمة meninges السحايا dura mater الأم الجافية arachnoid الأم العنكبوتية
+pia mater الأم الحنون cerebrum المخ cerebellum المخيخ brainstem جذع الدماغ
+medulla النخاع المستطيل pons الجسر الدماغي midbrain الدماغ المتوسط thalamus المهاد
+hypothalamus تحت المهاد hippocampus الحصين amygdala اللوزة الدماغية basal ganglia العقد القاعدية
+corpus callosum الجسم الثفني spinal cord الحبل الشوكي vagus nerve العصب المبهم phrenic nerve العصب الحجابي
+sciatic nerve العصب الوركي brachial plexus الضفيرة العضدية mediastinum المنصف الصدري pleura غشاء الجنب
+peritoneum غشاء الصفاق mesentery المساريقا omentum الثرب duodenum الاثني عشر
+jejunum الصائم ileum اللفائفي cecum الأعور sigmoid القولون السيني
+biliary صفراوي nephron الوحدة الكلوية glomerulus الكبيبة الكلوية tubule أنيبيب كلوي
+epithelium النسيج الطلائي endothelium بطانة الأوعية الدموية mesothelium النسيج المتوسطي stroma السدى الداعم
+parenchyma البرنشيمة osteoblast خلية بانية للعظم osteoclast خلية هادمة للعظم chondrocyte خلية غضروفية
+fibroblast خلية ليفية macrophage بلعم كبير neutrophil خلية عدلة lymphocyte خلية لمفاوية
+eosinophil خلية حمضة basophil خلية قعدة monocyte خلية وحيدة erythrocyte كرية دم حمراء
+leukocyte كرية دم بيضاء thrombocyte صفيحة دموية reticulocyte خلية شبكية megakaryocyte خلية نواء
+ectoderm الأديم الظاهر mesoderm الأديم المتوسط endoderm الأديم الباطن neural crest العرف العصبي
+placenta المشيمة umbilical cord الحبل السري amniotic fluid السائل الأمنيوسي teratogen عامل مشوّه للأجنة
+hemoptysis نفث الدم مع السعال hematemesis قيء دموي melena براز أسود زفتي hematochezia نزيف دموي أحمر مع البراز
+steatorrhea إسهال دهني dysphagia صعوبة البلع odynophagia ألم عند البلع anorexia فقدان الشهية
+cachexia دنف وهزال شديد polyuria كثرة التبول polydipsia العطش الشديد polyphagia فرط الأكل / الجوع الشديد
+oliguria قلة إدرار البول anuria انقطاع البول nocturia التبول الليلي المتكرر dysuria حرقة وألم عند التبول
+hematuria بيلة دموية proteinuria بيلة بروتينية pyuria بيلة قيحية azotemia ارتفاع اليوريا والكرياتينين بالدم
+uremia تسمم البولينا ascites استسقاء البطن hepatomegaly تضخم الكبد splenomegaly تضخم الطحال
+lymphadenopathy تضخم العقد اللمفاوية petechiae حبرات دموية نقطية بالجلد purpura فرفرية جلدية ecchymosis كدمة دموية واسعة
+epistaxis رعاف clubbing تعجّر الأصابع pallor شحوب erythema احمرار الجلد
+pruritus حكة جلدية urticaria شرى angioedema وذمة وعائية diaphoresis تعرق غزير
+rigors نفضة وقشعريرة شديدة malaise توعك وإعياء عام myalgia ألم عضلي arthralgia ألم مفصلي
+arthritis التهاب المفاصل paresthesia تنميل ووخز بالأطراف hemiplegia شلل نصفي hemiparesis ضعف نصفي
+paraplegia شلل سفلي quadriplegia شلل رباعي aphasia حبسة كلامية dysarthria تلعثم وعسر النطق
+ataxia ترنح وفقدان التوازن nystagmus رأرأة العين diplopia ازدواج الرؤية photophobia رهاب الضوء
+tinnitus طنين الأذن anosmia فقدان حاسة الشم ptosis تدلّي الجفن mydriasis توسع حدقة العين
+miosis تضيق حدقة العين papilledema وذمة حليمة العصب البصري exophthalmos جحوظ العينين stridor صرير تنفسي علوي
+wheezing أزيز صدري crackles كراكلز rhonchi غطيط قصبي tachypnea تسرع التنفس
+bradypnea بطء التنفس hypercapnia فرط ثاني أكسيد الكربون بالدم hypoxemia نقص أكسجة الدم acidosis حماض الدم
+alkalosis قلاء الدم hyponatremia نقص صوديوم الدم hypernatremia فرط صوديوم الدم hypokalemia نقص بوتاسيوم الدم
+hyperkalemia فرط بوتاسيوم الدم hypocalcemia نقص كالسيوم الدم hypercalcemia فرط كالسيوم الدم hypoglycemia هبوط سكر الدم
+hyperglycemia ارتفاع سكر الدم hyperbilirubinemia فرط بيليروبين الدم hyperlipidemia فرط دهون الدم hyperuricemia فرط حمض اليوريك بالدم
+leukocytosis ارتفاع كريات الدم البيضاء leukopenia نقص كريات الدم البيضاء neutropenia نقص العدلات thrombocytopenia نقص الصفائح الدموية
+thrombocytosis ارتفاع الصفائح الدموية pancytopenia نقص جميع خلايا الدم polycythemia كثرة الحمر hemolysis انحلال الدم
+sepsis إنتان الدم septic shock صدمة إنتانية anaphylaxis صدمة تحسسية شديدة cardiogenic shock صدمة قلبية المنشأ
+hypovolemic shock صدمة نقص الحجم cholecystitis التهاب المرارة cholelithiasis حصوات المرارة choledocholithiasis حصوات القناة الصفراوية المشتركة
+cholangitis التهاب القنوات الصفراوية pancreatitis التهاب البنكرياس appendicitis التهاب الزائدة الدودية peritonitis التهاب الصفاق
+diverticulitis التهاب الرتوج القولونية intussusception انغلاف الأمعاء volvulus انفتال الأمعاء hernia فتق
+hemorrhoids بواسير celiac disease الداء البطني crohn disease مرض كرون achalasia تعذر الارتخاء المريئي
+pyelonephritis التهاب الحويضة والكلية cystitis التهاب المثانة nephrolithiasis حصوات الكلى hydronephrosis استسقاء الكلية
+nephrotic syndrome المتلازمة الكلوية nephritic syndrome المتلازمة الالتهابية الكلوية pheochromocytoma ورم القواتم الكظري cushing syndrome متلازمة كوشينغ
+addison disease مرض أديسون graves disease مرض غريفز hashimoto التهاب الدرقية لهاشيموتو hypothyroidism قصور الغدة الدرقية
+hyperthyroidism فرط نشاط الغدة الدرقية acromegaly ضخامة الأطراف osteoporosis هشاشة العظام osteomalacia لين العظام
+rickets الكساح osteomyelitis التهاب العظم والنقي gout النقرس pseudogout النقرس الكاذب
+vasculitis التهاب الأوعية الدموية scleroderma تصلب الجلد sarcoidosis الساركويد amyloidosis الداء النشواني
+myasthenia gravis الوهن العضلي الوبيل multiple sclerosis التصلب المتعدد parkinsonism الباركنسونية hydrocephalus استسقاء الدماغ
+encephalitis التهاب الدماغ encephalopathy اعتلال الدماغ neuropathy اعتلال الأعصاب الطرفية myopathy اعتلال عضلي
+delirium هذيان حاد psychosis ذهان schizophrenia الفصام bipolar اضطراب ثنائي القطب
+mania هوس preeclampsia تسمم الحمل eclampsia الارتعاج placenta previa المشيمة المنزاحة
+placental abruption انفصال المشيمة المبكر ectopic pregnancy حمل خارج الرحم endometriosis بطانة الرحم المهاجرة fibroid ورم ليفي رحمي
+amenorrhea انقطاع الطمث dysmenorrhea عسر الطمث menorrhagia غزارة الطمث mastitis التهاب الثدي
+bronchiolitis التهاب القصيبات croup الخناق التنفسي epiglottitis التهاب لسان المزمار pertussis السعال الديكي
+measles الحصبة rubella الحصبة الألمانية mumps النكاف varicella الجدري المائي
+scarlet fever الحمى القرمزية kawasaki مرض كاواساكي glaucoma الزرق cataract إعتام عدسة العين
+conjunctivitis التهاب الملتحمة uveitis التهاب العنبية retinopathy اعتلال الشبكية otitis media التهاب الأذن الوسطى
+otitis externa التهاب الأذن الخارجية sinusitis التهاب الجيوب الأنفية tonsillitis التهاب اللوزتين pharyngitis التهاب البلعوم
+laryngitis التهاب الحنجرة psoriasis الصدفية eczema الأكزيما dermatitis التهاب الجلد
+cellulitis التهاب النسيج الخلوي impetigo القوباء الجلدية scabies الجرب melanoma سرطان الجلد الميلانيني
+carcinoma سرطان طلائي sarcoma ساركوما adenoma ورم غدي حميد lipoma ورم شحمي حميد
+hemangioma ورم وعائي دموي aspirin أسبرين clopidogrel كلوبيدوغريل warfarin وارفارين
+heparin هيبارين enoxaparin إينوكسابارين apixaban أبيكسابان rivaroxaban ريفاروكسابان
+atorvastatin أتورفاستاتين rosuvastatin روسوفاستاتين lisinopril ليسينوبريل enalapril إنالابريل
+losartan لوسارتان valsartan فالسارتان amlodipine أملوديبين nifedipine نيفيديبين
+diltiazem ديلتيازيم verapamil فيراباميل metoprolol ميتوبرولول bisoprolol بيسوبرولول
+carvedilol كارفيديلول propranolol بروبرانولول atenolol أتينولول furosemide فوروسيميد
+hydrochlorothiazide هيدروكلوروثيازيد spironolactone سبيرونولاكتون digoxin ديجوكسين amiodarone أميودارون
+adenosine أدينوزين nitroglycerin نيتروغليسرين metformin ميتفورمين glimepiride غليميبيريد
+empagliflozin إمباغليفلوزين dapagliflozin داباغليفلوزين levothyroxine ليفوثيروكسين omeprazole أوميبرازول
+pantoprazole بانتوبرازول ondansetron أوندانسيترون metoclopramide ميتوكلوبراميد salbutamol سالبوتامول
+albuterol ألبوتيرول ipratropium إبراتروبيوم budesonide بوديسونيد montelukast مونتيلوكاست
+prednisone بريدنيزون prednisolone بريدنيزولون dexamethasone ديكساميثازون hydrocortisone هيدروكورتيزون
+paracetamol باراسيتامول acetaminophen أسيتامينوفين ibuprofen إيبوبروفين diclofenac ديكلوفيناك
+naproxen نابروكسين morphine مورفين fentanyl فنتانيل tramadol ترامادول
+naloxone نالوكسون amoxicillin أموكسيسيلين azithromycin أزيثرومايسين ceftriaxone سيفترياكسون
+cefazolin سيفازولين ciprofloxacin سيبروفلوكساسين levofloxacin ليفوفلوكساسين metronidazole ميترونيدازول
+vancomycin فانكومايسين meropenem ميروبينيم gentamicin جنتاميسين doxycycline دوكسيسيكلين
+clindamycin كليندامايسين acyclovir أسيكلوفير fluconazole فلوكونازول rifampicin ريفامبيسين
+isoniazid أيزونيازيد phenytoin فينيتوين valproate فالبروات carbamazepine كاربامازيبين
+levetiracetam ليفيتيراسيتام diazepam ديازيبام lorazepam لورازيبام midazolam ميدازولام
+fluoxetine فلوكستين sertraline سيرترالين haloperidol هالوبيريدول risperidone ريسبيريدون
+olanzapine أولانزابين atropine أتروبين lidocaine ليدوكائين propofol بروبوفول
+ketamine كيتامين Diagnosis التشخيص Differential Diagnosis التشخيص التفريقي History التاريخ المرضي
+History of Present Illness تاريخ المرض الحالي Past Medical History التاريخ الطبي السابق Past Surgical History التاريخ الجراحي السابق Family History التاريخ العائلي
+Social History التاريخ الاجتماعي Review of Systems مراجعة أجهزة الجسم Treatment العلاج / الوصفة الطبية Symptoms الأعراض السريرية
+Therapy العلاج Prognosis الإنذار السريري / مآل المرض Fracture كسر عظمي Biopsy خزعة نسيجية
+Culture مزرعة جرثومية Vital Signs العلامات الحيوية Loss of Consciousness فقدان الوعي Glasgow Coma Scale مقياس غلاسكو للغيبوبة
+Body Mass Index مؤشر كتلة الجسم Body Surface Area مساحة سطح الجسم Subjective Objective Assessment Plan نموذج توثيق الحالة السريرية Situation Background Assessment Recommendation نموذج التسليم السريري
+Airway Breathing Circulation Disability Exposure بروتوكول التقييم الإسعافي الأولي Cardiopulmonary Resuscitation الإنعاش القلبي الرئوي Basic Life Support دعم الحياة الأساسي Advanced Cardiac Life Support دعم الحياة القلبي المتقدم
+Advanced Trauma Life Support دعم الحياة المتقدم للإصابات Outpatient Department قسم العيادات الخارجية Inpatient Department قسم التنويم الداخلي Intensive Care Unit وحدة العناية المركزة
+Coronary Care Unit وحدة العناية القلبية Neonatal Intensive Care Unit وحدة العناية المركزة لحديثي الولادة Pediatric Intensive Care Unit وحدة العناية المركزة للأطفال Within Normal Limits ضمن الحدود الطبيعية
+No Acute Distress لا يوجد ضائقة حادة No Known Drug Allergies لا توجد حساسية دوائية معروفة No Known Allergies لا توجد حساسية معروفة Do Not Resuscitate عدم الإنعاش
+Do Not Intubate عدم التنبيب Against Medical Advice خروج ضد النصيحة الطبية Dead on Arrival متوفى عند الوصول Length of Stay مدة الإقامة بالمستشفى
+Per Os عن طريق الفم Intravenous وريدي Intramuscular عضلي Subcutaneous تحت الجلد
+Subcutaneous تحت الجلد Sublingual تحت اللسان Per Rectum عن طريق المستقيم Per Vaginam عن طريق المهبل
+Inhalation استنشاق Intravenous Fluids سوائل وريدية Intravenous Push حقن وريدي مباشر Nil Per Os صيام تام عن الفم
+Pro Re Nata عند اللزوم Once Daily مرة واحدة يومياً Three Times Daily ثلاث مرات يومياً Four Times Daily أربع مرات يومياً
+At Bedtime قبل النوم Immediately فوراً / عاجل Every 4 Hours كل 4 ساعات Every 6 Hours كل 6 ساعات
+Every 8 Hours كل 8 ساعات Every 12 Hours كل 12 ساعة Normal Saline محلول ملحي طبيعي Ringer Lactate محلول رينغر لاكتات
+Dextrose 5% in Water دكستروز 5% في الماء Dextrose 5% in Normal Saline دكستروز 5% في محلول ملحي Blood Pressure ضغط الدم Heart Rate معدل ضربات القلب
+Respiratory Rate معدل التنفس Oxygen Saturation تشبع الأكسجين في الدم Fraction of Inspired Oxygen نسبة الأكسجين المستنشق Electrocardiogram تخطيط كهربائية القلب
+Electrocardiogram تخطيط كهربائية القلب Transthoracic Echocardiogram تخطيط صدى القلب عبر الصدر Transesophageal Echocardiogram تخطيط صدى القلب عبر المريء Ejection Fraction الكسر القذفي
+Left Ventricular Ejection Fraction الكسر القذفي للبطين الأيسر Systemic Vascular Resistance المقاومة الوعائية الجهازية Central Venous Pressure الضغط الوريدي المركزي Jugular Venous Pressure ضغط الوريد الوداجي
+Myocardial Infarction احتشاء عضلة القلب ST-Elevation Myocardial Infarction احتشاء عضلة القلب مع ارتفاع ST Non-ST-Elevation Myocardial Infarction احتشاء عضلة القلب بدون ارتفاع ST Acute Coronary Syndrome متلازمة الشريان التاجي الحادة
+Coronary Artery Disease مرض الشريان التاجي Ischemic Heart Disease مرض القلب الإقفاري Congestive Heart Failure فشل القلب الاحتقاني Heart Failure فشل القلب
+Heart Failure with Reduced Ejection Fraction فشل القلب مع انخفاض الكسر القذفي Heart Failure with Preserved Ejection Fraction فشل القلب مع كسر قذفي محفوظ Hypertension ارتفاع ضغط الدم Atrial Fibrillation الرجفان الأذيني
+Atrial Flutter الرفرفة الأذينية Supraventricular Tachycardia تسرع القلب فوق البطيني Paroxysmal Supraventricular Tachycardia تسرع القلب فوق البطيني الانتيابي Ventricular Tachycardia تسرع القلب البطيني
+Ventricular Fibrillation الرجفان البطيني Premature Ventricular Contraction انقباض بطيني مبكر Premature Atrial Contraction انقباض أذيني مبكر Left Bundle Branch Block إحصار الحزمة اليسرى
+Right Bundle Branch Block إحصار الحزمة اليمنى Atrioventricular Block إحصار أذيني بطيني Wolff-Parkinson-White Syndrome متلازمة وولف باركنسون وايت Long QT Syndrome متلازمة تطاول موجة QT
+Mitral Valve Prolapse تدلّي الصمام التاجي Venous Thromboembolism الانصمام الخثاري الوريدي Deep Vein Thrombosis تجلط الأوردة العميقة Abdominal Aortic Aneurysm تمدد الأبهر البطني
+Peripheral Vascular Disease مرض الأوعية الدموية الطرفية Coronary Artery Bypass Grafting جراحة مجازة الشريان التاجي Percutaneous Coronary Intervention القسطرة التاجية التداخلية Percutaneous Transluminal Coronary Angioplasty توسيع الشريان التاجي بالبالون
+Implantable Cardioverter-Defibrillator جهاز إزالة الرجفان المزروع Cardiac Resynchronization Therapy علاج إعادة تزامن القلب Left Anterior Descending Artery الشريان الأمامي النازل الأيسر Right Coronary Artery الشريان التاجي الأيمن
+Left Circumflex Artery الشريان المنعطف الأيسر Left Ventricular Hypertrophy تضخم البطين الأيسر Right Ventricular Hypertrophy تضخم البطين الأيمن Left Atrial Enlargement توسع الأذين الأيسر
+Right Atrial Enlargement توسع الأذين الأيمن Inferior Vena Cava الوريد الأجوف السفلي Superior Vena Cava الوريد الأجوف العلوي Patent Ductus Arteriosus القناة الشريانية السالكة
+Atrial Septal Defect عيب الحاجز الأذيني Ventricular Septal Defect عيب الحاجز البطيني Tetralogy of Fallot رباعية فالو Rheumatic Heart Disease مرض القلب الروماتيزمي
+Dilated Cardiomyopathy اعتلال عضلة القلب التوسعي Hypertrophic Cardiomyopathy اعتلال عضلة القلب الضخامي Restrictive Cardiomyopathy اعتلال عضلة القلب المقيد Shortness of Breath ضيق في التنفس
+Dyspnea on Exertion ضيق التنفس عند المجهود Paroxysmal Nocturnal Dyspnea ضيق التنفس الليلي الانتيابي Chronic Obstructive Pulmonary Disease مرض الانسداد الرئوي المزمن Pneumonia التهاب رئوي
+Tuberculosis مرض السل Acute Respiratory Distress Syndrome متلازمة الضائقة التنفسية الحادة Interstitial Lung Disease مرض الرئة الخلالي Idiopathic Pulmonary Fibrosis التليف الرئوي مجهول السبب
+Obstructive Sleep Apnea انقطاع النفس الانسدادي النومي Cystic Fibrosis التليف الكيسي Pneumothorax استرواح الصدر Pulmonary Function Test اختبار وظائف الرئة
+Forced Expiratory Volume in 1 Second حجم الزفير القسري في الثانية الأولى Forced Vital Capacity السعة الحيوية القسرية Total Lung Capacity السعة الرئوية الكلية Diffusing Capacity for Carbon Monoxide سعة انتشار أول أكسيد الكربون
+Arterial Blood Gas غازات الدم الشرياني Venous Blood Gas غازات الدم الوريدي Positive End-Expiratory Pressure ضغط نهاية الزفير الإيجابي Continuous Positive Airway Pressure ضغط مجرى الهواء الإيجابي المستمر
+Bilevel Positive Airway Pressure ضغط مجرى الهواء الإيجابي ثنائي المستوى Endotracheal Tube أنبوب رغامي Bronchoalveolar Lavage غسيل قصبي سنخي Chest X-Ray أشعة سينية للصدر
+Gastrointestinal Tract الجهاز الهضمي Upper Gastrointestinal Bleeding نزيف الجهاز الهضمي العلوي Lower Gastrointestinal Bleeding نزيف الجهاز الهضمي السفلي Gastroesophageal Reflux Disease مرض الارتجاع المعدي المريئي
+Peptic Ulcer Disease مرض القرحة الهضمية Inflammatory Bowel Disease مرض الأمعاء الالتهابي Irritable Bowel Syndrome متلازمة القولون العصبي Ulcerative Colitis التهاب القولون التقرحي
+Chronic Liver Disease مرض الكبد المزمن Non-Alcoholic Fatty Liver Disease مرض الكبد الدهني غير الكحولي Non-Alcoholic Steatohepatitis التهاب الكبد الدهني غير الكحولي Hepatocellular Carcinoma سرطان الخلايا الكبدية
+Hepatitis B Virus فيروس التهاب الكبد ب Hepatitis C Virus فيروس التهاب الكبد ج Hepatitis A Virus فيروس التهاب الكبد أ Spontaneous Bacterial Peritonitis التهاب الصفاق البكتيري العفوي
+Endoscopic Retrograde Cholangiopancreatography تنظير القنوات الصفراوية والبنكرياس Magnetic Resonance Cholangiopancreatography تصوير القنوات الصفراوية بالرنين Esophagogastroduodenoscopy تنظير المريء والمعدة والاثني عشر Nasogastric Tube أنبوب أنفي معدي
+Total Parenteral Nutrition التغذية الوريدية الكاملة Right Upper Quadrant الربع العلوي الأيمن للبطن Left Upper Quadrant الربع العلوي الأيسر للبطن Right Lower Quadrant الربع السفلي الأيمن للبطن
+Left Lower Quadrant الربع السفلي الأيسر للبطن Acute Kidney Injury إصابة الكلى الحادة Chronic Kidney Disease مرض الكلى المزمن End-Stage Renal Disease الفشل الكلوي النهائي
+Urinary Tract Infection التهاب المسالك البولية Glomerulonephritis التهاب كبيبات الكلى Rapidly Progressive Glomerulonephritis التهاب كبيبات الكلى السريع التطور Focal Segmental Glomerulosclerosis تصلب الكبيبات البؤري القطعي
+Minimal Change Disease مرض التغير الطفيف الكلوي Polycystic Kidney Disease مرض الكلى متعددة الكيسات Autosomal Dominant Polycystic Kidney Disease تكيس الكلى الوراثي السائد Renal Tubular Acidosis الحماض الأنبوبي الكلوي
+Syndrome of Inappropriate Antidiuretic Hormone متلازمة الإفراز غير الملائم لهرمون ADH Benign Prostatic Hyperplasia تضخم البروستاتا الحميد Lower Urinary Tract Symptoms أعراض المسالك البولية السفلية Transurethral Resection of Prostate استئصال البروستاتا عبر الإحليل
+Extracorporeal Shock Wave Lithotripsy تفتيت الحصوات بالموجات الصادمة Blood Urea Nitrogen نيتروجين يوريا الدم Glomerular Filtration Rate معدل الترشيح الكبيبي Estimated Glomerular Filtration Rate معدل الترشيح الكبيبي المقدر
+Kidneys Ureters Bladder X-Ray أشعة الكلى والحالبين والمثانة Voiding Cystourethrogram تصوير المثانة والإحليل الإفراغي Diabetes Mellitus داء السكري Type 1 Diabetes Mellitus السكري من النوع الأول
+Type 2 Diabetes Mellitus السكري من النوع الثاني Gestational Diabetes Mellitus سكري الحمل Diabetic Ketoacidosis الحماض الكيتوني السكري Hyperosmolar Hyperglycemic State حالة فرط الأسمولية وفرط سكر الدم
+Hemoglobin A1c الهيموغلوبين السكري التراكمي Fasting Blood Sugar سكر الدم الصائم Random Blood Sugar سكر الدم العشوائي Oral Glucose Tolerance Test اختبار تحمل الغلوكوز الفموي
+Thyroid Stimulating Hormone الهرمون المنبه للغدة الدرقية Free Triiodothyronine هرمون T3 الحر Free Thyroxine هرمون T4 الحر Parathyroid Hormone هرمون جارات الدرقية
+Adrenocorticotropic Hormone الهرمون الموجه لقشر الكظر Antidiuretic Hormone الهرمون المضاد لإدرار البول Follicle Stimulating Hormone الهرمون المنبه للجريب Human Chorionic Gonadotropin هرمون الحمل
+Polycystic Ovary Syndrome متلازمة تكيس المبايض Congenital Adrenal Hyperplasia فرط تنسج الكظر الخلقي Dual-Energy X-Ray Absorptiometry فحص كثافة العظام Complete Blood Count تعداد الدم الكامل
+Full Blood Count صورة الدم الكاملة Red Blood Cell كرية دم حمراء White Blood Cell كرية دم بيضاء Hemoglobin الهيموغلوبين
+Hematocrit الهيماتوكريت Mean Corpuscular Volume متوسط حجم الكرية الحمراء Mean Corpuscular Hemoglobin متوسط هيموغلوبين الكرية Mean Corpuscular Hemoglobin Concentration تركيز هيموغلوبين الكرية
+Red Cell Distribution Width عرض توزيع كريات الدم الحمراء Platelets الصفائح الدموية Absolute Neutrophil Count العد المطلق للعدلات Erythrocyte Sedimentation Rate سرعة ترسب الدم
+C-Reactive Protein البروتين التفاعلي C Activated Partial Thromboplastin Time زمن الثرومبوبلاستين الجزئي المنشط International Normalized Ratio النسبة المعيارية الدولية للتخثر Disseminated Intravascular Coagulation التخثر المنتشر داخل الأوعية
+Immune Thrombocytopenic Purpura فرفرية نقص الصفيحات المناعية Thrombotic Thrombocytopenic Purpura فرفرية نقص الصفيحات الخثارية Hemolytic Uremic Syndrome متلازمة انحلال الدم اليوريمية Von Willebrand Disease مرض فون ويلبراند
+Glucose-6-Phosphate Dehydrogenase نقص إنزيم G6PD Sickle Cell Disease فقر الدم المنجلي Iron Deficiency Anemia فقر الدم بعوز الحديد Acute Myeloid Leukemia ابيضاض الدم النخاعي الحاد
+Chronic Myeloid Leukemia ابيضاض الدم النخاعي المزمن Chronic Lymphocytic Leukemia ابيضاض الدم اللمفاوي المزمن Non-Hodgkin Lymphoma لمفوما اللاهودجكن Monoclonal Gammopathy of Undetermined Significance اعتلال غامائي وحيد النسيلة
+Myelodysplastic Syndrome متلازمة خلل التنسج النخاعي Packed Red Blood Cells كريات دم حمراء مكدسة Fresh Frozen Plasma بلازما طازجة مجمدة Bone Marrow Transplant زراعة نخاع العظم
+Tumor Node Metastasis Staging تصنيف مراحل الأورام Carcinoembryonic Antigen المستضد السرطاني المضغي Alpha-Fetoprotein ألفا فيتوبروتين Prostate-Specific Antigen المستضد النوعي للبروستاتا
+Lactate Dehydrogenase نازعة هيدروجين اللاكتات Total Iron Binding Capacity السعة الكلية لربط الحديد Central Nervous System الجهاز العصبي المركزي Peripheral Nervous System الجهاز العصبي الطرفي
+Autonomic Nervous System الجهاز العصبي الذاتي Cerebrospinal Fluid السائل الدماغي الشوكي Intracranial Pressure الضغط داخل القحف Cerebrovascular Accident سكتة دماغية
+Transient Ischemic Attack نوبة إقفارية عابرة Intracerebral Hemorrhage نزيف داخل الدماغ Subarachnoid Hemorrhage نزيف تحت العنكبوتية Subdural Hematoma ورم دموي تحت الجافية
+Epidural Hematoma ورم دموي فوق الجافية Traumatic Brain Injury إصابة الدماغ الرضية Spinal Cord Injury إصابة الحبل الشوكي Amyotrophic Lateral Sclerosis التصلب الجانبي الضموري
+Guillain-Barre Syndrome متلازمة غيلان باريه Electroencephalogram تخطيط كهربائية الدماغ Electromyography تخطيط كهربائية العضل Nerve Conduction Study دراسة توصيل الأعصاب
+Computed Tomography Angiography تصوير الأوعية المقطعي Magnetic Resonance Imaging التصوير بالرنين المغناطيسي Magnetic Resonance Angiography تصوير الأوعية بالرنين المغناطيسي Diffusion-Weighted Imaging التصوير الموزون بالانتشار
+Deep Tendon Reflexes منعكسات الأوتار العميقة Upper Motor Neuron العصبون الحركي العلوي Lower Motor Neuron العصبون الحركي السفلي Major Depressive Disorder اضطراب الاكتئاب الشديد
+Generalized Anxiety Disorder اضطراب القلق العام Obsessive-Compulsive Disorder اضطراب الوسواس القهري Post-Traumatic Stress Disorder اضطراب ما بعد الصدمة Attention-Deficit Hyperactivity Disorder اضطراب فرط الحركة وتشتت الانتباه
+Borderline Personality Disorder اضطراب الشخصية الحدية Electroconvulsive Therapy العلاج بالصدمات الكهربائية Mini-Mental State Examination فحص الحالة العقلية المصغر Montreal Cognitive Assessment تقييم مونتريال المعرفي
+Systemic Lupus Erythematosus الذئبة الحمامية الجهازية Anti-Neutrophil Cytoplasmic Antibody الأجسام المضادة لسيتوبلازم العدلات Anti-Double Stranded DNA أضداد الحمض النووي ثنائي السلسلة Human Leukocyte Antigen مستضد الكريات البيضاء البشري
+Musculoskeletal System الجهاز العضلي الهيكلي Anterior Cruciate Ligament الرباط الصليبي الأمامي Posterior Cruciate Ligament الرباط الصليبي الخلفي Medial Collateral Ligament الرباط الجانبي الإنسي
+Lateral Collateral Ligament الرباط الجانبي الوحشي Open Reduction Internal Fixation الرد المفتوح والتثبيت الداخلي للكسور Total Hip Replacement استبدال مفصل الورك بالكامل Total Knee Replacement استبدال مفصل الركبة بالكامل
+Avascular Necrosis النخر اللاوعائي للعظم Carpal Tunnel Syndrome متلازمة النفق الرسغي Obstetrics and Gynecology النساء والتوليد Last Menstrual Period تاريخ آخر دورة شهرية
+Estimated Date of Delivery تاريخ الولادة المتوقع Estimated Gestational Age العمر الحملي المقدر Spontaneous Vaginal Delivery ولادة طبيعية مهبلية Lower Segment Cesarean Section عملية قيصرية سفلية
+Vaginal Birth After Cesarean ولادة طبيعية بعد قيصرية Postpartum Hemorrhage نزيف ما بعد الولادة Antepartum Hemorrhage نزيف ما قبل الولادة Premature Rupture of Membranes تمزق الأغشية المبكر
+Preterm Premature Rupture of Membranes تمزق الأغشية المبكر قبل الأوان Intrauterine Growth Restriction تأخر النمو داخل الرحم Intrauterine Fetal Demise وفاة الجنين داخل الرحم Hemolysis Elevated Liver Enzymes Low Platelets متلازمة هيلب في الحمل
+Pelvic Inflammatory Disease مرض التهاب الحوض Sexually Transmitted Infection عدوى منقولة جنسياً Intrauterine Device اللولب الرحمي Oral Contraceptive Pill حبوب منع الحمل الفموية
+Hormone Replacement Therapy العلاج بالهرمونات البديلة Cardiotocography تخطيط قلب الجنين وتقلصات الرحم Non-Stress Test اختبار عدم الإجهاد للجنين Ultrasonography التصوير بالموجات فوق الصوتية
+Transvaginal Ultrasound سونار مهبلي Appearance Pulse Grimace Activity Respiration مقياس أبغار لحديثي الولادة Bacillus Calmette-Guerin Vaccine لقاح السل Measles Mumps Rubella Vaccine لقاح الحصبة والنكاف والحصبة الألمانية
+Oral Rehydration Solution محلول الإرواء الفموي Sudden Infant Death Syndrome متلازمة موت الرضيع المفاجئ Necrotizing Enterocolitis التهاب الأمعاء والقولون الناخر Respiratory Distress Syndrome متلازمة الضائقة التنفسية
+Transient Tachypnea of the Newborn تسرع التنفس العابر لحديثي الولادة Antibiotics مضادات حيوية Methicillin-Resistant Staphylococcus Aureus المكورات العنقودية المقاومة للميثيسيلين Vancomycin-Resistant Enterococci المكورات المعوية المقاومة للفانكومايسين
+Extended-Spectrum Beta-Lactamase إنزيمات بيتا لاكتاماز واسعة الطيف Human Immunodeficiency Virus فيروس نقص المناعة البشرية Herpes Simplex Virus فيروس الهربس البسيط Varicella-Zoster Virus فيروس الجدري المائي والحزام الناري
+Cytomegalovirus الفيروس المضخم للخلايا Epstein-Barr Virus فيروس إبشتاين بار Human Papillomavirus فيروس الورم الحليمي البشري Respiratory Syncytial Virus الفيروس المخلوي التنفسي
+Polymerase Chain Reaction تفاعل البوليميراز المتسلسل Enzyme-Linked Immunosorbent Assay المقايسة الامتصاصية المناعية للإنزيم Immunoglobulin G الغلوبيولين المناعي G Immunoglobulin M الغلوبيولين المناعي M
+Immunoglobulin A الغلوبيولين المناعي A Immunoglobulin E الغلوبيولين المناعي E Major Histocompatibility Complex معقد التوافق النسيجي الكبير Tumor Necrosis Factor عامل نخر الورم
+Basic Metabolic Panel لوحة الأيض الأساسية Comprehensive Metabolic Panel لوحة الأيض الشاملة Liver Function Tests اختبارات وظائف الكبد Renal Function Tests اختبارات وظائف الكلى
+Kidney Function Tests اختبارات وظائف الكلى Aspartate Aminotransferase إنزيم الكبد AST Alanine Aminotransferase إنزيم الكبد ALT Alkaline Phosphatase الفوسفاتاز القلوي
+Gamma-Glutamyl Transferase إنزيم GGT الكبدي Creatine Kinase-MB إنزيم القلب CK-MB Brain Natriuretic Peptide الببتيد المدر للصوديوم الدماغي Low-Density Lipoprotein الكوليسترول الضار منخفض الكثافة
+High-Density Lipoprotein الكوليسترول النافع عالي الكثافة Very Low-Density Lipoprotein البروتين الدهني منخفض الكثافة جداً Non-Steroidal Anti-Inflammatory Drug مضاد التهاب غير ستيرويدي Non-Steroidal Anti-Inflammatory Drugs مضادات الالتهاب غير الستيرويدية
+Angiotensin-Converting Enzyme Inhibitor مثبط الإنزيم المحول للأنجيوتنسين Angiotensin II Receptor Blocker حاصر مستقبلات الأنجيوتنسين Calcium Channel Blocker حاصر قنوات الكالسيوم Proton Pump Inhibitor مثبط مضخة البروتون
+Histamine-2 Receptor Antagonist حاصر مستقبلات الهيستامين H2 Selective Serotonin Reuptake Inhibitor مثبط انتقائي لاسترداد السيروتونين Serotonin-Norepinephrine Reuptake Inhibitor مثبط استرداد السيروتونين والنورإبينفرين Tricyclic Antidepressant مضاد اكتئاب ثلاثي الحلقات
+Monoamine Oxidase Inhibitor مثبط أكسيداز أحادي الأمين Benzodiazepine بنزوديازيبين Low Molecular Weight Heparin هيبارين منخفض الوزن الجزيئي Unfractionated Heparin هيبارين غير مجزأ
+Direct Oral Anticoagulant مضاد تخثر فموي مباشر Dual Antiplatelet Therapy علاج مزدوج مضاد للصفائح Sodium-Glucose Cotransporter-2 Inhibitor مثبط نواقل الصوديوم والغلوكوز Glucagon-Like Peptide-1 Agonist ناهض الببتيد الشبيه بالغلوكاغون
+Dipeptidyl Peptidase-4 Inhibitor مثبط إنزيم DPP-4 Disease-Modifying Antirheumatic Drug دواء معدل لمسار الروماتيزم Inhaled Corticosteroid كورتيكوستيرويد استنشاقي Short-Acting Beta-Agonist موسع قصبات سريع المفعول
+Long-Acting Beta-Agonist موسع قصبات طويل المفعول Short-Acting Muscarinic Antagonist مضاد مسكاريني قصير المفعول Long-Acting Muscarinic Antagonist مضاد مسكاريني طويل المفعول Leukotriene Receptor Antagonist مضاد مستقبلات الليكوترين
+Intravenous Immunoglobulin غلوبيولين مناعي وريدي Tissue Plasminogen Activator منشط البلازمينوجين النسيجي

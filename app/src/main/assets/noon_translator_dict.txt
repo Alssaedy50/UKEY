@@ -1,4 +1,718 @@
-# نُون - القاموس الثنائي الشامل (أوفلاين) | FreeDict + القاموس الطبي واليومي
+# نُون - القاموس الثنائي الشامل (أوفلاين) | 88K+ مدخل + القاموس الطبي الشامل والاختصارات
+ketamine|كيتامين (مخدر ومسكن)
+propofol|بروبوفول (مخدر وريدي)
+lidocaine|ليدوكائين (مخدر موضعي ومضاد لاضطراب النظم)
+olanzapine|أولانزابين (مضاد ذهان)
+risperidone|ريسبيريدون (مضاد ذهان)
+haloperidol|هالوبيريدول (مضاد ذهان)
+sertraline|سيرترالين (مضاد اكتئاب SSRI)
+fluoxetine|فلوكستين (مضاد اكتئاب SSRI)
+midazolam|ميدازولام (مهدئ)
+lorazepam|لورازيبام (مهدئ ومضاد تشنجات)
+diazepam|ديازيبام (مهدئ ومضاد تشنجات)
+levetiracetam|ليفيتيراسيتام (مضاد للصرع)
+carbamazepine|كاربامازيبين (مضاد للصرع)
+valproate|فالبروات (مضاد للصرع)
+phenytoin|فينيتوين (مضاد للصرع)
+isoniazid|أيزونيازيد (علاج السل)
+rifampicin|ريفامبيسين (علاج السل)
+fluconazole|فلوكونازول (مضاد فطريات)
+clindamycin|كليندامايسين (مضاد حيوي)
+doxycycline|دوكسيسيكلين (مضاد حيوي تتراسيكلين)
+gentamicin|جنتاميسين (مضاد حيوي أمينوغليكوزيد)
+meropenem|ميروبينيم (مضاد حيوي واسع الطيف)
+vancomycin|فانكومايسين (مضاد حيوي لـ MRSA)
+metronidazole|ميترونيدازول (مضاد للبكتيريا اللاهوائية والطفيليات)
+levofloxacin|ليفوفلوكساسين (مضاد حيوي)
+ciprofloxacin|سيبروفلوكساسين (مضاد حيوي فلوروكينولون)
+cefazolin|سيفازولين (مضاد حيوي)
+ceftriaxone|سيفترياكسون (مضاد حيوي سيفالوسبورين)
+azithromycin|أزيثرومايسين (مضاد حيوي ماكروليد)
+amoxicillin|أموكسيسيلين (مضاد حيوي بنسليني)
+naloxone|نالوكسون (ترياق الجرعة الزائدة للأفيونات)
+tramadol|ترامادول (مسكن مركزي)
+fentanyl|فنتانيل (مسكن أفيوني قوي)
+naproxen|نابروكسين (مضاد التهاب ومسكن)
+diclofenac|ديكلوفيناك (مضاد التهاب ومسكن)
+ibuprofen|إيبوبروفين (مضاد التهاب ومسكن)
+paracetamol|باراسيتامول (مسكن وخافض حرارة)
+hydrocortisone|هيدروكورتيزون (كورتيزون)
+dexamethasone|ديكساميثازون (ستيرويد قوي)
+prednisolone|بريدنيزولون (ستيرويد مضاد التهاب)
+prednisone|بريدنيزون (ستيرويد مضاد التهاب)
+montelukast|مونتيلوكاست (علاج للربو والحساسية)
+budesonide|بوديسونيد (كورتيزون استنشاقي)
+ipratropium|إبراتروبيوم (موسع قصبات)
+albuterol|ألبوتيرول (موسع قصبات للربو)
+salbutamol|سالبوتامول (موسع قصبات للربو)
+metoclopramide|ميتوكلوبراميد (مضاد قيء ومنشط حركة المعدة)
+ondansetron|أوندانسيترون (مضاد للغثيان والقيء)
+pantoprazole|بانتوبرازول (مثبط مضخة البروتون)
+omeprazole|أوميبرازول (مثبط مضخة البروتون)
+levothyroxine|ليفوثيروكسين (هرمون الغدة الدرقية)
+dapagliflozin|داباغليفلوزين (مثبط SGLT2)
+empagliflozin|إمباغليفلوزين (مثبط SGLT2)
+glimepiride|غليميبيريد (خافض سكر)
+metformin|ميتفورمين (علاج السكري النوع الثاني)
+amiodarone|أميودارون (مضاد لاضطراب نظم القلب)
+digoxin|ديجوكسين (مقوي لعضلة القلب)
+spironolactone|سبيرونولاكتون (مدر بول حافظ للبوتاسيوم)
+hydrochlorothiazide|هيدروكلوروثيازيد (مدر بول ثيازيدي)
+furosemide|فوروسيميد (مدر بول عروي)
+atenolol|أتينولول (حاصر بيتا)
+propranolol|بروبرانولول (حاصر بيتا)
+carvedilol|كارفيديلول (حاصر بيتا وألفا)
+bisoprolol|بيسوبرولول (حاصر بيتا)
+metoprolol|ميتوبرولول (حاصر بيتا)
+diltiazem|ديلتيازيم (حاصر قنوات الكالسيوم)
+nifedipine|نيفيديبين (حاصر قنوات الكالسيوم)
+amlodipine|أملوديبين (حاصر قنوات الكالسيوم)
+valsartan|فالسارتان (حاصر مستقبلات الأنجيوتنسين)
+losartan|لوسارتان (حاصر مستقبلات الأنجيوتنسين)
+enalapril|إنالابريل (مثبط ACE للضغط)
+lisinopril|ليسينوبريل (مثبط ACE للضغط)
+rosuvastatin|روسوفاستاتين (خافض كوليسترول)
+atorvastatin|أتورفاستاتين (خافض كوليسترول)
+rivaroxaban|ريفاروكسابان (مضاد تخثر فموي)
+apixaban|أبيكسابان (مضاد تخثر فموي)
+enoxaparin|إينوكسابارين (هيبارين منخفض الوزن)
+heparin|هيبارين (مضاد تخثر)
+clopidogrel|كلوبيدوغريل (مضاد صفائح)
+hemangioma|ورم وعائي دموي
+lipoma|ورم شحمي حميد
+cellulitis|التهاب النسيج الخلوي
+otitis externa|التهاب الأذن الخارجية
+otitis media|التهاب الأذن الوسطى
+retinopathy|اعتلال الشبكية
+uveitis|التهاب العنبية
+kawasaki|مرض كاواساكي
+scarlet fever|الحمى القرمزية
+pertussis|السعال الديكي
+epiglottitis|التهاب لسان المزمار
+mastitis|التهاب الثدي
+menorrhagia|غزارة الطمث
+dysmenorrhea|عسر الطمث
+endometriosis|بطانة الرحم المهاجرة
+ectopic pregnancy|حمل خارج الرحم
+placental abruption|انفصال المشيمة المبكر
+placenta previa|المشيمة المنزاحة
+eclampsia|الارتعاج (تشنج الحمل)
+preeclampsia|تسمم الحمل (ما قبل الارتعاج)
+myopathy|اعتلال عضلي
+neuropathy|اعتلال الأعصاب الطرفية
+multiple sclerosis|التصلب المتعدد
+myasthenia gravis|الوهن العضلي الوبيل
+amyloidosis|الداء النشواني
+sarcoidosis|الساركويد
+scleroderma|تصلب الجلد
+pseudogout|النقرس الكاذب
+osteomyelitis|التهاب العظم والنقي
+hyperthyroidism|فرط نشاط الغدة الدرقية
+hashimoto|التهاب الدرقية لهاشيموتو
+graves disease|مرض غريفز (فرط الدرقية)
+addison disease|مرض أديسون (قصور الكظر)
+cushing syndrome|متلازمة كوشينغ
+pheochromocytoma|ورم القواتم الكظري
+nephritic syndrome|المتلازمة الالتهابية الكلوية
+nephrotic syndrome|المتلازمة الكلوية (النفروزية)
+hydronephrosis|استسقاء الكلية
+nephrolithiasis|حصوات الكلى
+pyelonephritis|التهاب الحويضة والكلية
+achalasia|تعذر الارتخاء المريئي
+crohn disease|مرض كرون
+celiac disease|الداء البطني (حساسية الغلوتين)
+intussusception|انغلاف الأمعاء
+diverticulitis|التهاب الرتوج القولونية
+pancreatitis|التهاب البنكرياس
+cholangitis|التهاب القنوات الصفراوية
+choledocholithiasis|حصوات القناة الصفراوية المشتركة
+cholelithiasis|حصوات المرارة
+cholecystitis|التهاب المرارة
+hypovolemic shock|صدمة نقص الحجم
+cardiogenic shock|صدمة قلبية المنشأ
+anaphylaxis|صدمة تحسسية شديدة
+septic shock|صدمة إنتانية
+hemolysis|انحلال الدم
+polycythemia|كثرة الحمر (ارتفاع كريات الدم الحمراء)
+pancytopenia|نقص جميع خلايا الدم
+thrombocytosis|ارتفاع الصفائح الدموية
+thrombocytopenia|نقص الصفائح الدموية
+neutropenia|نقص العدلات
+leukopenia|نقص كريات الدم البيضاء
+leukocytosis|ارتفاع كريات الدم البيضاء
+hyperuricemia|فرط حمض اليوريك بالدم
+hyperlipidemia|فرط دهون الدم
+hyperbilirubinemia|فرط بيليروبين الدم
+hyperglycemia|ارتفاع سكر الدم
+hypoglycemia|هبوط سكر الدم
+hypercalcemia|فرط كالسيوم الدم
+hypocalcemia|نقص كالسيوم الدم
+hyperkalemia|فرط بوتاسيوم الدم
+hypokalemia|نقص بوتاسيوم الدم
+hypernatremia|فرط صوديوم الدم
+hyponatremia|نقص صوديوم الدم
+alkalosis|قلاء الدم
+hypoxemia|نقص أكسجة الدم
+hypercapnia|فرط ثاني أكسيد الكربون بالدم
+bradypnea|بطء التنفس
+tachypnea|تسرع التنفس
+rhonchi|غطيط قصبي
+stridor|صرير تنفسي علوي
+exophthalmos|جحوظ العينين
+papilledema|وذمة حليمة العصب البصري
+miosis|تضيق حدقة العين
+mydriasis|توسع حدقة العين
+ptosis|تدلّي الجفن
+anosmia|فقدان حاسة الشم
+tinnitus|طنين الأذن
+photophobia|رهاب الضوء
+diplopia|ازدواج الرؤية
+nystagmus|رأرأة العين
+ataxia|ترنح وفقدان التوازن
+dysarthria|تلعثم وعسر النطق
+quadriplegia|شلل رباعي
+paraplegia|شلل سفلي
+hemiparesis|ضعف نصفي
+hemiplegia|شلل نصفي
+paresthesia|تنميل ووخز بالأطراف
+arthralgia|ألم مفصلي
+myalgia|ألم عضلي
+diaphoresis|تعرق غزير
+angioedema|وذمة وعائية
+urticaria|شرى (حساسية جلدية)
+erythema|احمرار الجلد
+epistaxis|رعاف (نزيف الأنف)
+ecchymosis|كدمة دموية واسعة
+purpura|فرفرية جلدية
+petechiae|حبرات دموية نقطية بالجلد
+lymphadenopathy|تضخم العقد اللمفاوية
+splenomegaly|تضخم الطحال
+hepatomegaly|تضخم الكبد
+ascites|استسقاء البطن
+azotemia|ارتفاع اليوريا والكرياتينين بالدم
+pyuria|بيلة قيحية
+proteinuria|بيلة بروتينية
+hematuria|بيلة دموية
+dysuria|حرقة وألم عند التبول
+nocturia|التبول الليلي المتكرر
+anuria|انقطاع البول
+oliguria|قلة إدرار البول
+polyphagia|فرط الأكل / الجوع الشديد
+polydipsia|العطش الشديد
+polyuria|كثرة التبول
+cachexia|دنف وهزال شديد
+odynophagia|ألم عند البلع
+dysphagia|صعوبة البلع
+steatorrhea|إسهال دهني
+hematochezia|نزيف دموي أحمر مع البراز
+melena|براز أسود زفتي (نزيف علوي)
+hematemesis|قيء دموي
+hemoptysis|نفث الدم مع السعال
+teratogen|عامل مشوّه للأجنة
+amniotic fluid|السائل الأمنيوسي
+umbilical cord|الحبل السري
+neural crest|العرف العصبي
+megakaryocyte|خلية نواء (منتجة للصفائح)
+reticulocyte|خلية شبكية
+thrombocyte|صفيحة دموية
+erythrocyte|كرية دم حمراء
+monocyte|خلية وحيدة
+basophil|خلية قعدة
+eosinophil|خلية حمضة
+neutrophil|خلية عدلة
+fibroblast|خلية ليفية
+chondrocyte|خلية غضروفية
+osteoclast|خلية هادمة للعظم
+parenchyma|البرنشيمة (النسيج الوظيفي)
+stroma|السدى الداعم
+mesothelium|النسيج المتوسطي
+endothelium|بطانة الأوعية الدموية
+glomerulus|الكبيبة الكلوية
+nephron|الوحدة الكلوية (نفرون)
+biliary|صفراوي
+sigmoid|القولون السيني
+cecum|الأعور
+duodenum|الاثني عشر
+omentum|الثرب
+peritoneum|غشاء الصفاق (البريتون)
+mediastinum|المنصف الصدري
+brachial plexus|الضفيرة العضدية
+sciatic nerve|العصب الوركي
+phrenic nerve|العصب الحجابي
+vagus nerve|العصب المبهم
+spinal cord|الحبل الشوكي
+corpus callosum|الجسم الثفني
+basal ganglia|العقد القاعدية
+amygdala|اللوزة الدماغية
+hippocampus|الحصين (مركز الذاكرة)
+midbrain|الدماغ المتوسط
+brainstem|جذع الدماغ
+pia mater|الأم الحنون
+arachnoid|الأم العنكبوتية
+dura mater|الأم الجافية
+meninges|السحايا
+tpa|منشط البلازمينوجين النسيجي (حالّ الخثرة) (Tissue Plasminogen Activator)
+intravenous immunoglobulin|غلوبيولين مناعي وريدي
+ivig|غلوبيولين مناعي وريدي (Intravenous Immunoglobulin)
+ltra|مضاد مستقبلات الليكوترين (Leukotriene Receptor Antagonist)
+lama|مضاد مسكاريني طويل المفعول (Long-Acting Muscarinic Antagonist)
+sama|مضاد مسكاريني قصير المفعول (Short-Acting Muscarinic Antagonist)
+long-acting beta-agonist|موسع قصبات طويل المفعول
+laba|موسع قصبات طويل المفعول (Long-Acting Beta-Agonist)
+short-acting beta-agonist|موسع قصبات سريع المفعول
+saba|موسع قصبات سريع المفعول (Short-Acting Beta-Agonist)
+inhaled corticosteroid|كورتيكوستيرويد استنشاقي
+ics|كورتيكوستيرويد استنشاقي (Inhaled Corticosteroid)
+dmard|دواء معدل لمسار الروماتيزم (Disease-Modifying Antirheumatic Drug)
+dpp4|مثبط إنزيم DPP-4 (Dipeptidyl Peptidase-4 Inhibitor)
+glp1|ناهض الببتيد الشبيه بالغلوكاغون (Glucagon-Like Peptide-1 Agonist)
+sglt2|مثبط نواقل الصوديوم والغلوكوز (Sodium-Glucose Cotransporter-2 Inhibitor)
+dapt|علاج مزدوج مضاد للصفائح (Dual Antiplatelet Therapy)
+doac|مضاد تخثر فموي مباشر (Direct Oral Anticoagulant)
+unfractionated heparin|هيبارين غير مجزأ
+ufh|هيبارين غير مجزأ (Unfractionated Heparin)
+lmwh|هيبارين منخفض الوزن الجزيئي (Low Molecular Weight Heparin)
+benzodiazepine|بنزوديازيبين (مهدئ)
+bzd|بنزوديازيبين (مهدئ) (Benzodiazepine)
+maoi|مثبط أكسيداز أحادي الأمين (Monoamine Oxidase Inhibitor)
+tricyclic antidepressant|مضاد اكتئاب ثلاثي الحلقات
+tca|مضاد اكتئاب ثلاثي الحلقات (Tricyclic Antidepressant)
+snri|مثبط استرداد السيروتونين والنورإبينفرين (Serotonin-Norepinephrine Reuptake Inhibitor)
+ssri|مثبط انتقائي لاسترداد السيروتونين (Selective Serotonin Reuptake Inhibitor)
+h2ra|حاصر مستقبلات الهيستامين H2 (Histamine-2 Receptor Antagonist)
+ppi|مثبط مضخة البروتون (Proton Pump Inhibitor)
+ccb|حاصر قنوات الكالسيوم (Calcium Channel Blocker)
+arb|حاصر مستقبلات الأنجيوتنسين (Angiotensin II Receptor Blocker)
+acei|مثبط الإنزيم المحول للأنجيوتنسين (Angiotensin-Converting Enzyme Inhibitor)
+nsaids|مضادات الالتهاب غير الستيرويدية (Non-Steroidal Anti-Inflammatory Drugs)
+nsaid|مضاد التهاب غير ستيرويدي (Non-Steroidal Anti-Inflammatory Drug)
+vldl|البروتين الدهني منخفض الكثافة جداً (Very Low-Density Lipoprotein)
+high-density lipoprotein|الكوليسترول النافع عالي الكثافة
+hdl|الكوليسترول النافع عالي الكثافة (High-Density Lipoprotein)
+low-density lipoprotein|الكوليسترول الضار منخفض الكثافة
+ldl|الكوليسترول الضار منخفض الكثافة (Low-Density Lipoprotein)
+bnp|الببتيد المدر للصوديوم الدماغي (Brain Natriuretic Peptide)
+creatine kinase-mb|إنزيم القلب CK-MB
+ckmb|إنزيم القلب CK-MB (Creatine Kinase-MB)
+gamma-glutamyl transferase|إنزيم GGT الكبدي
+ggt|إنزيم GGT الكبدي (Gamma-Glutamyl Transferase)
+alkaline phosphatase|الفوسفاتاز القلوي
+alanine aminotransferase|إنزيم الكبد ALT
+aspartate aminotransferase|إنزيم الكبد AST
+ast|إنزيم الكبد AST (Aspartate Aminotransferase)
+kft|اختبارات وظائف الكلى (Kidney Function Tests)
+rft|اختبارات وظائف الكلى (Renal Function Tests)
+lft|اختبارات وظائف الكبد (Liver Function Tests)
+cmp|لوحة الأيض الشاملة (Comprehensive Metabolic Panel)
+bmp|لوحة الأيض الأساسية (Basic Metabolic Panel)
+tnf|عامل نخر الورم (Tumor Necrosis Factor)
+mhc|معقد التوافق النسيجي الكبير (Major Histocompatibility Complex)
+immunoglobulin e|الغلوبيولين المناعي E
+ige|الغلوبيولين المناعي E (Immunoglobulin E)
+immunoglobulin a|الغلوبيولين المناعي A
+iga|الغلوبيولين المناعي A (Immunoglobulin A)
+immunoglobulin m|الغلوبيولين المناعي M
+igm|الغلوبيولين المناعي M (Immunoglobulin M)
+immunoglobulin g|الغلوبيولين المناعي G
+igg|الغلوبيولين المناعي G (Immunoglobulin G)
+elisa|المقايسة الامتصاصية المناعية للإنزيم (Enzyme-Linked Immunosorbent Assay)
+pcr|تفاعل البوليميراز المتسلسل (Polymerase Chain Reaction)
+rsv|الفيروس المخلوي التنفسي (Respiratory Syncytial Virus)
+human papillomavirus|فيروس الورم الحليمي البشري
+hpv|فيروس الورم الحليمي البشري (Human Papillomavirus)
+epstein-barr virus|فيروس إبشتاين بار
+ebv|فيروس إبشتاين بار (Epstein-Barr Virus)
+cytomegalovirus|الفيروس المضخم للخلايا
+cmv|الفيروس المضخم للخلايا (Cytomegalovirus)
+varicella-zoster virus|فيروس الجدري المائي والحزام الناري
+vzv|فيروس الجدري المائي والحزام الناري (Varicella-Zoster Virus)
+hsv|فيروس الهربس البسيط (Herpes Simplex Virus)
+hiv|فيروس نقص المناعة البشرية (Human Immunodeficiency Virus)
+extended-spectrum beta-lactamase|إنزيمات بيتا لاكتاماز واسعة الطيف
+esbl|إنزيمات بيتا لاكتاماز واسعة الطيف (Extended-Spectrum Beta-Lactamase)
+vancomycin-resistant enterococci|المكورات المعوية المقاومة للفانكومايسين
+vre|المكورات المعوية المقاومة للفانكومايسين (Vancomycin-Resistant Enterococci)
+mrsa|المكورات العنقودية المقاومة للميثيسيلين (Methicillin-Resistant Staphylococcus Aureus)
+abx|مضادات حيوية (Antibiotics)
+ttnb|تسرع التنفس العابر لحديثي الولادة (Transient Tachypnea of the Newborn)
+rds|متلازمة الضائقة التنفسية (Respiratory Distress Syndrome)
+necrotizing enterocolitis|التهاب الأمعاء والقولون الناخر
+nec|التهاب الأمعاء والقولون الناخر (Necrotizing Enterocolitis)
+sids|متلازمة موت الرضيع المفاجئ (Sudden Infant Death Syndrome)
+ors|محلول الإرواء الفموي (Oral Rehydration Solution)
+mmr|لقاح الحصبة والنكاف والحصبة الألمانية (Measles Mumps Rubella Vaccine)
+bcg|لقاح السل (Bacillus Calmette-Guerin Vaccine)
+apgar|مقياس أبغار لحديثي الولادة (Appearance Pulse Grimace Activity Respiration)
+transvaginal ultrasound|سونار مهبلي
+tvus|سونار مهبلي (Transvaginal Ultrasound)
+non-stress test|اختبار عدم الإجهاد للجنين
+nst|اختبار عدم الإجهاد للجنين (Non-Stress Test)
+cardiotocography|تخطيط قلب الجنين وتقلصات الرحم
+ctg|تخطيط قلب الجنين وتقلصات الرحم (Cardiotocography)
+hrt|العلاج بالهرمونات البديلة (Hormone Replacement Therapy)
+ocp|حبوب منع الحمل الفموية (Oral Contraceptive Pill)
+intrauterine device|اللولب الرحمي
+sti|عدوى منقولة جنسياً (Sexually Transmitted Infection)
+hellp|متلازمة هيلب في الحمل (Hemolysis Elevated Liver Enzymes Low Platelets)
+iufd|وفاة الجنين داخل الرحم (Intrauterine Fetal Demise)
+iugr|تأخر النمو داخل الرحم (Intrauterine Growth Restriction)
+pprom|تمزق الأغشية المبكر قبل الأوان (Preterm Premature Rupture of Membranes)
+antepartum hemorrhage|نزيف ما قبل الولادة
+aph|نزيف ما قبل الولادة (Antepartum Hemorrhage)
+postpartum hemorrhage|نزيف ما بعد الولادة
+pph|نزيف ما بعد الولادة (Postpartum Hemorrhage)
+vbac|ولادة طبيعية بعد قيصرية (Vaginal Birth After Cesarean)
+lscs|عملية قيصرية سفلية (Lower Segment Cesarean Section)
+svd|ولادة طبيعية مهبلية (Spontaneous Vaginal Delivery)
+edd|تاريخ الولادة المتوقع (Estimated Date of Delivery)
+lmp|تاريخ آخر دورة شهرية (Last Menstrual Period)
+obgyn|النساء والتوليد (Obstetrics and Gynecology)
+cts|متلازمة النفق الرسغي (Carpal Tunnel Syndrome)
+avascular necrosis|النخر اللاوعائي للعظم
+avn|النخر اللاوعائي للعظم (Avascular Necrosis)
+tkr|استبدال مفصل الركبة بالكامل (Total Knee Replacement)
+thr|استبدال مفصل الورك بالكامل (Total Hip Replacement)
+orif|الرد المفتوح والتثبيت الداخلي للكسور (Open Reduction Internal Fixation)
+lcl|الرباط الجانبي الوحشي (Lateral Collateral Ligament)
+mcl|الرباط الجانبي الإنسي (Medial Collateral Ligament)
+pcl|الرباط الصليبي الخلفي (Posterior Cruciate Ligament)
+musculoskeletal system|الجهاز العضلي الهيكلي
+msk|الجهاز العضلي الهيكلي (Musculoskeletal System)
+hla|مستضد الكريات البيضاء البشري (Human Leukocyte Antigen)
+dsdna|أضداد الحمض النووي ثنائي السلسلة (Anti-Double Stranded DNA)
+anca|الأجسام المضادة لسيتوبلازم العدلات (Anti-Neutrophil Cytoplasmic Antibody)
+sle|الذئبة الحمامية الجهازية (Systemic Lupus Erythematosus)
+moca|تقييم مونتريال المعرفي (Montreal Cognitive Assessment)
+mmse|فحص الحالة العقلية المصغر (Mini-Mental State Examination)
+electroconvulsive therapy|العلاج بالصدمات الكهربائية
+ect|العلاج بالصدمات الكهربائية (Electroconvulsive Therapy)
+bpd|اضطراب الشخصية الحدية (Borderline Personality Disorder)
+adhd|اضطراب فرط الحركة وتشتت الانتباه (Attention-Deficit Hyperactivity Disorder)
+ptsd|اضطراب ما بعد الصدمة (Post-Traumatic Stress Disorder)
+obsessive-compulsive disorder|اضطراب الوسواس القهري
+ocd|اضطراب الوسواس القهري (Obsessive-Compulsive Disorder)
+mdd|اضطراب الاكتئاب الشديد (Major Depressive Disorder)
+lmn|العصبون الحركي السفلي (Lower Motor Neuron)
+umn|العصبون الحركي العلوي (Upper Motor Neuron)
+dtr|منعكسات الأوتار العميقة (Deep Tendon Reflexes)
+diffusion-weighted imaging|التصوير الموزون بالانتشار
+dwi|التصوير الموزون بالانتشار (Diffusion-Weighted Imaging)
+mra|تصوير الأوعية بالرنين المغناطيسي (Magnetic Resonance Angiography)
+mri|التصوير بالرنين المغناطيسي (Magnetic Resonance Imaging)
+cta|تصوير الأوعية المقطعي (Computed Tomography Angiography)
+ncs|دراسة توصيل الأعصاب (Nerve Conduction Study)
+emg|تخطيط كهربائية العضل (Electromyography)
+guillain-barre syndrome|متلازمة غيلان باريه
+gbs|متلازمة غيلان باريه (Guillain-Barre Syndrome)
+als|التصلب الجانبي الضموري (Amyotrophic Lateral Sclerosis)
+tbi|إصابة الدماغ الرضية (Traumatic Brain Injury)
+epidural hematoma|ورم دموي فوق الجافية
+edh|ورم دموي فوق الجافية (Epidural Hematoma)
+subdural hematoma|ورم دموي تحت الجافية
+sdh|ورم دموي تحت الجافية (Subdural Hematoma)
+subarachnoid hemorrhage|نزيف تحت العنكبوتية
+sah|نزيف تحت العنكبوتية (Subarachnoid Hemorrhage)
+intracerebral hemorrhage|نزيف داخل الدماغ
+ich|نزيف داخل الدماغ (Intracerebral Hemorrhage)
+tia|نوبة إقفارية عابرة (Transient Ischemic Attack)
+cerebrovascular accident|سكتة دماغية
+cva|سكتة دماغية (Cerebrovascular Accident)
+intracranial pressure|الضغط داخل القحف
+icp|الضغط داخل القحف (Intracranial Pressure)
+cerebrospinal fluid|السائل الدماغي الشوكي
+csf|السائل الدماغي الشوكي (Cerebrospinal Fluid)
+pns|الجهاز العصبي الطرفي (Peripheral Nervous System)
+cns|الجهاز العصبي المركزي (Central Nervous System)
+tibc|السعة الكلية لربط الحديد (Total Iron Binding Capacity)
+lactate dehydrogenase|نازعة هيدروجين اللاكتات
+ldh|نازعة هيدروجين اللاكتات (Lactate Dehydrogenase)
+prostate-specific antigen|المستضد النوعي للبروستاتا
+psa|المستضد النوعي للبروستاتا (Prostate-Specific Antigen)
+alpha-fetoprotein|ألفا فيتوبروتين
+afp|ألفا فيتوبروتين (Alpha-Fetoprotein)
+carcinoembryonic antigen|المستضد السرطاني المضغي
+cea|المستضد السرطاني المضغي (Carcinoembryonic Antigen)
+tnm|تصنيف مراحل الأورام (Tumor Node Metastasis Staging)
+bmt|زراعة نخاع العظم (Bone Marrow Transplant)
+ffp|بلازما طازجة مجمدة (Fresh Frozen Plasma)
+prbc|كريات دم حمراء مكدسة (Packed Red Blood Cells)
+myelodysplastic syndrome|متلازمة خلل التنسج النخاعي
+mds|متلازمة خلل التنسج النخاعي (Myelodysplastic Syndrome)
+mgus|اعتلال غامائي وحيد النسيلة (Monoclonal Gammopathy of Undetermined Significance)
+non-hodgkin lymphoma|لمفوما اللاهودجكن
+nhl|لمفوما اللاهودجكن (Non-Hodgkin Lymphoma)
+cll|ابيضاض الدم اللمفاوي المزمن (Chronic Lymphocytic Leukemia)
+cml|ابيضاض الدم النخاعي المزمن (Chronic Myeloid Leukemia)
+aml|ابيضاض الدم النخاعي الحاد (Acute Myeloid Leukemia)
+scd|فقر الدم المنجلي (Sickle Cell Disease)
+glucose-6-phosphate dehydrogenase|نقص إنزيم G6PD (التفول)
+g6pd|نقص إنزيم G6PD (التفول) (Glucose-6-Phosphate Dehydrogenase)
+vwd|مرض فون ويلبراند (Von Willebrand Disease)
+hus|متلازمة انحلال الدم اليوريمية (Hemolytic Uremic Syndrome)
+ttp|فرفرية نقص الصفيحات الخثارية (Thrombotic Thrombocytopenic Purpura)
+itp|فرفرية نقص الصفيحات المناعية (Immune Thrombocytopenic Purpura)
+dic|التخثر المنتشر داخل الأوعية (Disseminated Intravascular Coagulation)
+inr|النسبة المعيارية الدولية للتخثر (International Normalized Ratio)
+aptt|زمن الثرومبوبلاستين الجزئي المنشط (Activated Partial Thromboplastin Time)
+c-reactive protein|البروتين التفاعلي C
+crp|البروتين التفاعلي C (C-Reactive Protein)
+esr|سرعة ترسب الدم (Erythrocyte Sedimentation Rate)
+anc|العد المطلق للعدلات (Absolute Neutrophil Count)
+plt|الصفائح الدموية (Platelets)
+rdw|عرض توزيع كريات الدم الحمراء (Red Cell Distribution Width)
+mchc|تركيز هيموغلوبين الكرية (Mean Corpuscular Hemoglobin Concentration)
+mch|متوسط هيموغلوبين الكرية (Mean Corpuscular Hemoglobin)
+mcv|متوسط حجم الكرية الحمراء (Mean Corpuscular Volume)
+hematocrit|الهيماتوكريت
+hct|الهيماتوكريت (Hematocrit)
+hgb|الهيموغلوبين (Hemoglobin)
+wbc|كرية دم بيضاء (White Blood Cell)
+rbc|كرية دم حمراء (Red Blood Cell)
+fbc|صورة الدم الكاملة (Full Blood Count)
+cbc|تعداد الدم الكامل (Complete Blood Count)
+dexa|فحص كثافة العظام (Dual-Energy X-Ray Absorptiometry)
+cah|فرط تنسج الكظر الخلقي (Congenital Adrenal Hyperplasia)
+pcos|متلازمة تكيس المبايض (Polycystic Ovary Syndrome)
+hcg|هرمون الحمل (Human Chorionic Gonadotropin)
+fsh|الهرمون المنبه للجريب (Follicle Stimulating Hormone)
+antidiuretic hormone|الهرمون المضاد لإدرار البول
+adrenocorticotropic hormone|الهرمون الموجه لقشر الكظر
+parathyroid hormone|هرمون جارات الدرقية
+pth|هرمون جارات الدرقية (Parathyroid Hormone)
+free thyroxine|هرمون T4 الحر
+ft4|هرمون T4 الحر (Free Thyroxine)
+free triiodothyronine|هرمون T3 الحر
+ft3|هرمون T3 الحر (Free Triiodothyronine)
+tsh|الهرمون المنبه للغدة الدرقية (Thyroid Stimulating Hormone)
+ogtt|اختبار تحمل الغلوكوز الفموي (Oral Glucose Tolerance Test)
+rbs|سكر الدم العشوائي (Random Blood Sugar)
+fbs|سكر الدم الصائم (Fasting Blood Sugar)
+hemoglobin a1c|الهيموغلوبين السكري التراكمي
+hba1c|الهيموغلوبين السكري التراكمي (Hemoglobin A1c)
+hhs|حالة فرط الأسمولية وفرط سكر الدم (Hyperosmolar Hyperglycemic State)
+diabetic ketoacidosis|الحماض الكيتوني السكري
+dka|الحماض الكيتوني السكري (Diabetic Ketoacidosis)
+gdm|سكري الحمل (Gestational Diabetes Mellitus)
+t2dm|السكري من النوع الثاني (Type 2 Diabetes Mellitus)
+t1dm|السكري من النوع الأول (Type 1 Diabetes Mellitus)
+diabetes mellitus|داء السكري
+dm|داء السكري (Diabetes Mellitus)
+voiding cystourethrogram|تصوير المثانة والإحليل الإفراغي
+vcug|تصوير المثانة والإحليل الإفراغي (Voiding Cystourethrogram)
+kub|أشعة الكلى والحالبين والمثانة (Kidneys Ureters Bladder X-Ray)
+egfr|معدل الترشيح الكبيبي المقدر (Estimated Glomerular Filtration Rate)
+gfr|معدل الترشيح الكبيبي (Glomerular Filtration Rate)
+eswl|تفتيت الحصوات بالموجات الصادمة (Extracorporeal Shock Wave Lithotripsy)
+turp|استئصال البروستاتا عبر الإحليل (Transurethral Resection of Prostate)
+luts|أعراض المسالك البولية السفلية (Lower Urinary Tract Symptoms)
+bph|تضخم البروستاتا الحميد (Benign Prostatic Hyperplasia)
+siadh|متلازمة الإفراز غير الملائم لهرمون ADH (Syndrome of Inappropriate Antidiuretic Hormone)
+rta|الحماض الأنبوبي الكلوي (Renal Tubular Acidosis)
+adpkd|تكيس الكلى الوراثي السائد (Autosomal Dominant Polycystic Kidney Disease)
+pkd|مرض الكلى متعددة الكيسات (Polycystic Kidney Disease)
+mcd|مرض التغير الطفيف الكلوي (Minimal Change Disease)
+fsgs|تصلب الكبيبات البؤري القطعي (Focal Segmental Glomerulosclerosis)
+rpgn|التهاب كبيبات الكلى السريع التطور (Rapidly Progressive Glomerulonephritis)
+glomerulonephritis|التهاب كبيبات الكلى
+gn|التهاب كبيبات الكلى (Glomerulonephritis)
+uti|التهاب المسالك البولية (Urinary Tract Infection)
+esrd|الفشل الكلوي النهائي (End-Stage Renal Disease)
+ckd|مرض الكلى المزمن (Chronic Kidney Disease)
+aki|إصابة الكلى الحادة (Acute Kidney Injury)
+llq|الربع السفلي الأيسر للبطن (Left Lower Quadrant)
+rlq|الربع السفلي الأيمن للبطن (Right Lower Quadrant)
+luq|الربع العلوي الأيسر للبطن (Left Upper Quadrant)
+ruq|الربع العلوي الأيمن للبطن (Right Upper Quadrant)
+tpn|التغذية الوريدية الكاملة (Total Parenteral Nutrition)
+nasogastric tube|أنبوب أنفي معدي
+ngt|أنبوب أنفي معدي (Nasogastric Tube)
+esophagogastroduodenoscopy|تنظير المريء والمعدة والاثني عشر
+egd|تنظير المريء والمعدة والاثني عشر (Esophagogastroduodenoscopy)
+mrcp|تصوير القنوات الصفراوية بالرنين (Magnetic Resonance Cholangiopancreatography)
+ercp|تنظير القنوات الصفراوية والبنكرياس (Endoscopic Retrograde Cholangiopancreatography)
+sbp|التهاب الصفاق البكتيري العفوي (Spontaneous Bacterial Peritonitis)
+hav|فيروس التهاب الكبد أ (Hepatitis A Virus)
+hcv|فيروس التهاب الكبد ج (Hepatitis C Virus)
+hbv|فيروس التهاب الكبد ب (Hepatitis B Virus)
+hepatocellular carcinoma|سرطان الخلايا الكبدية
+hcc|سرطان الخلايا الكبدية (Hepatocellular Carcinoma)
+non-alcoholic steatohepatitis|التهاب الكبد الدهني غير الكحولي
+nafld|مرض الكبد الدهني غير الكحولي (Non-Alcoholic Fatty Liver Disease)
+cld|مرض الكبد المزمن (Chronic Liver Disease)
+ulcerative colitis|التهاب القولون التقرحي
+ibs|متلازمة القولون العصبي (Irritable Bowel Syndrome)
+ibd|مرض الأمعاء الالتهابي (Inflammatory Bowel Disease)
+pud|مرض القرحة الهضمية (Peptic Ulcer Disease)
+gerd|مرض الارتجاع المعدي المريئي (Gastroesophageal Reflux Disease)
+lgib|نزيف الجهاز الهضمي السفلي (Lower Gastrointestinal Bleeding)
+ugib|نزيف الجهاز الهضمي العلوي (Upper Gastrointestinal Bleeding)
+gastrointestinal tract|الجهاز الهضمي
+chest x-ray|أشعة سينية للصدر
+cxr|أشعة سينية للصدر (Chest X-Ray)
+bronchoalveolar lavage|غسيل قصبي سنخي
+bal|غسيل قصبي سنخي (Bronchoalveolar Lavage)
+endotracheal tube|أنبوب رغامي
+ett|أنبوب رغامي (Endotracheal Tube)
+bipap|ضغط مجرى الهواء الإيجابي ثنائي المستوى (Bilevel Positive Airway Pressure)
+cpap|ضغط مجرى الهواء الإيجابي المستمر (Continuous Positive Airway Pressure)
+vbg|غازات الدم الوريدي (Venous Blood Gas)
+abg|غازات الدم الشرياني (Arterial Blood Gas)
+dlco|سعة انتشار أول أكسيد الكربون (Diffusing Capacity for Carbon Monoxide)
+tlc|السعة الرئوية الكلية (Total Lung Capacity)
+fvc|السعة الحيوية القسرية (Forced Vital Capacity)
+fev1|حجم الزفير القسري في الثانية الأولى (Forced Expiratory Volume in 1 Second)
+pft|اختبار وظائف الرئة (Pulmonary Function Test)
+ptx|استرواح الصدر (Pneumothorax)
+cystic fibrosis|التليف الكيسي
+osa|انقطاع النفس الانسدادي النومي (Obstructive Sleep Apnea)
+ipf|التليف الرئوي مجهول السبب (Idiopathic Pulmonary Fibrosis)
+ild|مرض الرئة الخلالي (Interstitial Lung Disease)
+ards|متلازمة الضائقة التنفسية الحادة (Acute Respiratory Distress Syndrome)
+tb|مرض السل (Tuberculosis)
+pna|التهاب رئوي (Pneumonia)
+copd|مرض الانسداد الرئوي المزمن (Chronic Obstructive Pulmonary Disease)
+pnd|ضيق التنفس الليلي الانتيابي (Paroxysmal Nocturnal Dyspnea)
+restrictive cardiomyopathy|اعتلال عضلة القلب المقيد
+rcm|اعتلال عضلة القلب المقيد (Restrictive Cardiomyopathy)
+hypertrophic cardiomyopathy|اعتلال عضلة القلب الضخامي
+hcm|اعتلال عضلة القلب الضخامي (Hypertrophic Cardiomyopathy)
+dilated cardiomyopathy|اعتلال عضلة القلب التوسعي
+dcm|اعتلال عضلة القلب التوسعي (Dilated Cardiomyopathy)
+rhd|مرض القلب الروماتيزمي (Rheumatic Heart Disease)
+tof|رباعية فالو (Tetralogy of Fallot)
+vsd|عيب الحاجز البطيني (Ventricular Septal Defect)
+asd|عيب الحاجز الأذيني (Atrial Septal Defect)
+pda|القناة الشريانية السالكة (Patent Ductus Arteriosus)
+svc|الوريد الأجوف العلوي (Superior Vena Cava)
+ivc|الوريد الأجوف السفلي (Inferior Vena Cava)
+lae|توسع الأذين الأيسر (Left Atrial Enlargement)
+rvh|تضخم البطين الأيمن (Right Ventricular Hypertrophy)
+lvh|تضخم البطين الأيسر (Left Ventricular Hypertrophy)
+lcx|الشريان المنعطف الأيسر (Left Circumflex Artery)
+implantable cardioverter-defibrillator|جهاز إزالة الرجفان المزروع
+icd|جهاز إزالة الرجفان المزروع (Implantable Cardioverter-Defibrillator)
+ptca|توسيع الشريان التاجي بالبالون (Percutaneous Transluminal Coronary Angioplasty)
+pci|القسطرة التاجية التداخلية (Percutaneous Coronary Intervention)
+cabg|جراحة مجازة الشريان التاجي (Coronary Artery Bypass Grafting)
+pvd|مرض الأوعية الدموية الطرفية (Peripheral Vascular Disease)
+dvt|تجلط الأوردة العميقة (Deep Vein Thrombosis)
+venous thromboembolism|الانصمام الخثاري الوريدي
+vte|الانصمام الخثاري الوريدي (Venous Thromboembolism)
+mvp|تدلّي الصمام التاجي (Mitral Valve Prolapse)
+lqts|متلازمة تطاول موجة QT (Long QT Syndrome)
+wolff-parkinson-white syndrome|متلازمة وولف باركنسون وايت
+wpw|متلازمة وولف باركنسون وايت (Wolff-Parkinson-White Syndrome)
+atrioventricular block|إحصار أذيني بطيني
+avb|إحصار أذيني بطيني (Atrioventricular Block)
+rbbb|إحصار الحزمة اليمنى (Right Bundle Branch Block)
+lbbb|إحصار الحزمة اليسرى (Left Bundle Branch Block)
+pac|انقباض أذيني مبكر (Premature Atrial Contraction)
+ventricular fibrillation|الرجفان البطيني
+vfib|الرجفان البطيني (Ventricular Fibrillation)
+ventricular tachycardia|تسرع القلب البطيني
+vtach|تسرع القلب البطيني (Ventricular Tachycardia)
+psvt|تسرع القلب فوق البطيني الانتيابي (Paroxysmal Supraventricular Tachycardia)
+supraventricular tachycardia|تسرع القلب فوق البطيني
+svt|تسرع القلب فوق البطيني (Supraventricular Tachycardia)
+atrial flutter|الرفرفة الأذينية
+aflutter|الرفرفة الأذينية (Atrial Flutter)
+afib|الرجفان الأذيني (Atrial Fibrillation)
+htn|ارتفاع ضغط الدم (Hypertension)
+hfpef|فشل القلب مع كسر قذفي محفوظ (Heart Failure with Preserved Ejection Fraction)
+hfref|فشل القلب مع انخفاض الكسر القذفي (Heart Failure with Reduced Ejection Fraction)
+hf|فشل القلب (Heart Failure)
+chf|فشل القلب الاحتقاني (Congestive Heart Failure)
+ihd|مرض القلب الإقفاري (Ischemic Heart Disease)
+nstemi|احتشاء عضلة القلب بدون ارتفاع ST (Non-ST-Elevation Myocardial Infarction)
+stemi|احتشاء عضلة القلب مع ارتفاع ST (ST-Elevation Myocardial Infarction)
+jvp|ضغط الوريد الوداجي (Jugular Venous Pressure)
+cvp|الضغط الوريدي المركزي (Central Venous Pressure)
+svr|المقاومة الوعائية الجهازية (Systemic Vascular Resistance)
+lvef|الكسر القذفي للبطين الأيسر (Left Ventricular Ejection Fraction)
+ef|الكسر القذفي (Ejection Fraction)
+transesophageal echocardiogram|تخطيط صدى القلب عبر المريء
+transthoracic echocardiogram|تخطيط صدى القلب عبر الصدر
+tte|تخطيط صدى القلب عبر الصدر (Transthoracic Echocardiogram)
+ekg|تخطيط كهربائية القلب (Electrocardiogram)
+ecg|تخطيط كهربائية القلب (Electrocardiogram)
+fio2|نسبة الأكسجين المستنشق (Fraction of Inspired Oxygen)
+oxygen saturation|تشبع الأكسجين في الدم
+spo2|تشبع الأكسجين في الدم (Oxygen Saturation)
+respiratory rate|معدل التنفس
+rr|معدل التنفس (Respiratory Rate)
+hr|معدل ضربات القلب (Heart Rate)
+d5ns|دكستروز 5% في محلول ملحي (Dextrose 5% in Normal Saline)
+d5w|دكستروز 5% في الماء (Dextrose 5% in Water)
+ringer lactate|محلول رينغر لاكتات
+rl|محلول رينغر لاكتات (Ringer Lactate)
+normal saline|محلول ملحي طبيعي
+ns|محلول ملحي طبيعي (Normal Saline)
+q12h|كل 12 ساعة (Every 12 Hours)
+q8h|كل 8 ساعات (Every 8 Hours)
+q6h|كل 6 ساعات (Every 6 Hours)
+q4h|كل 4 ساعات (Every 4 Hours)
+at bedtime|قبل النوم
+qhs|قبل النوم (At Bedtime)
+qid|أربع مرات يومياً (Four Times Daily)
+once daily|مرة واحدة يومياً
+qd|مرة واحدة يومياً (Once Daily)
+npo|صيام تام عن الفم (Nil Per Os (Nothing by Mouth))
+intravenous push|حقن وريدي مباشر
+ivp|حقن وريدي مباشر (Intravenous Push)
+intravenous fluids|سوائل وريدية
+ivf|سوائل وريدية (Intravenous Fluids)
+inh|استنشاق (Inhalation)
+per vaginam|عن طريق المهبل
+pv|عن طريق المهبل (Per Vaginam)
+per rectum|عن طريق المستقيم
+sublingual|تحت اللسان
+sl|تحت اللسان (Sublingual)
+sq|تحت الجلد (Subcutaneous)
+im|عضلي (Intramuscular)
+per os|عن طريق الفم
+doa|متوفى عند الوصول (Dead on Arrival)
+dni|عدم التنبيب (Do Not Intubate)
+dnr|عدم الإنعاش (Do Not Resuscitate)
+nka|لا توجد حساسية معروفة (No Known Allergies)
+nkda|لا توجد حساسية دوائية معروفة (No Known Drug Allergies)
+nad|لا يوجد ضائقة حادة (No Acute Distress)
+wnl|ضمن الحدود الطبيعية (Within Normal Limits)
+picu|وحدة العناية المركزة للأطفال (Pediatric Intensive Care Unit)
+nicu|وحدة العناية المركزة لحديثي الولادة (Neonatal Intensive Care Unit)
+ccu|وحدة العناية القلبية (Coronary Care Unit)
+icu|وحدة العناية المركزة (Intensive Care Unit)
+inpatient department|قسم التنويم الداخلي
+ipd|قسم التنويم الداخلي (Inpatient Department)
+outpatient department|قسم العيادات الخارجية
+opd|قسم العيادات الخارجية (Outpatient Department)
+atls|دعم الحياة المتقدم للإصابات (Advanced Trauma Life Support)
+acls|دعم الحياة القلبي المتقدم (Advanced Cardiac Life Support)
+bls|دعم الحياة الأساسي (Basic Life Support)
+cardiopulmonary resuscitation|الإنعاش القلبي الرئوي
+abcde|بروتوكول التقييم الإسعافي الأولي (Airway Breathing Circulation Disability Exposure)
+sbar|نموذج التسليم السريري (Situation Background Assessment Recommendation)
+bsa|مساحة سطح الجسم (Body Surface Area)
+bmi|مؤشر كتلة الجسم (Body Mass Index)
+gcs|مقياس غلاسكو للغيبوبة (Glasgow Coma Scale)
+loc|فقدان الوعي (Loss of Consciousness)
+vs|العلامات الحيوية (Vital Signs)
+cx|مزرعة جرثومية (Culture)
+bx|خزعة نسيجية (Biopsy)
+fx|كسر عظمي (Fracture)
+px|الإنذار السريري / مآل المرض (Prognosis)
+sx|الأعراض السريرية (Symptoms)
+rx|العلاج / الوصفة الطبية (Treatment)
+ros|مراجعة أجهزة الجسم (Review of Systems)
+social history|التاريخ الاجتماعي
+shx|التاريخ الاجتماعي (Social History)
+family history|التاريخ العائلي
+fhx|التاريخ العائلي (Family History)
+psh|التاريخ الجراحي السابق (Past Surgical History)
+pmh|التاريخ الطبي السابق (Past Medical History)
+hpi|تاريخ المرض الحالي (History of Present Illness)
+hx|التاريخ المرضي (History)
+ddx|التشخيص التفريقي (Differential Diagnosis)
+dx|التشخيص (Diagnosis)
 hello|مرحباً
 hi|أهلاً
 welcome|أهلاً وسهلاً
@@ -820,9 +1534,9 @@ police|شرطة
 soldier|جندي
 society|مجتمع
 community|مجتمع محلي
-culture|ثقافة
+culture|مزرعة جرثومية
 tradition|تقليد
-history|تاريخ
+history|التاريخ المرضي
 religion|دين
 language|لغة
 country|دولة / بلد
@@ -1297,7 +2011,7 @@ fluid|سائل
 blood|دم
 plasma|بلازما
 serum|مصل الدم
-hemoglobin|هيموغلوبين
+hemoglobin|الهيموغلوبين
 platelet|صفيحة دموية
 antibody|جسم مضاد
 antigen|مستضد
@@ -1398,7 +2112,7 @@ hypoxia|نقص الأكسجة
 asthma|ربو
 pneumonia|التهاب رئوي
 bronchitis|التهاب الشعب الهوائية
-tuberculosis|السل
+tuberculosis|مرض السل
 effusion|انصباب سائل
 pneumothorax|استرواح الصدر
 liver|كبد
@@ -1473,7 +2187,7 @@ itching|حكة
 swelling|تورم
 bruise|كدمة
 wound|جرح
-fracture|كسر عظم
+fracture|كسر عظمي
 sprain|التواء مفصل
 allergy|حساسية
 cancer|سرطان
@@ -1499,9 +2213,9 @@ parasite|طفيل
 pathogen|مسبب مرض
 immunity|مناعة
 vaccine|لقاح
-diagnosis|تشخيص
+diagnosis|التشخيص
 differential diagnosis|التشخيص التفريقي
-prognosis|الإنذار / مآل المرض
+prognosis|الإنذار السريري / مآل المرض
 etiology|مسببات المرض
 pathogenesis|الإمراضية
 epidemiology|علم الأوبئة
@@ -1511,7 +2225,7 @@ palpation|الجس
 percussion|القرع
 auscultation|التسمع بالسماعة
 vital signs|العلامات الحيوية
-biopsy|خزعة
+biopsy|خزعة نسيجية
 autopsy|تشريح الجثة
 screening|فحص مسحي
 imaging|تصوير طبي
@@ -1521,8 +2235,8 @@ electrocardiogram|تخطيط كهربائية القلب
 angiography|تصوير الأوعية
 catheterization|قسطرة
 endoscopy|تنظير
-treatment|علاج
-therapy|علاج
+treatment|العلاج / الوصفة الطبية
+therapy|العلاج
 medication|دواء
 drug|دواء / عقار
 prescription|وصفة طبية
@@ -2240,7 +2954,7 @@ a-line|اصطفّ، فستان ضيّق من الأعلى وواسع من
 a-ok|ممتاز
 a-one|ممتاز، من الدرجة الأولى
 aa|درجة الأستاذ المساعد في الفنون
-aaa|التوثيق والتفويض والمحاسبة
+aaa|تمدد الأبهر البطني (Abdominal Aortic Aneurysm)
 aaas|الرابطة الأمريكية لتقدّم العلم
 aadl|قاعدة لبناء أجهزة الكمبيوتر
 aal|آل - شجيرة من الهند
@@ -3125,7 +3839,7 @@ acetabular|التّجويف بشكل الفنجان في قاعدة عظمة
 acetabulum|التّجويف بشكل الفنجان في قاعدة عظمة
 acetal|الأسيتال - أيّ مركّب عضويّ تشكّل بإضافة
 acetaldehyde|الأسيتالديهيد - سائل قابل للذّوبان
-acetaminophen|أسيتامينوفين - مسكّن للألم
+acetaminophen|أسيتامينوفين (باراسيتامول)
 acetanilide|أسيتانيلايد - مركب يستخدم كمسكّن للألم
 acetarious|أسيتاريوس - يستخدم في السّلطات
 acetate|الآستات
@@ -3206,7 +3920,7 @@ acidness|الحموضة
 acidophile|الكائن الحيّ الذي يزدهر في بيئة حمضيّة
 acidophilic|الكائن الحيّ الذي يزدهر في بيئة حمضيّة
 acidophilous|الكائن الحيّ الذي يزدهر في بيئة حمضيّة
-acidosis|الحماض
+acidosis|حماض الدم
 acids|الأحماض
 acidulate|حمّض، يحمّض
 acidulated|حمضيّ
@@ -3232,7 +3946,7 @@ acknowledges|يقرّ
 acknowledging|الإقرار
 acknowledgment|الاعتراف
 acknowledgments|الاعترافات
-acl|قائمة تحكم في الدخول
+acl|الرباط الصليبي الأمامي (Anterior Cruciate Ligament)
 aclinic|بلا ميلان، بلا ميل
 aclu|اتحاد الحريات المدنية الأمريكيّ
 acm|مادّة تحتوي على أسبستوس
@@ -3349,7 +4063,7 @@ acrolein|مادّة الـ أكرولين
 acrolith|تمثال حجري
 acromegalia|تضخّم عضام اليد والقدمين
 acromegalic|متضخّم - عادة متعلقة بعظام الأطراف
-acromegaly|تضخّم عضام اليد والقدمين
+acromegaly|ضخامة الأطراف
 acromial|متعلق بعظمة الكتف
 acromion|عظمة الكتف
 acronyc|ليلي، قمري، مسائي
@@ -3369,7 +4083,7 @@ acrotism|انعدام النبض أو ضعفه
 acrylate|أكريليت
 acrylic|أكريلي
 acrylonitrile|أكريلونتريل (نيتريل غير مشبع)
-acs|الجمعيّة العربيّة للكمبيوتر
+acs|متلازمة الشريان التاجي الحادة (Acute Coronary Syndrome)
 acse|عنصر خدمة التحكّم بالترابط
 act|العمل
 acta|أكتا
@@ -3377,7 +4091,7 @@ actability|القدرة التمثيلية
 actable|ممكن تمثيل
 actaeon|أكْتِيُن
 acted|عمل
-acth|هرمون Adrenocorticotropic (محفّز للغدة الكظرية)
+acth|الهرمون الموجه لقشر الكظر (Adrenocorticotropic Hormone)
 actin|شعاع، أشعة
 actinal|شعاعي
 acting|العمل
@@ -3482,7 +4196,7 @@ acuter|أشدّ
 acutest|الأشدّ
 acyclic|أسيكليك
 acyclically|أسيكليكالي
-acyclovir|أسيكلوفر (مضاد للفيروس)
+acyclovir|أسيكلوفير (مضاد فيروس الهربس)
 acyl|أسيل
 ad|الإعلان
 ad hoc|خاصّ
@@ -3635,11 +4349,11 @@ adenocarcinoma|أدينوكارسينوما (مرض خبيث ينشأ من نس�
 adenoid|ليمفاويّ
 adenoidal|غددي
 adenoids|اللّحميّة
-adenoma|الورم الحميد
+adenoma|ورم غدي حميد
 adenomatous|وَرَمِيْغُدِّي، متعلّق بورم غدِّي
 adenopathy|تضخّم الغدّة اللمفاوية
 adenose|يحتوي على غدد، متعلق بالغدد، يشبه
-adenosine|الأدينوساين
+adenosine|أدينوزين (لعلاج تسرع القلب SVT)
 adeps|دهن حيواني، شحم خنزير
 adept|الخبير
 adeptly|ببراعة
@@ -3653,7 +4367,7 @@ adequateness|الكفاية
 adequation|الكفاية، الملائمة
 adfected|متأثّر، مصاب
 adfiliated|دمج، انضمّ، انتسب
-adh|الهرمون المضاد لإدرار البول
+adh|الهرمون المضاد لإدرار البول (Antidiuretic Hormone)
 adhamant|متعلّق بـ، متمسّك بـ
 adhere|التصق، تماسك، يخلص الولاء
 adhered|التصق، أخلص بالولاء، تماسك
@@ -4829,7 +5543,7 @@ aloof|بعيدًا
 aloofly|بعيدًا
 aloofness|الانطواء
 aloud|بصوت عالي
-alp|الجبل
+alp|الفوسفاتاز القلوي (Alkaline Phosphatase)
 alpenstock|عصا التّسلّق
 alpert|ألبرت
 alpha|الألفا
@@ -4861,7 +5575,7 @@ alsatian|الألزاسي
 alsatians|الألزاسي
 also|أيضًا
 alsop|أُلسُب
-alt|ألت
+alt|إنزيم الكبد ALT (Alanine Aminotransferase)
 altair|نسر
 altar|المذبح
 altarpiece|اللّوحة
@@ -4937,7 +5651,7 @@ alway|ألواي
 alyssa|أليسا
 alyssum|الآلوسن
 am|هل
-ama|الجمعية الطبية الأمريكية
+ama|خروج ضد النصيحة الطبية (Against Medical Advice)
 amadeus|أماديس
 amah|أماه
 amain|بكلّ قوّة
@@ -5059,7 +5773,7 @@ amendments|التّعديلات
 amends|يتحسّن
 amenities|الميزات
 amenity|الميزة
-amenorrhea|انقطاع الطّمث
+amenorrhea|انقطاع الطمث
 america|أمريكا
 american|الأمريكيّ
 americana|الوثائق الأمريكيّة
@@ -5605,12 +6319,12 @@ anonymous|مجهول الاسم
 anonymously|بدون اسم
 anonymousness|اللاهويّة
 anorak|المعطف واقٍ
-anorexia|الفقدان الشّهيّة
+anorexia|فقدان الشهية
 anorthic|ذي محاور منحرفة
 anorthite|أنورثيت
 anorthosite|أنورثوسيت
 another|آخر
-ans|أنز
+ans|الجهاز العصبي الذاتي (Autonomic Nervous System)
 anselm|أنسيلم
 anselmo|أنسيلمو
 ansi|المؤسسة الأمريكية الوطنية للمقاييس
@@ -5705,7 +6419,7 @@ antialias|تحسين الحواف
 antialiased|الحواف المحسّنة
 antialiasing|تحسين الحواف
 antibacterial|مضادّ للبكتيريا
-antibiotics|المضادّات الحيويّة
+antibiotics|مضادات حيوية
 antibodies|الأجسام المضادّة
 antibusiness|مضادّ للعمل
 antic|غريب
@@ -5880,7 +6594,7 @@ apertures|بُؤر
 apes|القرود
 apex|الرّأس
 apexes|الرّءوس
-aphasia|فقدان القدرة على الكلام
+aphasia|حبسة كلامية
 aphasic|فاقد القدرة على الكلام
 aphelion|الأوج
 aphid|الأفد
@@ -6028,7 +6742,7 @@ appended|أضاف
 appender|مضيف
 appenders|مضيفون
 appendices|الملاحق
-appendicitis|التهاب الزّائدة الدّوديّة
+appendicitis|التهاب الزائدة الدودية
 appending|الإضافة
 appendixes|الزّائدات الدّوديّة
 appends|يضيف
@@ -6640,7 +7354,7 @@ artesian|إرتوازي
 artful|داهية
 artfully|بدهاء
 artfulness|الدّهاء
-arthritis|الرّوماتيزم
+arthritis|التهاب المفاصل
 arthrogram|صورة أشعة لمفاصل محقونة بمواد عاكسة
 arthrograms|صور أشعة لمفاصل محقونة بمواد عاكسة
 arthropod|المفصليّ
@@ -6835,7 +7549,7 @@ aspire|اطمح
 aspired|طمح
 aspirer|طَموح
 aspires|يطمح
-aspirin|الأسبرين
+aspirin|أسبرين (مضاد صفائح ومسكن)
 aspiring|طُموح
 aspirins|الأسبرين
 asplenium|أسبلينيوم
@@ -7205,7 +7919,7 @@ atrophic|ضامر
 atrophied|ضمر
 atrophies|الضّمور
 atrophying|الضّمور
-atropine|الأتروبين
+atropine|أتروبين (مضاد كولين لبطء القلب)
 atropos|أتْروبُسْ
 attachable|معرّض للمصادرة
 attache|الملحق
@@ -9942,7 +10656,7 @@ bipedal|ذو قدمين
 bipeds|بالقدمين
 biplane|الطّائرة
 biplanes|الطّائرات
-bipolar|ثنائيّ القطب
+bipolar|اضطراب ثنائي القطب
 biracial|ثنائيّ العرق
 birch|البيرش
 birchen|مصنوع من شجرة البيرش
@@ -11198,7 +11912,7 @@ boylston|بويلستون
 boys|الأولاد
 boysenberries|هجين بين العليق وتوت العليق (فاكهة)
 boysenberry|هجين بين العليق وتوت العليق (فاكهة)
-bp|شركة البترول البريطانية
+bp|ضغط الدم (Blood Pressure)
 bpi|بي بي آي - مقياس لكثافة المعلومات على
 bra|حمّالة الصّدر
 brac|براك
@@ -11715,7 +12429,7 @@ bronchial|شعبيّ
 bronchiolar|له علاقة بالقصيبات
 bronchiole|القصيبة
 bronchioles|القصيبات
-bronchiolitis|إلتهاب القصيبات
+bronchiolitis|التهاب القصيبات (عند الأطفال)
 bronco|البرونكو
 broncos|البرونكو
 brontosaurus|الدّيناصور
@@ -12102,7 +12816,7 @@ bumptiously|بغرور
 bumptiousness|الغرور
 bumpy|وعر
 bums|المتشرّدون
-bun|الكعكة
+bun|نيتروجين يوريا الدم (Blood Urea Nitrogen)
 bunch|المجموعة
 bunched|اجتمع
 bunches|المجموعات
@@ -12539,7 +13253,7 @@ cacophony|النشاز
 cacti|الصبّار
 cactus|الصبّار
 cactuses|الصبّار
-cad|كاد
+cad|مرض الشريان التاجي (Coronary Artery Disease)
 cadaver|جُثْمان جِيْفَة
 cadaverous|شاحب
 cadaverously|بشكل شاحب
@@ -13171,7 +13885,7 @@ carcass|الجثة
 carcasses|الجثث
 carcinogen|المادة التي تنتج السرطان
 carcinogenic|مسبّب للسرطان
-carcinoma|السرطان
+carcinoma|سرطان طلائي (كارسينوما)
 card|البطاقة
 card-size|بحجم بطاقة
 cardamom|الهيل
@@ -13501,7 +14215,7 @@ catapult|المصيادة
 catapulted|مقذوف
 catapulting|القذف
 catapults|المصيادات
-cataract|ماء العين
+cataract|إعتام عدسة العين (المياه البيضاء)
 cataracts|ماء العين
 catarrh|الزكام
 catarrhal|زكامي
@@ -13901,7 +14615,7 @@ cerebrating|التفكير
 cerebration|نشاط المخ
 cerebrations|نشاط المخ
 cerebric|التّعلّق بالمخّ
-cerebrum|المخّ
+cerebrum|المخ
 ceremonial|رسمي
 ceremonially|بشكل رسمي
 ceremonialness|احتفاليّ
@@ -13949,7 +14663,7 @@ cessna|السيسنا
 cesspool|البالوعة
 cetus|القيطس - مجموعة نجوم كبيرة على خطّ
 ceylon|سيلان
-cf|عنصر مشعّ
+cf|التليف الكيسي (Cystic Fibrosis)
 chablis|النّبيذ الفرنسيّ الأبيض
 chad|تشاد
 chadwick|تشادويك
@@ -15536,7 +16250,7 @@ cloys|يتخم
 club|النادي
 club-house|النادي
 clubbed|مضروب
-clubbing|إرتياد النوادي
+clubbing|تعجّر الأصابع
 clubfeet|الأقدام المضربية
 clubfoot|القدم المضربية
 clubfooted|مشوّه القدم
@@ -15677,7 +16391,7 @@ cobwebs|أنسجة العنكبوت
 coca|كوكا
 cocaine|الكوكائين
 coccidiosis|كوكيديوسيس (مرض حيواني)
-coccyx|العصعص
+coccyx|عظم العصعص
 coccyxes|العصعص
 cochineal|الصبغ الأحمر
 cochise|كوتشيس
@@ -17189,7 +17903,7 @@ conjunctiva|الملتحمة
 conjunctive|حرف العطف
 conjunctively|بشكل رابط
 conjunctives|حرف العطف
-conjunctivitis|الرمد
+conjunctivitis|التهاب الملتحمة
 conjuncts|حروف العطف
 conjuncture|الأزمة
 conjunctures|الأزمات
@@ -18664,7 +19378,7 @@ cozily|براحة
 coziness|الراحة
 cozy|مريح
 cpa|محاسب موثق من قبل الولاية
-cpr|التنفس الصناعي أو تدليك القلب ﻷعادة
+cpr|الإنعاش القلبي الرئوي (Cardiopulmonary Resuscitation)
 cpu|وحدة المعالجة المركزية
 cpupaging|المعالجالتقليب
 cpus|وحدات المعالجة المركزية
@@ -18686,7 +19400,7 @@ crackers|المفرقعات
 cracking|التصدّع
 crackle|الخشخشة
 crackled|مطقطق
-crackles|الخشخشة
+crackles|كراكلز (خرخرة رئوية)
 crackling|الطقطقة
 crackly|مكسّر
 crackpot|المجنون
@@ -19143,7 +19857,7 @@ crouch|التخضع
 crouched|جاثم
 crouches|يجثم
 crouching|الجثم
-croup|الخانوق
+croup|الخناق التنفسي
 croupier|مدير مائدة القمار
 croutons|الخبز المحمّص
 crow|الغراب
@@ -19169,7 +19883,7 @@ crowning|التتويج
 crowns|التيجان
 crows|الغربان
 croydon|عربة
-crt|إنبوب أشعة القطب السالب (شاشة
+crt|علاج إعادة تزامن القلب (Cardiac Resynchronization Therapy)
 crucial|حاسم
 crucially|بشكل حاسم
 crucible|البودقة
@@ -19734,7 +20448,7 @@ cyrillic|سيريلي
 cyrus|سيروس
 cysteine|سيستياين - حامض أمينيّ
 cystic|كيسي
-cystitis|إلتهاب المثانة
+cystitis|التهاب المثانة
 cysts|الخراجات
 cytochemistry|الكيمياء الخلوية
 cytology|علم الخلايا
@@ -21000,7 +21714,7 @@ deliquescing|التذويب
 delirious|هاذي
 deliriously|لحدّ الهذيان
 deliriousness|الهذيان
-delirium|الهذيان
+delirium|هذيان حاد
 deliriums|الهذيان
 delis|محلّات الوجبات الجاهزة
 deliver|سلّم
@@ -21586,7 +22300,7 @@ deriver|المشتق
 derives|يشتقّ
 deriving|الإشتقاق
 dermal|جلدي
-dermatitis|إلتهاب الجلد
+dermatitis|التهاب الجلد
 dermatological|خاصّ بطبّ الأمراض الجلديّة
 dermatologist|طبيب الجلدية
 dermis|الأدمة
@@ -23889,7 +24603,7 @@ dodging|المراوغة
 dodington|دودنجتون
 dodo|طائر الدودو
 dodson|دودسون
-doe|الظبية
+doe|ضيق التنفس عند المجهود (Dyspnea on Exertion)
 doer|الفاعل
 doers|الفاعلون
 does|يعمل
@@ -25180,7 +25894,7 @@ ecstasizing|الإنشراح
 ecstasy|النشوة
 ecstatic|منتشي
 ecstatically|بنشوة
-ectoderm|الأدمة
+ectoderm|الأديم الظاهر
 ectopic|منزاح
 ecuador|إكوادور
 ecumenic|متعلق بتوحيد اﻷديان
@@ -25292,7 +26006,7 @@ edwardian|متعلق بالملك \"ايدوارد\" ملك انجلترا
 edwards|إدواردز
 edwin|إدوين
 edwina|إدوينا
-eeg|التخطيط الدماغي
+eeg|تخطيط كهربائية الدماغ (Electroencephalogram)
 eel|الأنقليس
 eelgrass|يلجراس
 eels|الأنقليس
@@ -25380,7 +26094,7 @@ effusively|بشكل فياض
 effusiveness|الفيض
 eft|الإفت (زاحف)
 eg|على سبيل المثال
-ega|محوّل الجرافيك المحسّن
+ega|العمر الحملي المقدر (Estimated Gestational Age)
 egad|التّعجّب الذي يعبّر عن الفرح أو
 egalitarian|عادل
 egalitarianism|مذهب المساواة
@@ -25582,7 +26296,7 @@ electrodes|الأقطاب الكهربائية
 electrodynamic|كهروديناميكي
 electrodynamicly|بشكل كهروديناميكي
 electrodynamics|الديناميكا الكهربائية
-electroencephalogram|رسم المخّ
+electroencephalogram|تخطيط كهربائية الدماغ
 electroencephalograms|رسوم المخّ
 electroencephalograph|جهاز رسم المخّ
 electroencephalography|رسم المخّ
@@ -25602,7 +26316,7 @@ electromotive|كهرو حركي
 electromyograph|جهاز قياس كهربائية العضلات
 electromyographic|متعلق ب جهاز قياس كهربائية العضلات
 electromyographically|رسم كهربائية العضام بيانيا
-electromyography|تشخيص أمراض العضلات
+electromyography|تخطيط كهربائية العضل
 electron|الألكترون
 electron-emitting|بعث الألكترون
 electronic|إلكتروني
@@ -26132,9 +26846,9 @@ encasement|التغليف
 encasements|التغليفات
 encases|يغلّف
 encasing|التغليف
-encephalitis|إلتهاب الدماغ
+encephalitis|التهاب الدماغ
 encephalographic|متعلق برسم الدّماغ
-encephalopathy|التّلف الدّماغيّ
+encephalopathy|اعتلال الدماغ
 enchain|قيّد
 enchained|مقيّد
 enchaining|التقييد
@@ -26279,7 +26993,7 @@ endlessness|الإستمرارية
 endmost|أبعد
 endnote|تعليق ختامي
 endnotes|تعليقات ختامية
-endoderm|السطح الداخلي من الجلد
+endoderm|الأديم الباطن
 endogamous|زواجي
 endogamy|التزاوج بين الأقارب
 endogenous|ذاتي النشوء
@@ -26850,7 +27564,7 @@ epitaxially|بنّموّ على طبقة شفّافة
 epitaxy|إبيتاز
 epithelia|الظهارة
 epithelial|طلائي
-epithelium|الظهارة
+epithelium|النسيج الطلائي
 epitheliums|الظهارة
 epithet|الصفة
 epithets|الصفات
@@ -29270,12 +29984,12 @@ fibre|الليف
 fibres|الألياف
 fibril|فيبريل
 fibrin|الفايبرين
-fibroid|الورم الليفي
+fibroid|ورم ليفي رحمي
 fibrous|ليفي
 fibrously|بشكل ليفي
 fibrousness|الليفية
 fibs|الأكاذيب
-fibula|عظم الشظيّة
+fibula|عظم الشظية
 fiche|ميكروفيش
 fichu|البنيقة
 fickle|متقلّب
@@ -32007,7 +32721,7 @@ gabon|غابون
 gabriel|غابريل
 gabrielle|غابريل
 gabs|الثرثرة
-gad|الإزميل
+gad|اضطراب القلق العام (Generalized Anxiety Disorder)
 gadded|مهيم
 gadding|الهيام
 gadflies|ذباب الخيل
@@ -32953,7 +33667,7 @@ girth|الطوق
 girths|يطوّق
 girts|يطوّق
 gist|الفحوى
-git|بوابة
+git|الجهاز الهضمي (Gastrointestinal Tract)
 giuliano|جيوليانو
 giuseppe|جيوسيب
 giveaway|الهبة
@@ -33049,7 +33763,7 @@ glassworks|مصانع الزجاج
 glasswort|الأشنان
 glassy|أكثر شبها بالزجاج
 glaswegian|الغلاسكويي
-glaucoma|الزرق
+glaucoma|الزرق (ارتفاع ضغط العين)
 glaucous|الأخضر الشاحب
 glaze|الصقيل
 glazed|مزجّج
@@ -35516,7 +36230,7 @@ hemorrhagic|نزفي
 hemorrhaging|النزف
 hemorrhoid|الباسور
 hemorrhoidal|متعلق بالبواسير
-hemorrhoids|البواسير
+hemorrhoids|بواسير
 hemosiderin|هيموسيديرين - بروتين
 hemostat|المرقأة
 hemostats|المرقأة
@@ -35638,7 +36352,7 @@ hermite|هيرميت - عالم رياضيّات فرنسيّ
 hermits|الناسكون
 hermosa|هيرموسا
 hernandez|هيرنانديز
-hernia|الفتق
+hernia|فتق
 hernial|متعلق بالفتاق
 hernias|الفتوق
 hero|البطل
@@ -36982,7 +37696,7 @@ hydrocarbons|الهيدروكربون
 hydrocele|القيلة
 hydroceles|القيلات
 hydrocephalies|تضخّم الرأس
-hydrocephalus|تضخّم الرأس
+hydrocephalus|استسقاء الدماغ
 hydrocephaly|متعلق بتضخّم الرأس
 hydrochloric|حمض الهيدرو كلوريك
 hydrochloride|الهيدروكلوريد
@@ -37135,7 +37849,7 @@ hypotenuse|وتر الزاوية قائمة
 hypotenuses|أوتار الزوايا القائمة
 hypothalamic|الجزء من المخّ تحت المهاد البصريّ
 hypothalamically|متعلق بالهايبوتلاموس
-hypothalamus|الهايبوتلاموس
+hypothalamus|تحت المهاد
 hypothecate|يضع فرضيّة
 hypothecated|وضع فرضيّة
 hypothecates|يضع فرضيّة
@@ -37150,7 +37864,7 @@ hypothetic|إفتراضي
 hypothetical|إفتراضي
 hypothetically|إفتراضيا
 hypothyroid|متعلق بالقصور الدّرقيّ
-hypothyroidism|القصور الدّرقيّ
+hypothyroidism|قصور الغدة الدرقية
 hysterectomies|استئصالات الرّحم
 hysterectomy|استئصال الرّحم
 hysteresis|التخلفية
@@ -37216,7 +37930,7 @@ icosahedral|متعلق بمتعدّد السّطوح ذو 20 وجهًا
 icosahedron|العشروني الوجوه
 icy|متجمّد
 id|بطاقة الهوية الشخصية
-ida|إدا
+ida|فقر الدم بعوز الحديد (Iron Deficiency Anemia)
 idaho|إداهو
 ide|بيئة تطوير متكاملة
 ideal|مثالي
@@ -37349,7 +38063,7 @@ iid|آلة تشابك المشغّل
 iii|الثّالث
 ike|آيك
 il|إلينوي
-ileum|المعي اللفائفي
+ileum|اللفائفي (الأمعاء الدقيقة)
 ileus|الشلل اللفائفي
 ileuses|الشلل اللفائفي
 ilia|إليا
@@ -37515,7 +38229,7 @@ immeasurably|بلا حصر
 immediacies|الآنية
 immediacy|الآنية
 immediate|فوري
-immediately|فورا
+immediately|فوراً / عاجل
 immediateness|الآنية
 immediatly|حالا
 immemorial|سحيق
@@ -37753,7 +38467,7 @@ imperturbably|بثبات
 impervious|غير نفّاذ
 imperviously|بشكل غير نفّاذ
 imperviousness|عدم النفاذ
-impetigo|الحصف
+impetigo|القوباء الجلدية
 impetuous|متهور
 impetuously|بشكل متهور
 impetuousness|التهور
@@ -39197,7 +39911,7 @@ inhabiting|السكون
 inhabits|يسكن
 inhalant|المستنشق
 inhalants|المستنشقات
-inhalation|الإستنشاق
+inhalation|استنشاق
 inhalations|الإستنشاق
 inhale|إستنشق
 inhaled|مستنشق
@@ -40921,9 +41635,9 @@ ito|منظمة التجارة الدولية
 its|له
 itself|نفسه
 itt|تكنولوجيا المعلومات و تكنولوجيا
-iud|اللّولب
+iud|اللولب الرحمي (Intrauterine Device)
 iuds|اللوالب
-iv|الرّابع
+iv|وريدي (Intravenous)
 ivan|إيفان
 ivanhoe|إفانهوي
 iverson|إفيرسون
@@ -41134,7 +41848,7 @@ jehovah|اليهوه
 jejune|ضحل
 jejunely|بضحالة
 jejuneness|الضجر
-jejunum|جزء من ألأمعاء الدّقيقة بين الإثنا عشر
+jejunum|الصائم (الأمعاء الدقيقة)
 jellied|أصبح هلاميًّا
 jellies|الهلام
 jello|جيلو
@@ -42432,7 +43146,7 @@ lacunae|الفجوات
 lacunas|الفجوات
 lacustrine|بحيريّ
 lacy|مخرّم
-lad|الفتى
+lad|الشريان الأمامي النازل الأيسر (Left Anterior Descending Artery)
 ladder|السلّم
 ladders|السلالم
 laddie|الصبي
@@ -42709,7 +43423,7 @@ larval|دودي
 larvas|اليرقة
 laryngeal|حنجري
 larynges|الحناجر
-laryngitis|إلتهاب الحنجرة
+laryngitis|التهاب الحنجرة
 larynx|الحنجرة
 larynxes|الحناجر
 las|رِبَاط
@@ -43326,7 +44040,7 @@ letting|التأجير
 lettings|الإيجارات
 lettuce|الخسّ
 leucine|ليسين - حامض أمينيّ أساسيّ
-leukocyte|كرة الدّم البيضاء
+leukocyte|كرية دم بيضاء
 lev|ليف
 levee|السدّ
 leveed|بنى سدّ
@@ -44301,7 +45015,7 @@ lorinda|لوريندا
 lorraine|لورين
 lorries|الشاحنات
 lorry|الشاحنة
-los|لوس
+los|مدة الإقامة بالمستشفى (Length of Stay)
 losable|عرضة للضياع
 loser|الخاسر
 losers|الخاسرون
@@ -44701,7 +45415,7 @@ lyman|ليمان
 lymph|اللمف
 lymphatic|ليمفاوي
 lymphatics|ليمفاويين
-lymphocyte|الخلية اللمفية
+lymphocyte|خلية لمفاوية
 lymphocytes|الخلايا اللمفية
 lynch|أعدم بدون محاكمة
 lynchburg|لنتشبيرغ
@@ -44825,7 +45539,7 @@ macromolecule|جزيء ضخم
 macromolecules|جزيئات ضخمة
 macron|علامة المد
 macrons|علامات المدّ
-macrophage|خلية ضخمة مسؤولة عن التنظيف
+macrophage|بلعم كبير
 macroprocessor|المعالج الكبير
 macros|مختصرات
 macroscopic|عياني
@@ -45186,7 +45900,7 @@ maladroitly|بشكل أخرق
 maladroitness|خُرْق
 malady|داء
 malagasy|مدغشقريّ
-malaise|توعّك
+malaise|توعك وإعياء عام
 malamud|مالامود - كاتب أمريكي
 malaprop|مسيء استعمال الألفاظ
 malapropism|إساءة استعمال الألفاظ
@@ -45359,7 +46073,7 @@ mandatories|منتدبون
 mandatory|إلزامي
 mandatory-sign|إشارة إلزامية
 mandelbrot|ماندلبروت
-mandible|فكّ
+mandible|الفك السفلي
 mandolin|عود
 mandolins|آلات عود
 mandrakes|اللفّاحات
@@ -46117,7 +46831,7 @@ mawkishness|تقزّز
 mawr|مار
 maws|الحوصلات
 max|ماكس
-maxilla|الفك الأعلى
+maxilla|الفك العلوي
 maxillary|ماكسيلاري
 maxim|حِكْمَة أو مثل سائر
 maxima|الحدود العليا
@@ -46419,7 +47133,7 @@ medlar|فاكهة المشملة
 medley|مزيج
 medleys|مزائج
 medly|يخلط
-medulla|النخاع
+medulla|النخاع المستطيل
 medusa|قنديل البحر
 meed|الجائزة
 meek|وديع
@@ -46471,7 +47185,7 @@ melanesian|ميلانيزيّ
 melange|خليط
 melanie|ميلاني
 melanin|ميلانين
-melanoma|الورم الملاني
+melanoma|سرطان الجلد الميلانيني
 melbourne|ميلبورن
 melcher|ميلتشر
 meld|إخلط
@@ -46747,7 +47461,7 @@ mesa|هضبة مستوية السطج متحدّرة الجوانب
 mescal|ضرب من الصبّار
 mescaline|عقار الهلوسة
 mesenteric|مساريقي
-mesentery|مساريق
+mesentery|المساريقا
 mesh|شبكة
 meshed|متشبّك
 meshes|شبكات
@@ -46759,7 +47473,7 @@ mesmerize|فتن
 mesmerized|فتن
 mesmerizes|يفتن
 mesmerizing|يفتن
-mesoderm|الطبقة الجرثومية الوسطى (من جنين)
+mesoderm|الأديم المتوسط
 meson|الميزون: دقيقة ذات كتلة وسط بين
 mesopotamia|بلاد ما بين النهرين
 mesozoic|خاص بالدهر الوسيط
@@ -46939,7 +47653,7 @@ mezzo|متوسّط
 mezzos|الأصوات المعتدلة
 mfm|تشكيل التّردّد المعدّل
 mhz|ميغاهيرتز
-mi|بادئة معناها أقل أو أصغر
+mi|احتشاء عضلة القلب (Myocardial Infarction)
 miami|ميامي
 miaow|المواء
 miaowed|ماء
@@ -48478,7 +49192,7 @@ moroseness|الكآبة
 morpheme|المقطع
 morphemic|مورفيمي
 morphia|المورفين
-morphine|المورفين
+morphine|مورفين (مسكن أفيوني قوي)
 morphines|المورفين
 morphologic|صرفي
 morphological|صرفي
@@ -49391,7 +50105,7 @@ nasally|أنفيا
 nasaly|بشكل أنفي
 nascency|الولادة
 nascent|ناشئ
-nash|ناش
+nash|التهاب الكبد الدهني غير الكحولي (Non-Alcoholic Steatohepatitis)
 nashua|ناشوا
 nashville|ناشفيل
 nassau|ناسو
@@ -50102,7 +50816,7 @@ nitrite|النطرون
 nitro-glycerin|غليسرين نيترو
 nitrogen|النتروجين
 nitrogenous|نتروجينيّ
-nitroglycerin|النتروجليسرين
+nitroglycerin|نيتروغليسرين (موسع للشرايين التاجية)
 nitroglycerine|النتروجليسرين
 nitrous|نتري
 nits|الصّؤاب، القمل الصغير، بيض القمل
@@ -51994,7 +52708,7 @@ ostentation|التفاخر
 ostentatious|متفاخر
 ostentatiously|بشكل متفاخر
 ostentatiousness|الفخامة
-osteoblast|خليّة بناء العظم
+osteoblast|خلية بانية للعظم
 osteology|علم العظام
 osteoma|الورم العظميّ
 osteomalacia|لين العظام
@@ -52002,7 +52716,7 @@ osteopath|مجبّر العظام
 osteopathic|تقويميّ
 osteopaths|مجبرو العظام
 osteopathy|تجبير العظام
-osteoporosis|نخر العظام
+osteoporosis|هشاشة العظام
 ostern|أوسترن
 ostler|السايس
 ostracism|المقاطعة
@@ -53038,7 +53752,7 @@ pallid|شاحب
 pallidly|بشكل شاحب
 pallidness|الشّحوب
 palling|الإيهان
-pallor|الشحوب
+pallor|شحوب
 pally|ودود
 palm|النخلة
 palmate|راحي
@@ -53423,7 +54137,7 @@ parkhouse|باركهاوس
 parking|الموقف
 parkings|الموقف
 parkinson|باركنسن
-parkinsonism|اضطراب مدهور للجهاز العصبيّ المركزيّ
+parkinsonism|الباركنسونية (الشلل الرعاش)
 parkish|تقريبا متنزه
 parkland|المتنزّه
 parks|المتنزهات
@@ -53685,7 +54399,7 @@ patchwork|الترقيع
 patchy|مرقّع
 pate|اليافوخ
 pated|مزوّد برأس
-patella|الرضفة
+patella|الرضفة (صابونة الركبة)
 paten|الطّبق
 patency|الإنفتاح
 patentable|قابل للتسجيل
@@ -54021,7 +54735,7 @@ peeled|مقشّر
 peeler|القشّارة - قشّارة الفواكه
 peeling|القشرة
 peels|القشور
-peep|اللمحة
+peep|ضغط نهاية الزفير الإيجابي (Positive End-Expiratory Pressure)
 peeped|منظور
 peeper|مختلس النظر
 peepers|مختلسو النظر
@@ -54078,7 +54792,7 @@ peltry|الفراء
 pelts|الفراء
 pelves|الأحواض
 pelvic|حوضي
-pelvis|الحوض
+pelvis|عظم الحوض
 pelvises|الأحواض
 pembroke|بيمبروك
 pemmican|اللّحم - طعام معدّ من قبل الأمريكيّين
@@ -54416,7 +55130,7 @@ perishes|يموت
 perishing|الموت
 perishingly|بشكل هالك
 peritectic|مابين الصلب والسّائل، منصهر
-peritonitis|إلتهاب البريتون
+peritonitis|التهاب الصفاق (البريتون)
 periwig|الباروكة
 periwigs|الباروكات
 periwinkle|حلزون البحر
@@ -54813,7 +55527,7 @@ pharmacologies|الصّيدلة أو علم العقاقير
 pharmacologist|الصّيدليّ
 pharmacopoeia|دستور الأدوية
 pharyngeal|بلعومي
-pharyngitis|إلتهاب البلعوم
+pharyngitis|التهاب البلعوم
 pharynx|الحلق
 pharynxes|البلاعيم
 phase-modulated|منظّم مرحلة
@@ -55131,7 +55845,7 @@ picturesque|رائع
 picturesquely|بشكل رائع
 picturesqueness|الرّوعة، متعة للنظر
 picturing|التصوير
-pid|رمز المهمة
+pid|مرض التهاب الحوض (Pelvic Inflammatory Disease)
 piddle|إعبث
 piddled|عابث
 piddles|يعبث
@@ -55648,7 +56362,7 @@ plateaus|الهضاب
 plated|مطلي
 plated-through|طلى خلال
 plateful|الصحن
-platelets|صفيحات الدمّ
+platelets|الصفائح الدموية
 platen|إسطوانة الآلة الكاتبة
 platen-roller|دحروجة إسطوانة الآلة الكاتبة
 platens|إسطوانات الألة الكاتبة
@@ -55783,7 +56497,7 @@ plentifulness|الكثرة
 plenty|الكثير
 plenum|إجتماع كامل النِّصاب
 plethora|الكثرة
-pleura|غشاء الجنب
+pleura|غشاء الجنب (البلورا)
 pleural|الغشاء المحيط بالرئه
 pleuras|أغشية الجنب
 pleurisy|ذات الرئة
@@ -55960,7 +56674,7 @@ pneumatically|بشكل هوائيّ
 pneumatics|ميكانيكية الغازات
 pneumococcus|جرثومة الإلتهاب الرّئوي
 pneumoconiosis|الإلتهاب الرّئويّ
-po|بو
+po|عن طريق الفم (Per Os (By Mouth))
 poach|إسلق
 poached|مسلوق
 poacher|الصيّاد
@@ -56273,7 +56987,7 @@ pong|بونغ - لعبة الكترونية على جهاز الأتاري
 pongee|قماش حريري
 poniard|الخنجر
 ponies|المهور
-pons|الجسر
+pons|الجسر الدماغي
 pont|جسر
 pontiac|بونتياك - زعيم أمريكيّ أصليّ لمقاطعة
 pontiff|الحبر
@@ -56697,7 +57411,7 @@ powersaving|توفير الطاقة
 pox|داء الزهري
 poxes|داء الزهري
 ppm|بم
-pr|العلاقات العامّة
+pr|عن طريق المستقيم (Per Rectum)
 practicability|العملية
 practicable|عملي
 practicableness|الإمكانية
@@ -57597,7 +58311,7 @@ prizer|المتنافس على الجائزة
 prizes|الجوائز
 prizewinning|فائز
 prizing|التقييم
-prn|برن
+prn|عند اللزوم (Pro Re Nata (As Needed))
 pro|المحترف
 prob|إختصار لكلمة غالبا
 probabilist|المؤمن بأنّ الإحتمالات هي التي تسيّر
@@ -57888,7 +58602,7 @@ prolonger|مطول المدّة
 prolonging|الإطالة
 prolongs|يطيل
 prolusion|التّمهيد
-prom|الحفلة الراقصة
+prom|تمزق الأغشية المبكر (Premature Rupture of Membranes)
 promenade|النزهة
 promenaded|متنزّه
 promenader|الشخص المُتَنزّه
@@ -58350,7 +59064,7 @@ pruning|التقليم
 prurience|التلهف الجنسي
 prurient|شهواني
 pruriently|بشكل شهواني
-pruritus|رغبة ملحّة لحك أو هرش الجسم
+pruritus|حكة جلدية
 prussia|بروسيا
 prussian|بروسي
 pry|حدّق
@@ -58369,7 +59083,7 @@ pseudonymously|باسم مستعار
 pseudonyms|الأسماء المستعارة
 pshaw|تعبير عن عدم الرضى
 psi|بي إس آي - أرطال على البوصة المربّعة.
-psoriasis|داء الصدفية
+psoriasis|الصدفية
 pst|توقيت المحيط الهادي
 psych|صعّب
 psyche|الروح
@@ -58427,7 +59141,7 @@ psychophysiology|علم النفس الفسيولوجي
 psychopomp|قائد الأرواح بعد الممات
 psychos|المعقّدون
 psychoses|الإختلالات العقلية
-psychosis|الإختلال العقلي
+psychosis|ذهان
 psychosocial|اجتماعيّ سيكولوجيّ
 psychosocially|إجتماعي نفسي
 psychosomatic|نفساني جسمي
@@ -58900,7 +59614,7 @@ puzzler|اللّغز
 puzzlers|الألغاز
 puzzles|الألغاز
 puzzling|الحيرة
-pvc|مادة تستخدم لصنع مواسير المياه،
+pvc|انقباض بطيني مبكر (Premature Ventricular Contraction)
 pygmalion|بايجماليون - الملك الذي خلق تمثالاً
 pygmies|الأقزام
 pygmy|القزم
@@ -59507,13 +60221,13 @@ radish|الفجل
 radishes|الفجل
 radishs|الفجل
 radium|الراديوم
-radius|نصف القطر
+radius|عظم الكعبرة
 radiuses|أنصاف الأقطار
 radix|الأساس
 radixes|الأسس
 radon|الرادون - عنصر غازيّ مشعّ
 rads|وحدة قياس الطاقة الممتصة من عملية
-rae|راي
+rae|توسع الأذين الأيمن (Right Atrial Enlargement)
 rafael|رافائيل
 rafferty|غير منظم
 raffia|ألياف النخل
@@ -59984,7 +60698,7 @@ razzes|يسخر
 razzing|الشجب
 razzle|لعبة محيّرة
 rb|رب
-rca|آر سي إيه ماركة تجاريّة
+rca|الشريان التاجي الأيمن (Right Coronary Artery)
 rcs|نظام التحكّم بالإصدار - كومبيوتر
 rd|إختصار كلمة طريق
 re|إعادة
@@ -63234,7 +63948,7 @@ richnesses|الغنى، الثراء
 richter|ركتر - فيزيائيّ أمريكيّ
 rick|ريك
 rickenbaugh|ريكينباوجه
-rickets|داء الكساح
+rickets|الكساح
 rickettsia|الجرثومة الطفيلية المرضية
 rickety|محلحل
 rickshaw|العربة
@@ -63335,7 +64049,7 @@ rigor|الصرامة
 rigorous|صارم
 rigorously|بصرامة
 rigorousness|صعوبة التحمّل
-rigors|الصرامة
+rigors|نفضة وقشعريرة شديدة
 rigour|الصرامة
 rigs|الأزياء
 riley|رايلي
@@ -64272,7 +64986,7 @@ sacristans|الحماة
 sacristies|الخزائن
 sacristy|الخزانة
 sacrosanct|مصون
-sacrum|العجز
+sacrum|عظم العجز
 sacrums|العجز
 sacs|الحويصلات
 saddam|صدام حسين - الزعيم العراقي الذي أشعل
@@ -64670,7 +65384,7 @@ sarcasms|التهكّمات
 sarcastic|ساخر
 sarcastical|ساخر
 sarcastically|بسخرية
-sarcoma|الورم اللحمي
+sarcoma|ساركوما (ورم نسيج ضام)
 sarcomas|الأورام اللحمية
 sarcophagus|القبر
 sarcophaguses|القبور
@@ -64880,7 +65594,7 @@ sayers|القائلون
 saying|القول
 sayings|الأقوال
 says|يقول
-sc|كارولنا الجنوبية
+sc|تحت الجلد (Subcutaneous)
 scab|الجلبة
 scabbard|الغمد
 scabbards|الأغماد
@@ -65120,7 +65834,7 @@ schist|الصخر
 schists|الصّخر
 schizoid|المريض بالفصام
 schizomycetes|فطريات
-schizophrenia|داء الفصام
+schizophrenia|الفصام
 schizophrenic|المريض بالفصام
 schlep|تلكّأ
 schlesinger|شلسينجر - مؤرّخ من الولايات المتّحدة
@@ -65198,7 +65912,7 @@ schuylkill|شيلكيل
 schwab|شواب
 schwartz|شوارز
 schweitzer|شويزير
-sci|إختصار كلمة عِلم
+sci|إصابة الحبل الشوكي (Spinal Cord Injury)
 sciatic|وركي
 sciatica|عرق النساء
 sciences|العلوم
@@ -66243,7 +66957,7 @@ seperate|سيبيرات
 seperator|المُفرّق
 sepia|البني الداكن
 sepoy|الجندي الهندي
-sepsis|التسمّم
+sepsis|إنتان الدم (تسمم الدم)
 sept|سبتمبر/أيلول
 septa|الحواجز
 septate|مفصول بحجاب
@@ -67729,7 +68443,7 @@ sinuous|ملتوي
 sinuously|بتعرّج
 sinuousness|التواء
 sinuses|الجيوب
-sinusitis|إلتهاب الجيوب
+sinusitis|التهاب الجيوب الأنفية
 sinusoid|المنحنى السيني
 sinusoidal|خاصّ بالمنحنى
 sinusoidally|بشكل جيبي ملتو
@@ -68895,7 +69609,7 @@ soaker|معتاد على الثّمالة
 soakers|الحفّاضات
 soaking|النقع
 soaks|الإنتقاع
-soap|الصابون
+soap|نموذج توثيق الحالة السريرية (Subjective Objective Assessment Plan)
 soapbox|منصة الصغيرة
 soapboxes|منصات الصغيرة
 soaped|مصوبن
@@ -68915,7 +69629,7 @@ soarer|المحلّق عالياً
 soaring|الإرتفاع
 soaringly|بشكل مرتفع
 soars|يرتفع
-sob|البكاء
+sob|ضيق في التنفس (Shortness of Breath)
 sobbed|ناشج
 sobbing|النشيج
 sobbingly|ببكاء
@@ -70705,7 +71419,7 @@ stashed|مخفى
 stashes|يخفي
 stashing|الإخفاء
 stasis|التّوازن
-stat|مباشرة
+stat|فوراً / عاجل (Immediately)
 state|الحالة، الدولة، يقرّ
 statecraft|أصول الحكم
 stated|منصوص
@@ -70990,7 +71704,7 @@ sternly|بصرامة
 sternness|الصّرامة
 sterno|متعلق بـ..
 sterns|المؤخّرات
-sternum|عظم القصّ
+sternum|عظم القص
 sternums|عظم القصّ
 steroids|المنشّطات
 stertorous|شخيريّ
@@ -73398,7 +74112,7 @@ symposiums|الحلقات الدراسية
 symptomatic|عرضي
 symptomatically|عرضيا
 symptomatology|طب الأعراض
-symptoms|الأعراض
+symptoms|الأعراض السريرية
 syn|سين كانت ربّة في أساطير النورس
 synagogue|الكنس
 synagogues|المعابد
@@ -74167,7 +74881,7 @@ tedious|مضجر
 tediously|بشكل مضجر
 tediousness|الإضجار
 tedium|الملل
-tee|المِحْملة
+tee|تخطيط صدى القلب عبر المريء (Transesophageal Echocardiogram)
 teed|وضع على المِحْملة
 teeing|الوضْع على المِحملة
 teem|صبّ
@@ -75235,7 +75949,7 @@ tiara|التاج
 tiber|تايبر
 tibet|التبت
 tibetan|تيبتي
-tibia|عظم القصبة
+tibia|عظم الظنبوب (الساق)
 tibial|قصبي
 tibias|عظم القصبة
 tiburon|تيبورون
@@ -75260,7 +75974,7 @@ ticklishness|الحساسية
 ticks|اللحظات
 ticonderoga|تيكونديروجا
 tics|التشنجات اللاإرادية
-tid|تيد
+tid|ثلاث مرات يومياً (Three Times Daily)
 tidal|مدّي
 tidally|بشكل مدّي
 tidbit|الحكاية
@@ -75777,7 +76491,7 @@ tonsilitis|التهاب اللوزتين
 tonsillar|لوزيّ
 tonsillectomies|عمليات استئصال اللوزتين
 tonsillectomy|إستئصال اللوزتين
-tonsillitis|إلتهاب اللوزتين
+tonsillitis|التهاب اللوزتين
 tonsils|لوز الحلق
 tonsure|حلاقة الشعر
 tonsures|حلاقات الشعر
@@ -77206,7 +77920,7 @@ tubing|الأنابيب
 tubs|الأحواض
 tubular|أنبوبي
 tubularly|بشكل أنبوبي
-tubule|الأنبوب الصّغير
+tubule|أنيبيب كلوي
 tubules|الأنابيب الصّغيرة
 tuck|الثنية
 tucked|مدسوس
@@ -77575,7 +78289,7 @@ twoseater|ذو مقعدين
 twosome|الثنائي
 twosomes|الثنائيون
 twx|شركة تايم وورنر
-tx|تكساس
+tx|العلاج (Therapy)
 txt|النّصّ
 tyburn|تيبرن - مكان سابق للإعدام العامّ في
 tycoon|التاجر
@@ -77683,7 +78397,7 @@ ubiquitous|موجود في كلّ مكان
 ubiquitously|بتواجد مطلق
 ubiquitousness|التّواجد المطلق
 ubiquity|الوجود المطلق
-uc|الحروف الكبيرة
+uc|التهاب القولون التقرحي (Ulcerative Colitis)
 ucb|جامعة كاليفورنيا لدى بيركلي
 ucla|جامعة كاليفورنيا في لوس أنجليس
 ucon|مدينة يوكون
@@ -77787,7 +78501,7 @@ ultrashort|قصير جدّاً
 ultrasonic|فوق الصّوتي
 ultrasonically|بشكل فوق صوتيّ
 ultrasonics|الفوق صوتيّات
-ultrasonography|التصوير السوناري
+ultrasonography|التصوير بالموجات فوق الصوتية
 ultrasounds|الأشعة الفوق السمعية
 ultrastructure|التركيب الدقيق
 ultraviolet|فوق البنفسجي
@@ -81470,7 +82184,7 @@ urdu|لغة الأُردو واسع الإنتشار في الهند
 urea|يوريا
 ureal|متعلق بمادة اليوريا، يحتوي على مادة
 ureameter|جهاز لقياس نسبة اليوريا في البول
-uremia|تبوْلن الدم
+uremia|تسمم البولينا (اليوريمية)
 ureteritis|التهاب الحالب
 ureters|الحالب
 urethane|أسيد إريثان
@@ -81574,7 +82288,7 @@ useragent|وكيل المستخدم
 users|المستعملون
 userstasksvariables|مستخدمونمهاممتغييرات
 uses|الإستعمالات
-usg|مجموعة دعم يونيكس
+usg|التصوير بالموجات فوق الصوتية (Ultrasonography)
 usgs|وكالة الأبحاث الجيولوجيّة الأميركيّة
 ushas|إلهة الفجر
 usher|الدليل
@@ -82047,7 +82761,7 @@ variating|التنويع
 variation|الإختلاف
 variational|متعلق بالتّغير او الإختلاف او التّباين
 variations|الإختلافات
-varicella|جديري الماء
+varicella|الجدري المائي
 varices|عروق الدّم الملتوية أو المتورّمة بصورة
 varicocele|العروق المتورّمة في كيس الصّفن
 varicolored|مُتَلَوِّن
@@ -82108,7 +82822,7 @@ vasa|الأوردة في جسم الإنسان او الحيوان
 vascula|الصّناديق
 vascularity|الوعائيّة، الإحتوائيّة
 vascularly|بشكل وعائي
-vasculitis|التهاب الأوعية الدّمويّة
+vasculitis|التهاب الأوعية الدموية
 vasculum|الصّندوق
 vase|الزهرية
 vasectomies|عمليات جراحية تمنع انتاج الحيوانات
@@ -82451,7 +83165,7 @@ verandaed|ذا شرفة
 verandah|الشرفة
 verandahed|ذا شرفة
 verandas|الشرفات
-verapamil|فيراباميل - ماركة تجارية لدواء للقلب
+verapamil|فيراباميل (حاصر قنوات الكالسيوم)
 veratrum|فيراترم - أعشاب سامّة
 verb|الفعل
 verbal|شفوي
@@ -82620,7 +83334,7 @@ versos|الصفحات اليسرى
 verst|الفرست - وحدة طول روسيّة
 versus|مقابل
 vert|إختصار لـ فقاري، عمودي
-vertebra|الفقرة
+vertebra|فقرة عمود فقري
 vertebrae|الفقرات
 vertebral|فقري
 vertebrally|بشكل فقري
@@ -83553,7 +84267,7 @@ volupty|الفتنة
 volution|حركة دوّارة
 volvo|فولفو
 volvox|فولفوكس - طحالب مياه عذبة
-volvulus|التواء الأمعاء وانسدادهاّ
+volvulus|انفتال الأمعاء
 volyer|الكلب المهجّن
 vom|مقياس لفرق الجهد والمقاومة
 vomer|العظمة الأنفيّة
@@ -84063,7 +84777,7 @@ warez|برامج كومبيوتر تُتداول بصورة غير
 warfare|الحرب
 warfarer|رجل عسكريّ، جنديّ، محارب
 warfares|الحروب
-warfarin|الورفرين - مركّب شفّاف عديم اللّون
+warfarin|وارفارين (مضاد تخثر)
 warfield|وارفيلد
 warhead|الرأس الحربي
 warheads|الرؤوس الحربية
@@ -84961,7 +85675,7 @@ wheezes|الأفكار
 wheezier|أكثر أزيزاً
 wheezily|بأزيز
 wheeziness|الأزيز
-wheezing|التنفّس
+wheezing|أزيز صدري
 wheezy|ذو أزيز
 wheft|قطعة من القماش توضع في أعلى سارية
 whelan|ويلان
