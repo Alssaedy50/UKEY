@@ -2619,7 +2619,7 @@ class SecureKeyboardService : InputMethodService() {
 
                 MotionEvent.ACTION_MOVE -> {
                     if (longPressTriggered && variantPopup != null && activeVariantList.isNotEmpty()) {
-                        updateSelectedVariantByRawX(event.rawX)
+                        updateSelectedVariantByRawPos(event.rawX, event.rawY)
                     } else if (spec.action == KeyAction.SPACE && spaceCursorMode) {
                         val dx = event.rawX - spaceLastCursorX
                         if (abs(dx) >= spaceCursorStepPx) {
@@ -3011,35 +3011,56 @@ class SecureKeyboardService : InputMethodService() {
         keyPreviewPopup = popup
     }
 
-    private fun updateSelectedVariantByRawX(rawX: Float) {
+    private fun updateSelectedVariantByRawPos(rawX: Float, rawY: Float) {
         if (activeVariantViews.isEmpty()) return
+        var hitIdx = -1
         var bestIdx = selectedVariantIndex
-        var bestDist = Float.MAX_VALUE
+        var bestDistSq = Float.MAX_VALUE
         val loc = IntArray(2)
+        val pad = dp(3).toFloat()
         activeVariantViews.forEachIndexed { idx, tv ->
             tv.getLocationOnScreen(loc)
+            val left = loc[0] - pad
+            val top = loc[1] - pad
+            val right = loc[0] + tv.width + pad
+            val bottom = loc[1] + tv.height + pad
+            if (rawX in left..right && rawY in top..bottom) {
+                hitIdx = idx
+            }
             val centerX = loc[0] + tv.width / 2f
-            val dist = abs(rawX - centerX)
-            if (dist < bestDist) {
-                bestDist = dist
+            val centerY = loc[1] + tv.height / 2f
+            val dx = rawX - centerX
+            val dy = rawY - centerY
+            val distSq = dx * dx + dy * dy
+            if (distSq < bestDistSq) {
+                bestDistSq = distSq
                 bestIdx = idx
             }
         }
-        if (bestIdx != selectedVariantIndex) {
-            selectedVariantIndex = bestIdx
+        val targetIdx = if (hitIdx >= 0) hitIdx else bestIdx
+        if (targetIdx != selectedVariantIndex) {
+            selectedVariantIndex = targetIdx
             applyVariantHighlight()
+            activeVariantViews.getOrNull(targetIdx)?.let { performKeyHaptic(it) }
         }
     }
 
     private fun applyVariantHighlight() {
         activeVariantViews.forEachIndexed { idx, tv ->
             val selected = idx == selectedVariantIndex
-            tv.background = roundedRect(
-                fillArgb = if (selected) activeTheme.accentArgb else activeTheme.keyBgArgb,
-                radiusPx = dp(8).toFloat(),
-                strokeArgb = activeTheme.accentArgb
-            )
+            tv.background = if (selected) {
+                roundedRect(
+                    fillArgb = activeTheme.accentArgb,
+                    radiusPx = dp(8).toFloat(),
+                    strokeArgb = activeTheme.onAccentArgb
+                )
+            } else {
+                makeKeyBackground(activeTheme.keyBgArgb, isPressed = false, isAccent = false)
+            }
             tv.setTextColor(if (selected) activeTheme.onAccentArgb else activeTheme.keyTextArgb)
+            tv.scaleX = if (selected) 1.08f else 1f
+            tv.scaleY = if (selected) 1.08f else 1f
+            tv.elevation = if (selected) dp(3).toFloat() else 0f
         }
     }
 
@@ -3048,46 +3069,130 @@ class SecureKeyboardService : InputMethodService() {
         activeVariantList = variants
         selectedVariantIndex = 0
         val createdViews = ArrayList<TextView>(variants.size)
-        val row = LinearLayout(this).apply {
+
+        val screenW = resources.displayMetrics.widthPixels
+        val maxCardWidth = (screenW - dp(20)).coerceAtLeast(dp(200))
+        val primaryHeightDp = currentKeyHeightDp().coerceIn(34, 58)
+        val tileHDp = (primaryHeightDp * 0.78f).toInt().coerceIn(30, 40)
+        val tileWDp = (primaryHeightDp * 0.80f).toInt().coerceIn(32, 42)
+        val tileH = dp(tileHDp)
+        val tileW = dp(tileWDp)
+        val tileGap = dp(3)
+        val innerMaxRowW = (maxCardWidth - dp(18)).coerceAtLeast(tileW * 4)
+
+        val maxColsByScreen = (innerMaxRowW / (tileW + tileGap * 2)).coerceIn(4, 6)
+        val targetCols = when {
+            variants.size <= maxColsByScreen -> variants.size
+            variants.size <= maxColsByScreen * 2 -> ((variants.size + 1) / 2).coerceAtMost(maxColsByScreen)
+            else -> maxColsByScreen
+        }
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = roundedRect(activeTheme.popupBgArgb, dp(16).toFloat(), activeTheme.accentArgb)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            elevation = dp(12).toFloat()
+        }
+
+        fun newGridRow(): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = roundedRect(activeTheme.popupBgArgb, dp(14).toFloat(), activeTheme.accentArgb)
-            setPadding(dp(6), dp(6), dp(6), dp(6))
+            layoutDirection = if (currentLanguage == KeyboardLanguage.ARABIC) {
+                View.LAYOUT_DIRECTION_RTL
+            } else {
+                View.LAYOUT_DIRECTION_LTR
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                setMargins(0, dp(2), 0, dp(2))
+            }
         }
-        variants.forEachIndexed { idx, variant ->
+
+        val baseSp = (settings.keyFontSizeSp * 0.84f).coerceIn(14f, 18.5f)
+        val multiSp = (settings.keyFontSizeSp * 0.70f).coerceIn(12f, 15f)
+        var currentRow = newGridRow()
+        var currentRowCount = 0
+        var currentRowWidthEst = 0
+
+        variants.forEach { variant ->
+            val isWide = variant.length >= 2
             val btn = TextView(this).apply {
                 text = variant
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 19.5f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isWide) multiSp else baseSp)
                 typeface = Typeface.create(resolveActiveTypeface(), Typeface.BOLD)
                 gravity = Gravity.CENTER
-                minWidth = dp(40)
-                minHeight = dp(42)
-                setPadding(dp(8), dp(4), dp(8), dp(4))
+                maxLines = 1
+                minWidth = tileW
+                minHeight = tileH
+                setPadding(if (isWide) dp(7) else dp(4), dp(2), if (isWide) dp(7) else dp(4), dp(2))
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(dp(3), 0, dp(3), 0) }
+                    if (isWide) ViewGroup.LayoutParams.WRAP_CONTENT else tileW,
+                    tileH
+                ).apply {
+                    setMargins(tileGap, 0, tileGap, 0)
+                }
                 setOnClickListener {
                     performKeyHaptic(it)
+                    playKeyClickSound(KeyAction.CHAR)
                     commitCharacter(variant)
                     dismissPopups()
                 }
             }
+            val estW = if (isWide) {
+                btn.measure(
+                    View.MeasureSpec.makeMeasureSpec(innerMaxRowW, View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(tileH, View.MeasureSpec.EXACTLY)
+                )
+                btn.measuredWidth.coerceAtLeast(tileW) + tileGap * 2
+            } else {
+                tileW + tileGap * 2
+            }
+            if (currentRowCount > 0 && (currentRowCount >= targetCols || currentRowWidthEst + estW > innerMaxRowW)) {
+                card.addView(currentRow)
+                currentRow = newGridRow()
+                currentRowCount = 0
+                currentRowWidthEst = 0
+            }
             createdViews.add(btn)
-            row.addView(btn)
+            currentRow.addView(btn)
+            currentRowCount++
+            currentRowWidthEst += estW
         }
+        if (currentRowCount > 0) {
+            card.addView(currentRow)
+        }
+
         activeVariantViews = createdViews
         applyVariantHighlight()
+
+        card.measure(
+            View.MeasureSpec.makeMeasureSpec(maxCardWidth, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val cardW = card.measuredWidth.coerceAtMost(maxCardWidth)
+        val cardH = card.measuredHeight
+
+        val anchorLoc = IntArray(2)
+        anchor.getLocationOnScreen(anchorLoc)
+        val desiredScreenX = (anchorLoc[0] + anchor.width / 2 - cardW / 2)
+            .coerceIn(dp(8), (screenW - cardW - dp(8)).coerceAtLeast(dp(8)))
+        val xOff = desiredScreenX - anchorLoc[0]
+        val yOff = -(anchor.height + cardH + dp(8))
+
         val popup = PopupWindow(
-            row,
+            card,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             false
         ).apply {
             isOutsideTouchable = true
             isClippingEnabled = true
+            elevation = dp(12).toFloat()
         }
-        runCatching { popup.showAsDropDown(anchor, -dp(24), -(anchor.height + dp(58))) }
+        runCatching { popup.showAsDropDown(anchor, xOff, yOff) }
         variantPopup = popup
     }
 
