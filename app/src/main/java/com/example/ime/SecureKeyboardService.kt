@@ -2026,6 +2026,42 @@ class SecureKeyboardService : InputMethodService() {
         resultCard.addView(resultView)
 
         if (result != null) {
+            val medDef = result.definition
+            if (!medDef.isNullOrBlank()) {
+                val divider = View(this).apply {
+                    setBackgroundColor(Color.argb(70, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb)))
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(1)
+                    ).apply {
+                        topMargin = dp(6)
+                        bottomMargin = dp(6)
+                    }
+                }
+                resultCard.addView(divider)
+
+                val defScroll = ScrollView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(82)
+                    )
+                    isVerticalScrollBarEnabled = true
+                }
+                val defView = TextView(this).apply {
+                    text = "🩺 $medDef"
+                    setTextColor(activeTheme.keyTextArgb)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f)
+                    setTypeface(resolveActiveTypeface(), Typeface.NORMAL)
+                    setLineSpacing(dp(2).toFloat(), 1.15f)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                }
+                defScroll.addView(defView)
+                resultCard.addView(defScroll)
+            }
+
             val actionsRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -2051,9 +2087,29 @@ class SecureKeyboardService : InputMethodService() {
                 }
                 clearTransientInlineState()
                 rebuildKeyboardUi()
+            }.apply {
+                if (!medDef.isNullOrBlank()) {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = dp(6) }
+                }
             }
             actionsRow.addView(insertBtn)
             actionsRow.addView(copyBtn)
+            if (!medDef.isNullOrBlank()) {
+                val copyDefBtn = createToolbarChip("🩺 نسخ الشرح", highlighted = false) {
+                    performKeyHaptic(it)
+                    val fullText = "${result.source} — ${result.target}\n$medDef"
+                    lastSeenClipSignature = "${fullText.length}:${fullText.hashCode()}"
+                    runCatching {
+                        clipboardManager?.setPrimaryClip(ClipData.newPlainText("Noon Medical Definition", fullText))
+                    }
+                    clearTransientInlineState()
+                    rebuildKeyboardUi()
+                }
+                actionsRow.addView(copyDefBtn)
+            }
             resultCard.addView(actionsRow)
         }
 

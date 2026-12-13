@@ -699,3 +699,36 @@ Direct Oral Anticoagulant مضاد تخثر فموي مباشر Dual Antiplatele
 Dipeptidyl Peptidase-4 Inhibitor مثبط إنزيم DPP-4 Disease-Modifying Antirheumatic Drug دواء معدل لمسار الروماتيزم Inhaled Corticosteroid كورتيكوستيرويد استنشاقي Short-Acting Beta-Agonist موسع قصبات سريع المفعول
 Long-Acting Beta-Agonist موسع قصبات طويل المفعول Short-Acting Muscarinic Antagonist مضاد مسكاريني قصير المفعول Long-Acting Muscarinic Antagonist مضاد مسكاريني طويل المفعول Leukotriene Receptor Antagonist مضاد مستقبلات الليكوترين
 Intravenous Immunoglobulin غلوبيولين مناعي وريدي Tissue Plasminogen Activator منشط البلازمينوجين النسيجي
+
+# === توسعة المرحلة الأولى: اختصارات سريرية ومخبرية وعربية إضافية ===
+avpu = Alert, Voice, Pain, Unresponsive
+rosc = Return of Spontaneous Circulation
+pacu = Post-Anesthesia Care Unit
+ams = Altered Mental Status
+perrla = Pupils Equal, Round, Reactive to Light and Accommodation
+heent = Head, Eyes, Ears, Nose, Throat
+sirs = Systemic Inflammatory Response Syndrome
+sofa = Sequential Organ Failure Assessment
+fuo = Fever of Unknown Origin
+io = Intraosseous
+ac = Before Meals (AC)
+pc = After Meals (PC)
+lr = Lactated Ringer's Solution
+otc = Over-the-Counter
+adr = Adverse Drug Reaction
+pct = Procalcitonin
+lp = Lumbar Puncture
+sglt2i = SGLT2 Inhibitor
+تشخ = التشخيص التفريقي
+تارم = التاريخ المرضي الحالي
+علح = العلامات الحيوية مستقرة
+احتش = احتشاء عضلة القلب الحاد
+قصق = قصور القلب الاحتقاني
+انصم = الانصمام الرئوي
+حماض = الحماض الكيتوني السكري
+غدس = غازات الدم الشرياني
+تعد = تعداد الدم الكامل
+وظك = وظائف الكلى والشوارد
+وظكب = وظائف الكبد الشاملة
+تخق = تخطيط كهربائية القلب
+بزل = البزل القطني

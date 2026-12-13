@@ -823,7 +823,7 @@ private fun PlaygroundDisplayCard(
                 value = text,
                 onValueChange = onTextChange,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("انقر هنا لاختبار كيبورد UKEY الفعلي أو اكتب بالمعاينة بالأسفل...") },
+                placeholder = { Text("انقر هنا لاختبار كيبورد نُون الفعلي أو اكتب بالمعاينة بالأسفل...") },
                 keyboardOptions = KeyboardOptions(keyboardType = kbType),
                 visualTransformation = if (fieldMode == InputFieldMode.PASSWORD) {
                     PasswordVisualTransformation()
