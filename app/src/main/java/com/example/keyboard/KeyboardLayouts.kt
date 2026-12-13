@@ -344,7 +344,7 @@ object KeyboardLayouts {
             ArabicLayoutPreset.SAMSUNG_ARABIC -> Triple(
                 listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"),
                 listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
-                listOf("ء", "ر", "لا", "ى", "ة", "و", "ز", "ظ", "د")
+                listOf("ء", "ر", "ى", "ة", "و", "ز", "ظ", "ذ", "د")
             )
             ArabicLayoutPreset.COMPACT_WIDE -> Triple(
                 listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"),

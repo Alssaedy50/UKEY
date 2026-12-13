@@ -776,19 +776,17 @@ class SecureKeyboardService : InputMethodService() {
         val themeBtn = createIconToolbarChip(
             iconRes = R.drawable.ic_kb_palette,
             label = "المظهر",
-            highlighted = false,
+            highlighted = panelMode == PanelMode.THEMES_AND_SETTINGS,
             expandWeight = 1f
         ) {
             performKeyHaptic(it)
-            clearTransientInlineState()
-            runCatching {
-                startActivity(
-                    Intent(this, MainActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        putExtra("open_popup", "design_studio")
-                    }
-                )
+            if (panelMode == PanelMode.THEMES_AND_SETTINGS) {
+                clearTransientInlineState()
+            } else {
+                clearTransientInlineState()
+                panelMode = PanelMode.THEMES_AND_SETTINGS
             }
+            rebuildKeyboardUi()
         }
 
         val translateBtn = createIconToolbarChip(
@@ -2090,42 +2088,69 @@ class SecureKeyboardService : InputMethodService() {
             box.addView(card)
         }
 
-        // القسم 1: ترتيب وتخطيط الحروف العربية (3 تخطيطات)
-        addSection("ترتيب الأحرف العربية") { card ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            ArabicLayoutPreset.entries.forEach { preset ->
-                row.addView(createToolbarChip(preset.labelAr, highlighted = settings.arabicLayoutId == preset.id) {
-                    serviceScope.launch { prefsRepo.updateArabicLayout(preset.id) }
-                })
-            }
-            card.addView(row)
-        }
-
-        // القسم 2: الحجم والصوت والاقتراحات
-        addSection("الحجم والصوت والاقتراحات") { card ->
+        // القسم 1: تبديلات سريعة يومية متكررة (بدون الحاجة للذهاب للتطبيق)
+        addSection("تحكم سريع أثناء الكتابة") { card ->
             val r1 = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
-            val hNow = currentKeyHeightDp()
-            r1.addView(createToolbarChip("−", highlighted = false) {
-                serviceScope.launch { prefsRepo.updateCustomKeyHeightDp((hNow - 2).coerceAtLeast(34)) }
-            })
-            r1.addView(makePanelText("${hNow}dp", 11.5f, true, activeTheme.keyTextArgb))
-            r1.addView(createToolbarChip("+", highlighted = false) {
-                serviceScope.launch { prefsRepo.updateCustomKeyHeightDp((hNow + 2).coerceAtMost(58)) }
-            })
-            r1.addView(createToolbarChip(if (settings.soundEnabled) "🔊 صوت" else "🔇 صامت", highlighted = settings.soundEnabled) {
+            r1.addView(createToolbarChip(
+                if (settings.soundEnabled) "الصوت: مفعّل" else "الصوت: صامت",
+                highlighted = settings.soundEnabled
+            ) {
                 serviceScope.launch { prefsRepo.updateSoundEnabled(!settings.soundEnabled) }
-            })
-            r1.addView(createToolbarChip(if (settings.suggestionsEnabled) "💡 اقتراحات" else "اقتراحات", highlighted = settings.suggestionsEnabled) {
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
+            r1.addView(createToolbarChip(
+                if (settings.suggestionsEnabled) "الاقتراحات: مفعّلة" else "الاقتراحات: متوقفة",
+                highlighted = settings.suggestionsEnabled
+            ) {
                 serviceScope.launch { prefsRepo.updateSuggestionsEnabled(!settings.suggestionsEnabled) }
-            })
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
             card.addView(r1)
+
+            val r2 = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            r2.addView(createToolbarChip(
+                if (settings.medicalPackEnabled) "الحزمة الطبية ✓" else "الحزمة الطبية",
+                highlighted = settings.medicalPackEnabled
+            ) {
+                serviceScope.launch { prefsRepo.updateMedicalPackEnabled(!settings.medicalPackEnabled) }
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
+            r2.addView(createToolbarChip(
+                if (settings.translatorEnabled) "الترجمة الفورية ✓" else "الترجمة الفورية",
+                highlighted = settings.translatorEnabled
+            ) {
+                serviceScope.launch { prefsRepo.updateTranslatorEnabled(!settings.translatorEnabled) }
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
+            card.addView(r2)
         }
 
-        // القسم 2.5: نمط الصوت وشكل المفاتيح والهوية الطبية
-        addSection("أصوات النقر الحصرية") { card ->
+        // القسم 2: نمط الكتابة الفورية (عادي / مدّ / مزخرف / خط المسند)
+        addSection("نمط الكتابة (المسند والزخرفة)") { card ->
+            val sRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+            ArabicStyleMode.entries.forEach { mode ->
+                sRow.addView(createToolbarChip(mode.labelAr, highlighted = arabicStyleMode == mode) {
+                    arabicStyleMode = mode
+                    buildInlinePanel()
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        setMargins(dp(2), dp(2), dp(2), dp(2))
+                    }
+                })
+            }
+            card.addView(sRow)
+        }
+
+        // القسم 3: أنماط صوت النقر السريعة
+        addSection("نمط صوت النقر") { card ->
             KeySoundStyle.entries.chunked(3).forEach { chunk ->
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 chunk.forEach { st ->
@@ -2141,83 +2166,25 @@ class SecureKeyboardService : InputMethodService() {
             }
         }
 
-        addSection("شكل المفاتيح والهوية الطبية") { card ->
-            val shapeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            KeyShapeStyle.entries.forEach { sh ->
-                shapeRow.addView(createToolbarChip(sh.labelAr, highlighted = settings.keyShapeId == sh.id) {
-                    serviceScope.launch { prefsRepo.updateKeyShape(sh.id) }
-                })
+        // زر فتح استوديو التصميم والمقاسات الكامل داخل التطبيق (للمقاسات والثيمات والأشكال)
+        val studioBtn = createToolbarChip("استوديو التصميم والمقاسات الكامل (في التطبيق)", highlighted = true) {
+            clearTransientInlineState()
+            rebuildKeyboardUi()
+            runCatching {
+                startActivity(
+                    Intent(this, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        putExtra("open_popup", "design_studio")
+                    }
+                )
             }
-            card.addView(shapeRow)
-            val medRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) }
-            }
-            medRow.addView(createToolbarChip(
-                if (settings.medicalPackEnabled) "🩺 الحزمة الطبية ✓" else "🩺 الحزمة الطبية",
-                highlighted = settings.medicalPackEnabled
-            ) {
-                serviceScope.launch { prefsRepo.updateMedicalPackEnabled(!settings.medicalPackEnabled) }
-            })
-            medRow.addView(createToolbarChip(
-                if (settings.translatorEnabled) "🌐 الترجمة الفورية ✓" else "🌐 الترجمة الفورية",
-                highlighted = settings.translatorEnabled
-            ) {
-                serviceScope.launch { prefsRepo.updateTranslatorEnabled(!settings.translatorEnabled) }
-            })
-            card.addView(medRow)
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(dp(2), dp(2), dp(2), dp(4)) }
         }
-
-        // القسم 3: الخط والزخرفة والمسند
-        addSection("الخط ونمط الكتابة") { card ->
-            val fRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            KeyboardFontStyle.entries.forEach { f ->
-                fRow.addView(createToolbarChip(f.labelAr, highlighted = settings.keyboardFontId == f.id) {
-                    serviceScope.launch { prefsRepo.updateKeyboardFont(f.id) }
-                })
-            }
-            card.addView(fRow)
-            val sRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) }
-            }
-            ArabicStyleMode.entries.forEach { mode ->
-                sRow.addView(createToolbarChip(mode.labelAr, highlighted = arabicStyleMode == mode) {
-                    arabicStyleMode = mode
-                    buildInlinePanel()
-                })
-            }
-            card.addView(sRow)
-        }
-
-        // القسم 4: الثيمات
-        addSection("المظهر (الثيمات)") { card ->
-            KeyboardThemes.allThemes.chunked(2).forEach { chunk ->
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
-                }
-                chunk.forEach { spec ->
-                    row.addView(createToolbarChip(spec.nameAr, highlighted = spec.id == activeTheme.id) {
-                        serviceScope.launch {
-                            prefsRepo.updateTheme(spec.id)
-                            if (KeyboardThemes.is3DCubeTheme(spec.id)) {
-                                prefsRepo.updateKeyShape(KeyShapeStyle.SCULPTED_CUBE_3D.id)
-                                prefsRepo.updateKeyCornerRadiusDp(-1)
-                            }
-                        }
-                    }.apply {
-                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                            setMargins(dp(2), dp(2), dp(2), dp(2))
-                        }
-                    })
-                }
-                card.addView(row)
-            }
-        }
+        box.addView(studioBtn)
 
         scroll.addView(box)
         panel.addView(scroll)
