@@ -1771,7 +1771,7 @@ class SecureKeyboardService : InputMethodService() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setTypeface(resolveActiveTypeface(), Typeface.BOLD)
             setPadding(dp(7), dp(3), dp(7), dp(3))
-            background = roundedRect(activeTheme.specialKeyBgArgb, dp(8).toFloat(), activeTheme.accentArgb)
+            background = roundedRect(activeTheme.actionKeyBgArgb, dp(8).toFloat(), activeTheme.accentArgb)
         }
         topRow.addView(dirBadge)
 
