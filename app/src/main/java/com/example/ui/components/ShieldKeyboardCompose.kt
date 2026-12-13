@@ -112,7 +112,10 @@ fun InteractiveShieldKeyboard(
 
     val isPasswordField = inputFieldMode == InputFieldMode.PASSWORD
 
-    val rows = remember(language, layer, isShifted, settings.showNumberRow, settings.arabicLayoutId, inputFieldMode, imeAction) {
+    val rows = remember(
+        language, layer, isShifted, settings.showNumberRow, settings.arabicLayoutId,
+        settings.cornerHintMode, settings.showArabicDiacriticsKey, inputFieldMode, imeAction
+    ) {
         KeyboardLayouts.getRows(
             language = language,
             layer = layer,
@@ -120,7 +123,9 @@ fun InteractiveShieldKeyboard(
             showNumberRow = settings.showNumberRow,
             inputFieldMode = inputFieldMode,
             imeAction = imeAction,
-            arabicLayoutPreset = ArabicLayoutPreset.fromId(settings.arabicLayoutId)
+            arabicLayoutPreset = ArabicLayoutPreset.fromId(settings.arabicLayoutId),
+            cornerHintMode = settings.cornerHintMode,
+            showArabicDiacriticsKey = settings.showArabicDiacriticsKey
         )
     }
 
@@ -137,7 +142,7 @@ fun InteractiveShieldKeyboard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 2.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            verticalArrangement = Arrangement.spacedBy((settings.keyVerticalGapDp.coerceIn(0, 6) * 2).dp)
         ) {
             // الشريط العلوي المختصر (الحافظة • كلمات المرور • تشفير • المظهر)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -293,7 +298,7 @@ fun InteractiveShieldKeyboard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(rowHeight),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy((settings.keyHorizontalGapDp.coerceIn(0, 6) * 2).dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (isEnglishHomeRow) {
@@ -304,6 +309,9 @@ fun InteractiveShieldKeyboard(
                                 key = key,
                                 theme = theme,
                                 keyShapeStyle = KeyShapeStyle.fromId(settings.keyShapeId),
+                                customCornerRadiusDp = settings.keyCornerRadiusDp,
+                                borderWidthDp = settings.keyBorderWidthDp,
+                                letterFontSizeSp = settings.keyFontSizeSp,
                                 isNumberRow = isNumberRow,
                                 showPreviewPopup = !isPasswordField && settings.keyPopupPreview,
                                 allowVariantPopup = !isPasswordField,
@@ -418,6 +426,9 @@ private fun InteractiveKeyCap(
     key: KeySpec,
     theme: KeyboardThemeSpec,
     keyShapeStyle: KeyShapeStyle = KeyShapeStyle.CLASSIC,
+    customCornerRadiusDp: Int = -1,
+    borderWidthDp: Int = 1,
+    letterFontSizeSp: Int = 19,
     isNumberRow: Boolean,
     showPreviewPopup: Boolean,
     allowVariantPopup: Boolean,
@@ -441,25 +452,41 @@ private fun InteractiveKeyCap(
         else -> theme.keyTextColor
     }
 
-    val cornerRadius = when (keyShapeStyle) {
+    val defaultRadius = when (keyShapeStyle) {
         KeyShapeStyle.CLASSIC -> 7.dp
-        KeyShapeStyle.ROUNDED -> 16.dp
+        KeyShapeStyle.SHARP_SQUARE -> 2.dp
+        KeyShapeStyle.ROUNDED -> 14.dp
+        KeyShapeStyle.SOFT_PILL -> 22.dp
         KeyShapeStyle.TACTILE_3D -> 8.dp
+        KeyShapeStyle.GLASS -> 12.dp
+        KeyShapeStyle.NEON_OUTLINE -> 10.dp
         KeyShapeStyle.BORDERLESS -> 10.dp
     }
-    val effectiveBg = if (keyShapeStyle == KeyShapeStyle.BORDERLESS && !isPressed && !key.isAccent) {
-        androidx.compose.ui.graphics.Color.Transparent
-    } else bgColor
-    val effectiveBorder = if (keyShapeStyle == KeyShapeStyle.BORDERLESS && !isPressed && !key.isAccent) {
-        androidx.compose.ui.graphics.Color.Transparent
-    } else theme.keyBorderColor
+    val cornerRadius = if (customCornerRadiusDp >= 0) customCornerRadiusDp.coerceIn(0, 22).dp else defaultRadius
+    val effectiveBg = when {
+        keyShapeStyle == KeyShapeStyle.BORDERLESS && !isPressed && !key.isAccent -> androidx.compose.ui.graphics.Color.Transparent
+        keyShapeStyle == KeyShapeStyle.GLASS && !isPressed && !key.isAccent -> bgColor.copy(alpha = if (theme.isDark) 0.55f else 0.72f)
+        keyShapeStyle == KeyShapeStyle.NEON_OUTLINE && !isPressed && !key.isAccent -> theme.accentColor.copy(alpha = 0.16f)
+        else -> bgColor
+    }
+    val effectiveBorder = when {
+        keyShapeStyle == KeyShapeStyle.BORDERLESS && !isPressed && !key.isAccent -> androidx.compose.ui.graphics.Color.Transparent
+        keyShapeStyle == KeyShapeStyle.GLASS -> if (isPressed) theme.accentColor else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.45f)
+        keyShapeStyle == KeyShapeStyle.NEON_OUTLINE -> theme.accentColor.copy(alpha = 0.75f)
+        else -> theme.keyBorderColor
+    }
+    val effectiveBorderWidth = when {
+        keyShapeStyle == KeyShapeStyle.GLASS || keyShapeStyle == KeyShapeStyle.NEON_OUTLINE -> borderWidthDp.coerceAtLeast(1).dp
+        borderWidthDp <= 0 -> 0.dp
+        else -> borderWidthDp.dp
+    }
 
     Box(
         modifier = modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(cornerRadius))
             .background(effectiveBg)
-            .border(if (keyShapeStyle == KeyShapeStyle.TACTILE_3D) 1.2.dp else 0.8.dp, effectiveBorder, RoundedCornerShape(cornerRadius))
+            .border(effectiveBorderWidth, effectiveBorder, RoundedCornerShape(cornerRadius))
             .pointerInput(key, allowVariantPopup) {
                 detectTapGestures(
                     onPress = {
@@ -551,7 +578,7 @@ private fun InteractiveKeyCap(
                     key.action == KeyAction.SPACE -> 11.sp
                     key.label.length > 2 -> 11.sp
                     isNumberRow -> 13.sp
-                    else -> 15.sp
+                    else -> (letterFontSizeSp - 3).coerceIn(12, 21).sp
                 },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

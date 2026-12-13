@@ -43,7 +43,15 @@ data class KeyboardSettings(
     val translatorEnabled: Boolean = true,
     val keyboardFontId: String = "cairo",
     val customKeyHeightDp: Int = 0,
-    val arabicLayoutId: String = "gboard"
+    val arabicLayoutId: String = "gboard",
+    val keyHorizontalGapDp: Int = 2,
+    val keyVerticalGapDp: Int = 2,
+    val keyCornerRadiusDp: Int = -1,
+    val keyBorderWidthDp: Int = 1,
+    val keyFontSizeSp: Int = 19,
+    val customAccentHex: String = "",
+    val cornerHintMode: String = "all",
+    val showArabicDiacriticsKey: Boolean = false
 )
 
 class KeyboardPreferencesRepository(context: Context) {
@@ -74,6 +82,14 @@ class KeyboardPreferencesRepository(context: Context) {
         val KEYBOARD_FONT_ID = stringPreferencesKey("keyboard_font_id")
         val CUSTOM_KEY_HEIGHT_DP = intPreferencesKey("custom_key_height_dp")
         val ARABIC_LAYOUT_ID = stringPreferencesKey("arabic_layout_id")
+        val KEY_H_GAP_DP = intPreferencesKey("key_h_gap_dp")
+        val KEY_V_GAP_DP = intPreferencesKey("key_v_gap_dp")
+        val KEY_CORNER_RADIUS_DP = intPreferencesKey("key_corner_radius_dp")
+        val KEY_BORDER_WIDTH_DP = intPreferencesKey("key_border_width_dp")
+        val KEY_FONT_SIZE_SP = intPreferencesKey("key_font_size_sp")
+        val CUSTOM_ACCENT_HEX = stringPreferencesKey("custom_accent_hex")
+        val CORNER_HINT_MODE = stringPreferencesKey("corner_hint_mode")
+        val SHOW_ARABIC_DIACRITICS_KEY = booleanPreferencesKey("show_arabic_diacritics_key")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = safeContext.deviceProtectedSettingsStore.data.map { prefs ->
@@ -98,7 +114,15 @@ class KeyboardPreferencesRepository(context: Context) {
             translatorEnabled = prefs[Keys.TRANSLATOR_ENABLED] ?: true,
             keyboardFontId = prefs[Keys.KEYBOARD_FONT_ID] ?: "cairo",
             customKeyHeightDp = prefs[Keys.CUSTOM_KEY_HEIGHT_DP] ?: 0,
-            arabicLayoutId = prefs[Keys.ARABIC_LAYOUT_ID] ?: "gboard"
+            arabicLayoutId = prefs[Keys.ARABIC_LAYOUT_ID] ?: "gboard",
+            keyHorizontalGapDp = prefs[Keys.KEY_H_GAP_DP] ?: 2,
+            keyVerticalGapDp = prefs[Keys.KEY_V_GAP_DP] ?: 2,
+            keyCornerRadiusDp = prefs[Keys.KEY_CORNER_RADIUS_DP] ?: -1,
+            keyBorderWidthDp = prefs[Keys.KEY_BORDER_WIDTH_DP] ?: 1,
+            keyFontSizeSp = prefs[Keys.KEY_FONT_SIZE_SP] ?: 19,
+            customAccentHex = prefs[Keys.CUSTOM_ACCENT_HEX] ?: "",
+            cornerHintMode = prefs[Keys.CORNER_HINT_MODE] ?: "all",
+            showArabicDiacriticsKey = prefs[Keys.SHOW_ARABIC_DIACRITICS_KEY] ?: false
         )
     }
 
@@ -176,5 +200,53 @@ class KeyboardPreferencesRepository(context: Context) {
 
     suspend fun updateArabicLayout(layoutId: String) {
         safeContext.deviceProtectedSettingsStore.edit { it[Keys.ARABIC_LAYOUT_ID] = layoutId }
+    }
+
+    suspend fun updateKeyHorizontalGapDp(gapDp: Int) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.KEY_H_GAP_DP] = gapDp.coerceIn(0, 6) }
+    }
+
+    suspend fun updateKeyVerticalGapDp(gapDp: Int) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.KEY_V_GAP_DP] = gapDp.coerceIn(0, 6) }
+    }
+
+    suspend fun updateKeyCornerRadiusDp(radiusDp: Int) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.KEY_CORNER_RADIUS_DP] = radiusDp.coerceIn(-1, 22) }
+    }
+
+    suspend fun updateKeyBorderWidthDp(widthDp: Int) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.KEY_BORDER_WIDTH_DP] = widthDp.coerceIn(0, 3) }
+    }
+
+    suspend fun updateKeyFontSizeSp(sizeSp: Int) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.KEY_FONT_SIZE_SP] = sizeSp.coerceIn(15, 24) }
+    }
+
+    suspend fun updateCustomAccentHex(hex: String) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.CUSTOM_ACCENT_HEX] = hex }
+    }
+
+    suspend fun updateCornerHintMode(mode: String) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.CORNER_HINT_MODE] = mode }
+    }
+
+    suspend fun updateShowArabicDiacriticsKey(enabled: Boolean) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.SHOW_ARABIC_DIACRITICS_KEY] = enabled }
+    }
+
+    suspend fun resetDesignDefaults() {
+        safeContext.deviceProtectedSettingsStore.edit {
+            it[Keys.CUSTOM_KEY_HEIGHT_DP] = 0
+            it[Keys.KEY_HEIGHT] = KeyHeightPreset.STANDARD.id
+            it[Keys.KEY_H_GAP_DP] = 2
+            it[Keys.KEY_V_GAP_DP] = 2
+            it[Keys.KEY_CORNER_RADIUS_DP] = -1
+            it[Keys.KEY_BORDER_WIDTH_DP] = 1
+            it[Keys.KEY_FONT_SIZE_SP] = 19
+            it[Keys.KEY_SHAPE_ID] = "classic"
+            it[Keys.CUSTOM_ACCENT_HEX] = ""
+            it[Keys.CORNER_HINT_MODE] = "all"
+            it[Keys.SHOW_ARABIC_DIACRITICS_KEY] = false
+        }
     }
 }

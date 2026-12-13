@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.VpnKey
@@ -234,6 +235,16 @@ fun ShieldKeyboardMainScreen(
                             )
                         }
 
+                        PopupHubCard(
+                            title = "استوديو التصميم والمقاسات",
+                            subtitle = "الأحجام، الفراغات، 8 أشكال، 18 ثيماً، الحواف، والترتيب",
+                            badge = "${activeTheme.nameAr} • ${com.example.keyboard.KeyShapeStyle.fromId(settings.keyShapeId).labelAr}",
+                            icon = Icons.Rounded.Palette,
+                            isHighlighted = true,
+                            testTag = "hub_design_studio_card",
+                            onClick = { viewModel.openPopup(ActivePopup.THEMES) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
                     // 4. مساحة التجربة الحية (تدعم النقر لفتح كيبورد النظام الفعلي أو التجربة المباشرة بالأسفل)
@@ -331,8 +342,23 @@ fun ShieldKeyboardMainScreen(
 
                 ActivePopup.THEMES -> {
                     ThemesPopupSheet(
-                        selectedThemeId = activeTheme.id,
+                        settings = settings,
+                        activeTheme = activeTheme,
                         onSelectTheme = { viewModel.selectTheme(it) },
+                        onSelectAccentHex = { viewModel.updateCustomAccentHex(it) },
+                        onKeyShapeChange = { viewModel.updateKeyShape(it) },
+                        onKeyboardFontChange = { viewModel.updateKeyboardFont(it) },
+                        onCustomKeyHeightChange = { viewModel.updateCustomKeyHeightDp(it) },
+                        onHorizontalGapChange = { viewModel.updateKeyHorizontalGapDp(it) },
+                        onVerticalGapChange = { viewModel.updateKeyVerticalGapDp(it) },
+                        onCornerRadiusChange = { viewModel.updateKeyCornerRadiusDp(it) },
+                        onBorderWidthChange = { viewModel.updateKeyBorderWidthDp(it) },
+                        onFontSizeChange = { viewModel.updateKeyFontSizeSp(it) },
+                        onArabicLayoutChange = { viewModel.updateArabicLayout(it) },
+                        onCornerHintModeChange = { viewModel.updateCornerHintMode(it) },
+                        onShowArabicDiacriticsKeyChange = { viewModel.updateShowArabicDiacriticsKey(it) },
+                        onShowNumberRowChange = { viewModel.updateShowNumberRow(it) },
+                        onResetDesign = { viewModel.resetDesignDefaults() },
                         onDismiss = { viewModel.dismissPopup() }
                     )
                 }

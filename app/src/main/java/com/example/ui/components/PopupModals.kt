@@ -58,6 +58,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -99,6 +100,7 @@ import com.example.keyboard.KeyboardThemes
 import com.example.security.OfflineAuditReport
 import com.example.ui.CryptoWorkbenchState
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -505,14 +507,31 @@ fun CryptoWorkbenchBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ThemesPopupSheet(
-    selectedThemeId: String,
+    settings: KeyboardSettings,
+    activeTheme: KeyboardThemeSpec,
     onSelectTheme: (String) -> Unit,
+    onSelectAccentHex: (String) -> Unit,
+    onKeyShapeChange: (String) -> Unit,
+    onKeyboardFontChange: (String) -> Unit,
+    onCustomKeyHeightChange: (Int) -> Unit,
+    onHorizontalGapChange: (Int) -> Unit,
+    onVerticalGapChange: (Int) -> Unit,
+    onCornerRadiusChange: (Int) -> Unit,
+    onBorderWidthChange: (Int) -> Unit,
+    onFontSizeChange: (Int) -> Unit,
+    onArabicLayoutChange: (String) -> Unit,
+    onCornerHintModeChange: (String) -> Unit,
+    onShowArabicDiacriticsKeyChange: (Boolean) -> Unit,
+    onShowNumberRowChange: (Boolean) -> Unit,
+    onResetDesign: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var activeTab by remember { mutableStateOf(0) }
+    val tabs = listOf("المقاسات", "الأشكال", "الألوان", "الترتيب")
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -526,35 +545,311 @@ fun ThemesPopupSheet(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 18.dp)
                     .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 ModalSheetHeader(
                     icon = Icons.Rounded.Palette,
-                    title = "الثيمات الحديثة والمريحة",
-                    subtitle = "يُطبّق الثيم فوراً على التطبيق ولوحة المفاتيح الرسمية",
+                    title = "استوديو التصميم والمقاسات",
+                    subtitle = "تحكم كامل بأبعاد القطع، الأشكال، الحواف، الألوان، والترتيب مع معاينة فورية",
                     onClose = onDismiss
                 )
 
-                KeyboardThemes.allThemes.chunked(2).forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        pair.forEach { spec ->
-                            ThemePreviewCard(
-                                spec = spec,
-                                isSelected = spec.id == selectedThemeId,
-                                onClick = { onSelectTheme(spec.id) },
-                                modifier = Modifier.weight(1f)
-                            )
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = activeTheme.boardBg,
+                    border = BorderStroke(1.dp, activeTheme.accentColor.copy(alpha = 0.55f))
+                ) {
+                    val sampleH = (if (settings.customKeyHeightDp in 34..58) settings.customKeyHeightDp else settings.keyHeightPreset.keyHeightDp).dp
+                    val sampleHGap = (settings.keyHorizontalGapDp.coerceIn(0, 6) * 2).dp
+                    val sampleVGap = (settings.keyVerticalGapDp.coerceIn(0, 6) * 2).dp
+                    val shapeStyle = KeyShapeStyle.fromId(settings.keyShapeId)
+                    val sampleRad = if (settings.keyCornerRadiusDp >= 0) settings.keyCornerRadiusDp.coerceIn(0, 22).dp else when (shapeStyle) {
+                        KeyShapeStyle.SHARP_SQUARE -> 2.dp
+                        KeyShapeStyle.ROUNDED -> 14.dp
+                        KeyShapeStyle.SOFT_PILL -> 22.dp
+                        KeyShapeStyle.GLASS -> 12.dp
+                        KeyShapeStyle.NEON_OUTLINE -> 10.dp
+                        else -> 7.dp
+                    }
+                    val sampleBg = when (shapeStyle) {
+                        KeyShapeStyle.BORDERLESS -> Color.Transparent
+                        KeyShapeStyle.GLASS -> activeTheme.keyBg.copy(alpha = if (activeTheme.isDark) 0.55f else 0.72f)
+                        KeyShapeStyle.NEON_OUTLINE -> activeTheme.accentColor.copy(alpha = 0.16f)
+                        else -> activeTheme.keyBg
+                    }
+                    val sampleBorder = when (shapeStyle) {
+                        KeyShapeStyle.BORDERLESS -> Color.Transparent
+                        KeyShapeStyle.GLASS -> Color.White.copy(alpha = 0.45f)
+                        KeyShapeStyle.NEON_OUTLINE -> activeTheme.accentColor.copy(alpha = 0.8f)
+                        else -> activeTheme.keyBorderColor
+                    }
+                    val sampleBorderW = when {
+                        shapeStyle == KeyShapeStyle.GLASS || shapeStyle == KeyShapeStyle.NEON_OUTLINE -> settings.keyBorderWidthDp.coerceAtLeast(1).dp
+                        settings.keyBorderWidthDp <= 0 -> 0.dp
+                        else -> settings.keyBorderWidthDp.dp
+                    }
+
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(sampleVGap)
+                        ) {
+                            val row1 = listOf("ض" to "ص", "ص" to "ض", "ث" to "", "ق" to "", "ف" to "ڤ", "غ" to "ع", "ع" to "غ", "ه" to "ة")
+                            val row2 = listOf("ش" to "س", "س" to "ش", "ي" to "ئ", "ب" to "پ", "ل" to "لا", "ا" to "أ", "ت" to "ة", "ء" to "أ")
+                            listOf(row1, row2).forEach { r ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().height(sampleH),
+                                    horizontalArrangement = Arrangement.spacedBy(sampleHGap)
+                                ) {
+                                    r.forEach { (ch, hint) ->
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(sampleH)
+                                                .clip(RoundedCornerShape(sampleRad))
+                                                .background(sampleBg)
+                                                .border(sampleBorderW, sampleBorder, RoundedCornerShape(sampleRad)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = ch,
+                                                color = activeTheme.keyTextColor,
+                                                fontSize = (settings.keyFontSizeSp.coerceIn(15, 24) - 2).sp
+                                            )
+                                            val showH = when (settings.cornerHintMode) {
+                                                "off" -> false
+                                                "smart" -> ch in setOf("ا", "ل", "ي", "و")
+                                                else -> hint.isNotEmpty()
+                                            }
+                                            if (showH && hint.isNotEmpty()) {
+                                                Text(
+                                                    text = hint,
+                                                    color = activeTheme.secondaryTextColor,
+                                                    fontSize = 8.sp,
+                                                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 3.dp, top = 1.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    tabs.forEachIndexed { idx, label ->
+                        SegmentedButton(
+                            selected = activeTab == idx,
+                            onClick = { activeTab = idx },
+                            shape = SegmentedButtonDefaults.itemShape(idx, tabs.size)
+                        ) {
+                            Text(label, maxLines = 1, fontSize = 11.5.sp)
+                        }
+                    }
+                }
+
+                when (activeTab) {
+                    0 -> {
+                        val currentH = if (settings.customKeyHeightDp in 34..58) settings.customKeyHeightDp else settings.keyHeightPreset.keyHeightDp
+                        DesignSliderRow(
+                            title = "ارتفاع المفاتيح",
+                            valueLabel = "$currentH dp",
+                            value = currentH.toFloat(),
+                            range = 34f..58f,
+                            steps = 23,
+                            onValueChange = { onCustomKeyHeightChange(it.roundToInt()) }
+                        )
+                        DesignSliderRow(
+                            title = "الفراغ الأفقي بين القطع (لتقريبها للمربع)",
+                            valueLabel = "${settings.keyHorizontalGapDp} dp",
+                            value = settings.keyHorizontalGapDp.toFloat(),
+                            range = 0f..6f,
+                            steps = 5,
+                            onValueChange = { onHorizontalGapChange(it.roundToInt()) }
+                        )
+                        DesignSliderRow(
+                            title = "الفراغ الرأسي بين الصفوف",
+                            valueLabel = "${settings.keyVerticalGapDp} dp",
+                            value = settings.keyVerticalGapDp.toFloat(),
+                            range = 0f..6f,
+                            steps = 5,
+                            onValueChange = { onVerticalGapChange(it.roundToInt()) }
+                        )
+                        val radVal = if (settings.keyCornerRadiusDp < 0) 7 else settings.keyCornerRadiusDp
+                        DesignSliderRow(
+                            title = "استدارة زوايا القطع",
+                            valueLabel = if (settings.keyCornerRadiusDp < 0) "تلقائي" else "$radVal dp",
+                            value = radVal.toFloat(),
+                            range = 0f..22f,
+                            steps = 21,
+                            onValueChange = { onCornerRadiusChange(it.roundToInt()) }
+                        )
+                        DesignSliderRow(
+                            title = "حجم خط الحروف",
+                            valueLabel = "${settings.keyFontSizeSp} sp",
+                            value = settings.keyFontSizeSp.toFloat(),
+                            range = 15f..24f,
+                            steps = 8,
+                            onValueChange = { onFontSizeChange(it.roundToInt()) }
+                        )
+                        SettingChipGroup(title = "سُمك حواف/حدود القطع") {
+                            listOf(0 to "بدون حدود", 1 to "رفيع", 2 to "متوسط", 3 to "بارز").forEach { (w, lbl) ->
+                                FilterChip(
+                                    selected = settings.keyBorderWidthDp == w,
+                                    onClick = { onBorderWidthChange(w) },
+                                    label = { Text(lbl) }
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onResetDesign,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("إعادة ضبط المقاسات والأشكال للوضع الافتراضي")
+                        }
+                    }
+
+                    1 -> {
+                        SettingChipGroup(title = "شكل القطع (${KeyShapeStyle.entries.size} أشكال)") {
+                            KeyShapeStyle.entries.forEach { shape ->
+                                FilterChip(
+                                    selected = settings.keyShapeId == shape.id,
+                                    onClick = {
+                                        onKeyShapeChange(shape.id)
+                                        onCornerRadiusChange(-1)
+                                    },
+                                    label = { Text(shape.labelAr) }
+                                )
+                            }
+                        }
+                        SettingChipGroup(title = "الخط العربي للوحة المفاتيح") {
+                            KeyboardFontStyle.entries.forEach { font ->
+                                FilterChip(
+                                    selected = settings.keyboardFontId == font.id,
+                                    onClick = { onKeyboardFontChange(font.id) },
+                                    label = { Text(font.labelAr) }
+                                )
+                            }
+                        }
+                    }
+
+                    2 -> {
+                        Text("لون التمييز والتوهج (فوق أي ثيم)", style = MaterialTheme.typography.titleSmall)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            KeyboardThemes.accentSwatches.forEach { sw ->
+                                val selected = settings.customAccentHex.equals(sw.hex, ignoreCase = true)
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onSelectAccentHex(sw.hex) },
+                                    label = { Text(sw.labelAr) },
+                                    leadingIcon = {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clip(CircleShape)
+                                                .background(sw.color)
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text("الخلفيات والثيمات (${KeyboardThemes.allThemes.size} ثيماً)", style = MaterialTheme.typography.titleSmall)
+                        KeyboardThemes.allThemes.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                pair.forEach { spec ->
+                                    ThemePreviewCard(
+                                        spec = spec,
+                                        isSelected = spec.id == activeTheme.id,
+                                        onClick = { onSelectTheme(spec.id) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    3 -> {
+                        SettingChipGroup(title = "ترتيب الأحرف العربية (جميعها تشمل الهمزة ء)") {
+                            ArabicLayoutPreset.entries.forEach { preset ->
+                                FilterChip(
+                                    selected = settings.arabicLayoutId == preset.id,
+                                    onClick = { onArabicLayoutChange(preset.id) },
+                                    label = { Text(preset.labelAr) }
+                                )
+                            }
+                        }
+                        SettingChipGroup(title = "إظهار تلميحات الخيارات الخلفية في زوايا المفاتيح") {
+                            listOf(
+                                "all" to "إظهار الكل",
+                                "smart" to "الأساسية فقط",
+                                "off" to "إخفاء التلميحات"
+                            ).forEach { (mode, lbl) ->
+                                FilterChip(
+                                    selected = settings.cornerHintMode == mode,
+                                    onClick = { onCornerHintModeChange(mode) },
+                                    label = { Text(lbl) }
+                                )
+                            }
+                        }
+                        SettingSwitchRow(
+                            title = "إظهار زر «تشكيل» مستقل في الصف الثالث",
+                            subtitle = "عند إيقافه تتوسع مفاتيح الصف الثالث ويبقى التشكيل الكامل متاحاً بالضغط المطوّل على النقطة (.)",
+                            checked = settings.showArabicDiacriticsKey,
+                            onCheckedChange = onShowArabicDiacriticsKeyChange
+                        )
+                        SettingSwitchRow(
+                            title = "إظهار صف الأرقام العلوي",
+                            subtitle = "صف أرقام دائم أعلى الحروف مع الضغط المطوّل للتبديل بين العربية والإنجليزية",
+                            checked = settings.showNumberRow,
+                            onCheckedChange = onShowNumberRowChange
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DesignSliderRow(
+    title: String,
+    valueLabel: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onValueChange: (Float) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(
+                valueLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = range,
+            steps = steps
+        )
     }
 }
 

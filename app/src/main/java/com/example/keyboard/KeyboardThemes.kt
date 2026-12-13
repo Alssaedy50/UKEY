@@ -5,8 +5,12 @@ import androidx.compose.ui.graphics.toArgb
 
 enum class KeyShapeStyle(val id: String, val labelAr: String) {
     CLASSIC("classic", "كلاسيكي"),
+    SHARP_SQUARE("sharp_square", "مربّع حاد"),
     ROUNDED("rounded", "دائري ناعم"),
+    SOFT_PILL("soft_pill", "كبسولة ناعمة"),
     TACTILE_3D("tactile_3d", "ثلاثي الأبعاد"),
+    GLASS("glass", "زجاجي شفاف"),
+    NEON_OUTLINE("neon_outline", "إطار متوهج"),
     BORDERLESS("borderless", "بلا حدود");
 
     companion object {
@@ -290,21 +294,168 @@ object KeyboardThemes {
         popupTextColor = Color(0xFFFCD34D)
     )
 
+    val ROYAL_EMERALD = KeyboardThemeSpec(
+        id = "royal_emerald",
+        nameAr = "زمرد ملكي",
+        subtitleAr = "أخضر غابة عميق بلمسات ذهبية فاخرة",
+        isDark = true,
+        boardBg = Color(0xFF07130E),
+        toolbarBg = Color(0xFF0C1F17),
+        keyBg = Color(0xFF132D22),
+        keyPressedBg = Color(0xFFD4AF37),
+        actionKeyBg = Color(0xFF0E241B),
+        accentColor = Color(0xFFD4AF37),
+        onAccentColor = Color(0xFF1B1402),
+        keyTextColor = Color(0xFFECFDF5),
+        secondaryTextColor = Color(0xFF8AB5A2),
+        keyBorderColor = Color(0xFF1E4434),
+        popupBg = Color(0xFF1B3A2C),
+        popupTextColor = Color(0xFFFDE68A)
+    )
+
+    val MIDNIGHT_ROSE = KeyboardThemeSpec(
+        id = "midnight_rose",
+        nameAr = "وردي ليلي",
+        subtitleAr = "فحمي دافئ بلمسة وردية ناعمة",
+        isDark = true,
+        boardBg = Color(0xFF130D12),
+        toolbarBg = Color(0xFF1C131B),
+        keyBg = Color(0xFF281C26),
+        keyPressedBg = Color(0xFFF472B6),
+        actionKeyBg = Color(0xFF20151E),
+        accentColor = Color(0xFFF472B6),
+        onAccentColor = Color(0xFF2E081B),
+        keyTextColor = Color(0xFFFDF2F8),
+        secondaryTextColor = Color(0xFFB58EA4),
+        keyBorderColor = Color(0xFF3E2A3B),
+        popupBg = Color(0xFF381F32),
+        popupTextColor = Color(0xFFFBCFE8)
+    )
+
+    val TITANIUM_SLATE = KeyboardThemeSpec(
+        id = "titanium_slate",
+        nameAr = "تيتانيوم معدني",
+        subtitleAr = "رمادي معدني مصقول بلمسة جليدية",
+        isDark = true,
+        boardBg = Color(0xFF111317),
+        toolbarBg = Color(0xFF181B21),
+        keyBg = Color(0xFF232730),
+        keyPressedBg = Color(0xFF94A3B8),
+        actionKeyBg = Color(0xFF1B1F27),
+        accentColor = Color(0xFF94A3B8),
+        onAccentColor = Color(0xFF0F172A),
+        keyTextColor = Color(0xFFF1F5F9),
+        secondaryTextColor = Color(0xFF94A3B8),
+        keyBorderColor = Color(0xFF333947),
+        popupBg = Color(0xFF272D38),
+        popupTextColor = Color(0xFFE2E8F0)
+    )
+
+    val CRIMSON_OBSIDIAN = KeyboardThemeSpec(
+        id = "crimson_obsidian",
+        nameAr = "ياقوت قرمزي",
+        subtitleAr = "أسود مطفي بلمسة قرمزية جريئة",
+        isDark = true,
+        boardBg = Color(0xFF0D080A),
+        toolbarBg = Color(0xFF160E11),
+        keyBg = Color(0xFF221519),
+        keyPressedBg = Color(0xFFF43F5E),
+        actionKeyBg = Color(0xFF1A1013),
+        accentColor = Color(0xFFF43F5E),
+        onAccentColor = Color(0xFFFFFFFF),
+        keyTextColor = Color(0xFFFFF1F2),
+        secondaryTextColor = Color(0xFFB48790),
+        keyBorderColor = Color(0xFF3A2229),
+        popupBg = Color(0xFF38141E),
+        popupTextColor = Color(0xFFFDA4AF)
+    )
+
+    val SOFT_LAVENDER = KeyboardThemeSpec(
+        id = "soft_lavender",
+        nameAr = "لافندر هادئ",
+        subtitleAr = "نهاري ناعم بدرجات الخزامى المريحة",
+        isDark = false,
+        boardBg = Color(0xFFEEEAF6),
+        toolbarBg = Color(0xFFE4DEF0),
+        keyBg = Color(0xFFFFFFFF),
+        keyPressedBg = Color(0xFF7C3AED),
+        actionKeyBg = Color(0xFFDAD2EA),
+        accentColor = Color(0xFF7C3AED),
+        onAccentColor = Color(0xFFFFFFFF),
+        keyTextColor = Color(0xFF1E1633),
+        secondaryTextColor = Color(0xFF6B5E8A),
+        keyBorderColor = Color(0xFFD0C5E4),
+        popupBg = Color(0xFF2E1065),
+        popupTextColor = Color(0xFFDDD6FE)
+    )
+
+    val MATCHA_CREAM = KeyboardThemeSpec(
+        id = "matcha_cream",
+        nameAr = "ماتشا كريمي",
+        subtitleAr = "كريمي دافئ بلمسات خضراء طبيعية هادئة",
+        isDark = false,
+        boardBg = Color(0xFFECF0E8),
+        toolbarBg = Color(0xFFE1E8DC),
+        keyBg = Color(0xFFFCFDFB),
+        keyPressedBg = Color(0xFF3F6212),
+        actionKeyBg = Color(0xFFD8E2D1),
+        accentColor = Color(0xFF3F6212),
+        onAccentColor = Color(0xFFFFFFFF),
+        keyTextColor = Color(0xFF1A2413),
+        secondaryTextColor = Color(0xFF5D6E52),
+        keyBorderColor = Color(0xFFC9D6C0),
+        popupBg = Color(0xFF1A2E05),
+        popupTextColor = Color(0xFFD9F99D)
+    )
+
+    data class AccentSwatch(val hex: String, val labelAr: String, val color: Color, val onColor: Color)
+
+    val accentSwatches: List<AccentSwatch> = listOf(
+        AccentSwatch("", "افتراضي", Color(0xFF64748B), Color.White),
+        AccentSwatch("#10B981", "زمردي", Color(0xFF10B981), Color(0xFF04261B)),
+        AccentSwatch("#D4AF37", "ذهبي", Color(0xFFD4AF37), Color(0xFF1E1603)),
+        AccentSwatch("#38BDF8", "سماوي", Color(0xFF38BDF8), Color(0xFF042233)),
+        AccentSwatch("#2563EB", "ملكي", Color(0xFF2563EB), Color.White),
+        AccentSwatch("#A78BFA", "بنفسجي", Color(0xFFA78BFA), Color(0xFF1D0E3D)),
+        AccentSwatch("#F43F5E", "قرمزي", Color(0xFFF43F5E), Color.White),
+        AccentSwatch("#F59E0B", "عنبري", Color(0xFFF59E0B), Color(0xFF241602)),
+        AccentSwatch("#14B8A6", "فيروزي", Color(0xFF14B8A6), Color(0xFF032320)),
+        AccentSwatch("#EC4899", "وردي", Color(0xFFEC4899), Color.White)
+    )
+
     val allThemes: List<KeyboardThemeSpec> = listOf(
         SABAEAN_GOLD,
         OBSIDIAN_EMERALD,
         AMOLED_PURE,
+        ROYAL_EMERALD,
         CLINICAL_TEAL,
         CLINICAL_LIGHT,
         WARM_PAPER,
+        DESERT_SAND,
+        MATCHA_CREAM,
+        SOFT_LAVENDER,
+        NORDIC_FROST,
         CYBER_GLASS,
         MIDNIGHT_SAPPHIRE,
-        DESERT_SAND,
         ROYAL_AMETHYST,
-        NORDIC_FROST,
+        MIDNIGHT_ROSE,
+        CRIMSON_OBSIDIAN,
+        TITANIUM_SLATE,
         CARBON_AMBER
     )
 
     fun byId(id: String): KeyboardThemeSpec =
         allThemes.firstOrNull { it.id == id } ?: OBSIDIAN_EMERALD
+
+    fun resolve(themeId: String, customAccentHex: String): KeyboardThemeSpec {
+        val base = byId(themeId)
+        if (customAccentHex.isBlank()) return base
+        val swatch = accentSwatches.firstOrNull { it.hex.equals(customAccentHex, ignoreCase = true) }
+            ?: return base
+        return base.copy(
+            accentColor = swatch.color,
+            keyPressedBg = swatch.color,
+            onAccentColor = swatch.onColor
+        )
+    }
 }

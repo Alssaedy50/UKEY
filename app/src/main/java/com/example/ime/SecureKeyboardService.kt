@@ -202,7 +202,7 @@ class SecureKeyboardService : InputMethodService() {
             prefsRepo.settingsFlow.collectLatest { loaded ->
                 val langChanged = settings.defaultLanguage != loaded.defaultLanguage
                 settings = loaded
-                activeTheme = KeyboardThemes.byId(loaded.themeId)
+                activeTheme = KeyboardThemes.resolve(loaded.themeId, loaded.customAccentHex)
                 OfflineSuggestionEngine.setMedicalPackEnabled(applicationContext, loaded.medicalPackEnabled)
                 if (langChanged && inputFieldMode == InputFieldMode.TEXT) {
                     currentLanguage = loaded.defaultLanguage
@@ -272,7 +272,9 @@ class SecureKeyboardService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            setPadding(dp(2), dp(3), dp(2), dp(2))
+            val hGap = dp(settings.keyHorizontalGapDp.coerceIn(0, 6))
+            val vGap = dp(settings.keyVerticalGapDp.coerceIn(0, 6))
+            setPadding(hGap, vGap, hGap, vGap)
         }
 
         val panel = LinearLayout(this).apply {
@@ -2245,27 +2247,57 @@ class SecureKeyboardService : InputMethodService() {
     private fun makeKeyBackground(fillArgb: Int, isPressed: Boolean, isAccent: Boolean): Drawable {
         val shape = KeyShapeStyle.fromId(settings.keyShapeId)
         val strokeArgb = if (isPressed) activeTheme.accentArgb else activeTheme.keyBorderArgb
+        val borderPx = dp(settings.keyBorderWidthDp.coerceIn(0, 3))
+        val customRadius = if (settings.keyCornerRadiusDp >= 0) dp(settings.keyCornerRadiusDp.coerceIn(0, 22)).toFloat() else null
+
+        fun styledRect(fill: Int, defaultRadDp: Int, stroke: Int, forceBorderPx: Int = borderPx): GradientDrawable {
+            return GradientDrawable().apply {
+                this.shape = GradientDrawable.RECTANGLE
+                cornerRadius = customRadius ?: dp(defaultRadDp).toFloat()
+                setColor(fill)
+                if (forceBorderPx > 0 && stroke != Color.TRANSPARENT) {
+                    setStroke(forceBorderPx, stroke)
+                }
+            }
+        }
+
         return when (shape) {
-            KeyShapeStyle.CLASSIC -> roundedRect(fillArgb, dp(7).toFloat(), strokeArgb)
-            KeyShapeStyle.ROUNDED -> roundedRect(fillArgb, dp(16).toFloat(), strokeArgb)
+            KeyShapeStyle.CLASSIC -> styledRect(fillArgb, 7, strokeArgb)
+            KeyShapeStyle.SHARP_SQUARE -> styledRect(fillArgb, 2, strokeArgb)
+            KeyShapeStyle.ROUNDED -> styledRect(fillArgb, 14, strokeArgb)
+            KeyShapeStyle.SOFT_PILL -> styledRect(fillArgb, 22, strokeArgb)
             KeyShapeStyle.BORDERLESS -> {
                 val fill = if (isPressed || isAccent) fillArgb else Color.TRANSPARENT
                 val border = if (isPressed || isAccent) strokeArgb else Color.TRANSPARENT
-                GradientDrawable().apply {
-                    this.shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(10).toFloat()
-                    setColor(fill)
-                    if (border != Color.TRANSPARENT) setStroke(dp(1), border)
+                styledRect(fill, 10, border)
+            }
+            KeyShapeStyle.GLASS -> {
+                val alphaFill = if (isPressed || isAccent) {
+                    fillArgb
+                } else {
+                    Color.argb(if (activeTheme.isDark) 130 else 175, Color.red(fillArgb), Color.green(fillArgb), Color.blue(fillArgb))
                 }
+                val glassBorder = if (isPressed) activeTheme.accentArgb else Color.argb(if (activeTheme.isDark) 95 else 130, 255, 255, 255)
+                styledRect(alphaFill, 12, glassBorder, forceBorderPx = borderPx.coerceAtLeast(dp(1)))
+            }
+            KeyShapeStyle.NEON_OUTLINE -> {
+                val neonFill = if (isPressed || isAccent) {
+                    fillArgb
+                } else {
+                    Color.argb(45, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb))
+                }
+                val neonStroke = if (isPressed || isAccent) activeTheme.accentArgb else Color.argb(175, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb))
+                styledRect(neonFill, 10, neonStroke, forceBorderPx = borderPx.coerceAtLeast(dp(1)))
             }
             KeyShapeStyle.TACTILE_3D -> {
+                val rad = customRadius ?: dp(8).toFloat()
                 val shadowColor = if (activeTheme.isDark) Color.argb(170, 0, 0, 0) else Color.argb(65, 0, 0, 0)
                 val baseShadow = GradientDrawable().apply {
                     this.shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(8).toFloat()
+                    cornerRadius = rad
                     setColor(shadowColor)
                 }
-                val topFace = roundedRect(fillArgb, dp(8).toFloat(), strokeArgb)
+                val topFace = styledRect(fillArgb, 8, strokeArgb)
                 LayerDrawable(arrayOf(baseShadow, topFace)).apply {
                     val bottomInset = if (isPressed) dp(1) else dp(3)
                     setLayerInset(1, 0, 0, 0, bottomInset)
@@ -2287,7 +2319,9 @@ class SecureKeyboardService : InputMethodService() {
             inputFieldMode = inputFieldMode,
             imeAction = currentImeAction,
             arabicStyleMode = arabicStyleMode,
-            arabicLayoutPreset = ArabicLayoutPreset.fromId(settings.arabicLayoutId)
+            arabicLayoutPreset = ArabicLayoutPreset.fromId(settings.arabicLayoutId),
+            cornerHintMode = settings.cornerHintMode,
+            showArabicDiacriticsKey = settings.showArabicDiacriticsKey
         )
 
         val baseH = currentKeyHeightDp()
@@ -2412,7 +2446,7 @@ class SecureKeyboardService : InputMethodService() {
                         spec.action == KeyAction.SPACE -> 12f
                         spec.label.length > 2 -> 11.5f
                         isNumberRow -> 15.5f
-                        else -> 19.5f
+                        else -> settings.keyFontSizeSp.coerceIn(15, 24).toFloat()
                     }
                 )
                 maxLines = 1

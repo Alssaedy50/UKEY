@@ -142,7 +142,7 @@ object KeyboardLayouts {
         "ى" to listOf("ي", "ئ"),
         "ء" to listOf("أ", "إ", "ئ", "ؤ", "آ"),
         "." to listOf("ً", "َ", "ُ", "ٌ", "ِ", "ٍ", "ْ", "ّ", "ـ", "؟", "!"),
-        "،" to listOf("؛", "؟", "!", "«", "»")
+        "،" to listOf("؛", "؟", "!", "«", "»", "﴿", "﴾", "۝", "۞", "﷽", "ﷺ", "ﷻ", "✦", "❖", "♥", "★")
     )
 
     // المفاتيح التي يظهر عليها تلميح زاوية صغير لمنع التشويش البصري مع بقاء الضغط المطوّل مفعّلاً على جميع الحروف
@@ -204,7 +204,9 @@ object KeyboardLayouts {
         inputFieldMode: InputFieldMode = InputFieldMode.TEXT,
         imeAction: ImeActionType = ImeActionType.ENTER,
         arabicStyleMode: ArabicStyleMode = ArabicStyleMode.NORMAL,
-        arabicLayoutPreset: ArabicLayoutPreset = ArabicLayoutPreset.GBOARD_STANDARD
+        arabicLayoutPreset: ArabicLayoutPreset = ArabicLayoutPreset.GBOARD_STANDARD,
+        cornerHintMode: String = "all",
+        showArabicDiacriticsKey: Boolean = false
     ): List<List<KeySpec>> {
         if (layer == KeyboardLayer.NUMPAD) {
             return numpadRows(
@@ -222,9 +224,9 @@ object KeyboardLayouts {
         when (layer) {
             KeyboardLayer.LETTERS -> {
                 if (language == KeyboardLanguage.ARABIC) {
-                    rows.addAll(arabicLetterRows(shifted, arabicLayoutPreset))
+                    rows.addAll(arabicLetterRows(shifted, arabicLayoutPreset, cornerHintMode, showArabicDiacriticsKey))
                 } else {
-                    rows.addAll(englishLetterRows(shifted, showNumberRow))
+                    rows.addAll(englishLetterRows(shifted, showNumberRow, cornerHintMode))
                 }
             }
 
@@ -298,7 +300,9 @@ object KeyboardLayouts {
 
     private fun arabicLetterRows(
         shifted: Boolean,
-        layoutPreset: ArabicLayoutPreset = ArabicLayoutPreset.GBOARD_STANDARD
+        layoutPreset: ArabicLayoutPreset = ArabicLayoutPreset.GBOARD_STANDARD,
+        cornerHintMode: String = "all",
+        showArabicDiacriticsKey: Boolean = false
     ): List<List<KeySpec>> {
         if (shifted) {
             val r1 = listOf("َ", "ً", "ُ", "ٌ", "ِ", "ٍ", "ْ", "ّ", "ـ", "آ", "أ")
@@ -340,21 +344,28 @@ object KeyboardLayouts {
             ArabicLayoutPreset.SAMSUNG_ARABIC -> Triple(
                 listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"),
                 listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
-                listOf("ئ", "ر", "لا", "ى", "ة", "و", "ز", "ظ", "د")
+                listOf("ء", "ر", "لا", "ى", "ة", "و", "ز", "ظ", "د")
             )
             ArabicLayoutPreset.COMPACT_WIDE -> Triple(
                 listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"),
                 listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
-                listOf("د", "ر", "ى", "ة", "و", "ز", "ظ", "ذ")
+                listOf("ذ", "د", "ظ", "ز", "و", "ة", "ى", "ر", "ء")
             )
         }
 
+        val hintFor: (String) -> Boolean = { ch ->
+            when (cornerHintMode) {
+                "off" -> false
+                "smart" -> ch in arabicCornerHintKeys
+                else -> arabicVariants[ch].orEmpty().isNotEmpty()
+            }
+        }
         val r1 = row1Chars.map { ch ->
             KeySpec(
                 label = ch,
                 output = ch,
                 popupVariants = arabicVariants[ch].orEmpty(),
-                showCornerHint = ch in arabicCornerHintKeys
+                showCornerHint = hintFor(ch)
             )
         }
         val r2 = row2Chars.map { ch ->
@@ -362,17 +373,27 @@ object KeyboardLayouts {
                 label = ch,
                 output = ch,
                 popupVariants = arabicVariants[ch].orEmpty(),
-                showCornerHint = ch in arabicCornerHintKeys
+                showCornerHint = hintFor(ch)
             )
         }
         val r3 = buildList {
+            if (showArabicDiacriticsKey) {
+                add(
+                    KeySpec(
+                        label = "تشكيل",
+                        action = KeyAction.SHIFT,
+                        weight = 1.25f,
+                        isActionStyle = true
+                    )
+                )
+            }
             row3Chars.forEach { ch ->
                 add(
                     KeySpec(
                         label = ch,
                         output = ch,
                         popupVariants = arabicVariants[ch].orEmpty(),
-                        showCornerHint = ch in arabicCornerHintKeys
+                        showCornerHint = hintFor(ch)
                     )
                 )
             }
@@ -380,7 +401,7 @@ object KeyboardLayouts {
                 KeySpec(
                     label = "⌫",
                     action = KeyAction.BACKSPACE,
-                    weight = 1.45f,
+                    weight = if (showArabicDiacriticsKey) 1.25f else 1.45f,
                     isActionStyle = true
                 )
             )
@@ -388,14 +409,14 @@ object KeyboardLayouts {
         return listOf(r1, r2, r3)
     }
 
-    private fun englishLetterRows(shifted: Boolean, showNumberRow: Boolean): List<List<KeySpec>> {
+    private fun englishLetterRows(shifted: Boolean, showNumberRow: Boolean, cornerHintMode: String = "all"): List<List<KeySpec>> {
         val t: (String) -> String = { if (shifted) it.uppercase() else it }
         val r1 = listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p").map { ch ->
             KeySpec(
                 label = t(ch),
                 output = t(ch),
                 popupVariants = englishVariants[ch].orEmpty(),
-                showCornerHint = !showNumberRow
+                showCornerHint = !showNumberRow && cornerHintMode != "off"
             )
         }
         val r2 = listOf("a", "s", "d", "f", "g", "h", "j", "k", "l").map { ch ->

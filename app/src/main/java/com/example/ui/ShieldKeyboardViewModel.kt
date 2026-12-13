@@ -74,7 +74,7 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
     )
 
     val activeTheme: StateFlow<KeyboardThemeSpec> = settings.map {
-        KeyboardThemes.byId(it.themeId)
+        KeyboardThemes.resolve(it.themeId, it.customAccentHex)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
@@ -593,6 +593,49 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
 
     fun updateKeyShape(shapeId: String) {
         viewModelScope.launch { prefsRepo.updateKeyShape(shapeId) }
+    }
+
+    fun updateCustomKeyHeightDp(heightDp: Int) {
+        viewModelScope.launch { prefsRepo.updateCustomKeyHeightDp(heightDp) }
+    }
+
+    fun updateKeyHorizontalGapDp(gapDp: Int) {
+        viewModelScope.launch { prefsRepo.updateKeyHorizontalGapDp(gapDp) }
+    }
+
+    fun updateKeyVerticalGapDp(gapDp: Int) {
+        viewModelScope.launch { prefsRepo.updateKeyVerticalGapDp(gapDp) }
+    }
+
+    fun updateKeyCornerRadiusDp(radiusDp: Int) {
+        viewModelScope.launch { prefsRepo.updateKeyCornerRadiusDp(radiusDp) }
+    }
+
+    fun updateKeyBorderWidthDp(widthDp: Int) {
+        viewModelScope.launch { prefsRepo.updateKeyBorderWidthDp(widthDp) }
+    }
+
+    fun updateKeyFontSizeSp(sizeSp: Int) {
+        viewModelScope.launch { prefsRepo.updateKeyFontSizeSp(sizeSp) }
+    }
+
+    fun updateCustomAccentHex(hex: String) {
+        viewModelScope.launch { prefsRepo.updateCustomAccentHex(hex) }
+    }
+
+    fun updateCornerHintMode(mode: String) {
+        viewModelScope.launch { prefsRepo.updateCornerHintMode(mode) }
+    }
+
+    fun updateShowArabicDiacriticsKey(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.updateShowArabicDiacriticsKey(enabled) }
+    }
+
+    fun resetDesignDefaults() {
+        viewModelScope.launch {
+            prefsRepo.resetDesignDefaults()
+            _snackbarMessage.value = "تمت إعادة ضبط أبعاد وشكل الكيبورد للوضع الافتراضي"
+        }
     }
 
     fun updateMedicalPackEnabled(enabled: Boolean) {
