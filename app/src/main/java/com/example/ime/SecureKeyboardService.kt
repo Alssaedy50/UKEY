@@ -325,6 +325,8 @@ class SecureKeyboardService : InputMethodService() {
         return root
     }
 
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         dismissPopups()
@@ -365,7 +367,9 @@ class SecureKeyboardService : InputMethodService() {
             }
         }
 
-        clearTransientInlineState()
+        if (!restarting) {
+            clearTransientInlineState()
+        }
         if (inputFieldMode != InputFieldMode.PASSWORD) {
             captureRecentClipboard(fromListener = false)
         }
@@ -2043,7 +2047,7 @@ class SecureKeyboardService : InputMethodService() {
                 val defScroll = ScrollView(this).apply {
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(82)
+                        dp(70)
                     )
                     isVerticalScrollBarEnabled = true
                 }
