@@ -2367,8 +2367,11 @@ class SecureKeyboardService : InputMethodService() {
             else -> null
         }
 
+        var iconView: ImageView? = null
+        var labelView: TextView? = null
+
         if (vectorIconRes != null) {
-            val iconView = ImageView(this).apply {
+            iconView = ImageView(this).apply {
                 setImageResource(vectorIconRes)
                 setColorFilter(textArgb)
                 scaleType = ImageView.ScaleType.FIT_CENTER
@@ -2377,7 +2380,7 @@ class SecureKeyboardService : InputMethodService() {
             keyCap.addView(iconView)
         } else {
             val isElevatedGlyph = spec.label in setOf("\"", "'", "*", "^", "`")
-            val labelView = TextView(this).apply {
+            labelView = TextView(this).apply {
                 text = spec.label
                 setTextColor(textArgb)
                 gravity = Gravity.CENTER
@@ -2473,7 +2476,8 @@ class SecureKeyboardService : InputMethodService() {
                     spaceSwiped = false
                     spaceCursorMode = false
                     keyCap.background = makeKeyBackground(activeTheme.keyPressedBgArgb, isPressed = true, isAccent = spec.isAccent)
-                    labelView.setTextColor(activeTheme.onAccentArgb)
+                    labelView?.setTextColor(activeTheme.onAccentArgb)
+                    iconView?.setColorFilter(activeTheme.onAccentArgb)
                     performKeyHaptic(v)
                     if (!suppressPopups && settings.keyPopupPreview && spec.action == KeyAction.CHAR) {
                         showKeyPreview(keyCap, spec.label)
@@ -2516,7 +2520,8 @@ class SecureKeyboardService : InputMethodService() {
                     mainHandler.removeCallbacks(repeatBackspaceRunnable)
                     isRepeatingBackspace = false
                     keyCap.background = makeKeyBackground(bgArgb, isPressed = false, isAccent = spec.isAccent)
-                    labelView.setTextColor(textArgb)
+                    labelView?.setTextColor(textArgb)
+                    iconView?.setColorFilter(textArgb)
                     dismissKeyPreview()
                     if (longPressTriggered && variantPopup != null && activeVariantList.isNotEmpty()) {
                         val chosen = activeVariantList.getOrNull(selectedVariantIndex)
@@ -2541,7 +2546,8 @@ class SecureKeyboardService : InputMethodService() {
                     spaceSwiped = false
                     spaceCursorMode = false
                     keyCap.background = makeKeyBackground(bgArgb, isPressed = false, isAccent = spec.isAccent)
-                    labelView.setTextColor(textArgb)
+                    labelView?.setTextColor(textArgb)
+                    iconView?.setColorFilter(textArgb)
                     dismissPopups()
                     true
                 }
