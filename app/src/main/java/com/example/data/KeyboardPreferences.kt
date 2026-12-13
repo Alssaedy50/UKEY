@@ -14,6 +14,7 @@ import com.example.keyboard.KeyHeightPreset
 import com.example.keyboard.KeyboardLanguage
 import com.example.keyboard.KeyboardThemes
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.deviceProtectedSettingsStore: DataStore<Preferences> by preferencesDataStore(
@@ -56,11 +57,26 @@ data class KeyboardSettings(
 
 class KeyboardPreferencesRepository(context: Context) {
 
-    private val safeContext: Context = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-        context.applicationContext.createDeviceProtectedStorageContext()
-    } else {
-        context.applicationContext
+    companion object {
+        @Volatile
+        private var cachedSafeContext: Context? = null
+
+        private fun resolveSafeContext(context: Context): Context {
+            return cachedSafeContext ?: synchronized(this) {
+                cachedSafeContext ?: (
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        context.applicationContext.createDeviceProtectedStorageContext()
+                    } else {
+                        context.applicationContext
+                    }
+                ).also { cachedSafeContext = it }
+            }
+        }
     }
+
+    private val safeContext: Context = resolveSafeContext(context)
+
+    suspend fun currentSettings(): KeyboardSettings = settingsFlow.first()
 
     private object Keys {
         val THEME_ID = stringPreferencesKey("theme_id")

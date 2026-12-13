@@ -26,6 +26,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         VaultLockManager.initialize(applicationContext)
+        handleLaunchIntent(intent)
         enableEdgeToEdge()
 
         setContent {
@@ -63,6 +64,19 @@ class MainActivity : FragmentActivity() {
                     }
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleLaunchIntent(intent)
+    }
+
+    private fun handleLaunchIntent(launchIntent: Intent?) {
+        when (launchIntent?.getStringExtra("open_popup")) {
+            "design_studio" -> viewModel.openPopup(ActivePopup.THEMES)
+            "settings" -> viewModel.openPopup(ActivePopup.SETTINGS)
         }
     }
 

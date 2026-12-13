@@ -369,6 +369,15 @@ class SecureKeyboardService : InputMethodService() {
         if (inputFieldMode != InputFieldMode.PASSWORD) {
             captureRecentClipboard(fromListener = false)
         }
+        serviceScope.launch {
+            runCatching { prefsRepo.currentSettings() }.onSuccess { latest ->
+                if (latest != settings) {
+                    settings = latest
+                    activeTheme = KeyboardThemes.resolve(latest.themeId, latest.customAccentHex)
+                    rebuildKeyboardUi()
+                }
+            }
+        }
         rebuildKeyboardUi()
     }
 
@@ -767,17 +776,19 @@ class SecureKeyboardService : InputMethodService() {
         val themeBtn = createIconToolbarChip(
             iconRes = R.drawable.ic_kb_palette,
             label = "المظهر",
-            highlighted = panelMode == PanelMode.THEMES_AND_SETTINGS,
+            highlighted = false,
             expandWeight = 1f
         ) {
             performKeyHaptic(it)
-            if (panelMode == PanelMode.THEMES_AND_SETTINGS) {
-                clearTransientInlineState()
-            } else {
-                clearTransientInlineState()
-                panelMode = PanelMode.THEMES_AND_SETTINGS
+            clearTransientInlineState()
+            runCatching {
+                startActivity(
+                    Intent(this, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        putExtra("open_popup", "design_studio")
+                    }
+                )
             }
-            rebuildKeyboardUi()
         }
 
         val translateBtn = createIconToolbarChip(
