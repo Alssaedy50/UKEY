@@ -2190,7 +2190,7 @@ class SecureKeyboardService : InputMethodService() {
                             prefsRepo.updateTheme(spec.id)
                             if (KeyboardThemes.is3DCubeTheme(spec.id)) {
                                 prefsRepo.updateKeyShape(KeyShapeStyle.SCULPTED_CUBE_3D.id)
-                                prefsRepo.updateKeyCornerRadius(-1)
+                                prefsRepo.updateKeyCornerRadiusDp(-1)
                             }
                         }
                     }.apply {
