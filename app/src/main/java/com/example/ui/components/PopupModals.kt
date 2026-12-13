@@ -526,12 +526,19 @@ fun ThemesPopupSheet(
     onCornerHintModeChange: (String) -> Unit,
     onShowArabicDiacriticsKeyChange: (Boolean) -> Unit,
     onShowNumberRowChange: (Boolean) -> Unit,
+    onSoundChange: (Boolean) -> Unit,
+    onSoundStyleChange: (String) -> Unit,
+    onHapticChange: (Boolean) -> Unit,
+    onKeyPopupChange: (Boolean) -> Unit,
+    onSuggestionsChange: (Boolean) -> Unit,
+    onTranslatorChange: (Boolean) -> Unit,
+    onMedicalPackChange: (Boolean) -> Unit,
     onResetDesign: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var activeTab by remember { mutableStateOf(0) }
-    val tabs = listOf("المقاسات", "الأشكال", "الألوان", "الترتيب")
+    val tabs = listOf("المقاسات", "الأشكال", "الألوان", "الترتيب", "الميزات")
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -647,9 +654,10 @@ fun ThemesPopupSheet(
                         SegmentedButton(
                             selected = activeTab == idx,
                             onClick = { activeTab = idx },
-                            shape = SegmentedButtonDefaults.itemShape(idx, tabs.size)
+                            shape = SegmentedButtonDefaults.itemShape(idx, tabs.size),
+                            icon = {}
                         ) {
-                            Text(label, maxLines = 1, fontSize = 11.5.sp)
+                            Text(label, maxLines = 1, fontSize = 10.5.sp)
                         }
                     }
                 }
@@ -816,6 +824,57 @@ fun ThemesPopupSheet(
                             subtitle = "صف أرقام دائم أعلى الحروف مع الضغط المطوّل للتبديل بين العربية والإنجليزية",
                             checked = settings.showNumberRow,
                             onCheckedChange = onShowNumberRowChange
+                        )
+                    }
+
+                    4 -> {
+                        SettingSwitchRow(
+                            title = "أصوات النقر على المفاتيح",
+                            subtitle = "تشغيل صوت نقر محلي عند الكتابة",
+                            checked = settings.soundEnabled,
+                            onCheckedChange = onSoundChange
+                        )
+                        SettingChipGroup(title = "أنماط صوت النقر الحصرية") {
+                            KeySoundStyle.entries.forEach { st ->
+                                FilterChip(
+                                    selected = settings.soundStyleId == st.id,
+                                    onClick = {
+                                        if (!settings.soundEnabled) onSoundChange(true)
+                                        onSoundStyleChange(st.id)
+                                    },
+                                    label = { Text(st.labelAr) }
+                                )
+                            }
+                        }
+                        SettingSwitchRow(
+                            title = "الهوية الطبية (مصطلحات واختصارات سريرية)",
+                            subtitle = "تفعيل القاموس الطبي أوفلاين والتوسع التلقائي للاختصارات مثل dx و bp و ضغ",
+                            checked = settings.medicalPackEnabled,
+                            onCheckedChange = onMedicalPackChange
+                        )
+                        SettingSwitchRow(
+                            title = "الترجمة الفورية أوفلاين (إنجليزي ⇄ عربي)",
+                            subtitle = "ترجمة فورية من الشريط العلوي وعند نسخ كلمة أو تحديدها",
+                            checked = settings.translatorEnabled,
+                            onCheckedChange = onTranslatorChange
+                        )
+                        SettingSwitchRow(
+                            title = "الاقتراحات والتوقّع الذكي (أوفلاين)",
+                            subtitle = "اقتراح الكلمة التالية وتصحيح الأخطاء بدون إنترنت",
+                            checked = settings.suggestionsEnabled,
+                            onCheckedChange = onSuggestionsChange
+                        )
+                        SettingSwitchRow(
+                            title = "الاهتزاز اللمسي للمفاتيح",
+                            subtitle = "استجابة لمسية خفيفة عند النقر",
+                            checked = settings.hapticFeedback,
+                            onCheckedChange = onHapticChange
+                        )
+                        SettingSwitchRow(
+                            title = "معاينة الحرف المنبثقة",
+                            subtitle = "تكبير الحرف أعلى المفتاح عند الضغط (تُعطّل في كلمات المرور)",
+                            checked = settings.keyPopupPreview,
+                            onCheckedChange = onKeyPopupChange
                         )
                     }
                 }

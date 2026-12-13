@@ -358,6 +358,13 @@ fun ShieldKeyboardMainScreen(
                         onCornerHintModeChange = { viewModel.updateCornerHintMode(it) },
                         onShowArabicDiacriticsKeyChange = { viewModel.updateShowArabicDiacriticsKey(it) },
                         onShowNumberRowChange = { viewModel.updateShowNumberRow(it) },
+                        onSoundChange = { viewModel.updateSoundEnabled(it) },
+                        onSoundStyleChange = { viewModel.updateSoundStyle(it) },
+                        onHapticChange = { viewModel.updateHapticFeedback(it) },
+                        onKeyPopupChange = { viewModel.updateKeyPopupPreview(it) },
+                        onSuggestionsChange = { viewModel.updateSuggestionsEnabled(it) },
+                        onTranslatorChange = { viewModel.updateTranslatorEnabled(it) },
+                        onMedicalPackChange = { viewModel.updateMedicalPackEnabled(it) },
                         onResetDesign = { viewModel.resetDesignDefaults() },
                         onDismiss = { viewModel.dismissPopup() }
                     )
