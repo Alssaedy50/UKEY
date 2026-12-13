@@ -521,7 +521,13 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
     // --- الإعدادات والثيمات ---
 
     fun selectTheme(themeId: String) {
-        viewModelScope.launch { prefsRepo.updateTheme(themeId) }
+        viewModelScope.launch {
+            prefsRepo.updateTheme(themeId)
+            if (KeyboardThemes.is3DCubeTheme(themeId)) {
+                prefsRepo.updateKeyShape(com.example.keyboard.KeyShapeStyle.SCULPTED_CUBE_3D.id)
+                prefsRepo.updateKeyCornerRadiusDp(-1)
+            }
+        }
     }
 
     fun updateDefaultLanguage(lang: KeyboardLanguage) {

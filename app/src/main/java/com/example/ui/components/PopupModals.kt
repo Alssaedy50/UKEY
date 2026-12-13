@@ -566,6 +566,7 @@ fun ThemesPopupSheet(
                     val sampleVGap = (settings.keyVerticalGapDp.coerceIn(0, 6) * 2).dp
                     val shapeStyle = KeyShapeStyle.fromId(settings.keyShapeId)
                     val sampleRad = if (settings.keyCornerRadiusDp >= 0) settings.keyCornerRadiusDp.coerceIn(0, 22).dp else when (shapeStyle) {
+                        KeyShapeStyle.SCULPTED_CUBE_3D -> 9.dp
                         KeyShapeStyle.SHARP_SQUARE -> 2.dp
                         KeyShapeStyle.ROUNDED -> 14.dp
                         KeyShapeStyle.SOFT_PILL -> 22.dp

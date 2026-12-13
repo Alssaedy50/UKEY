@@ -1,6 +1,10 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -45,6 +49,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -453,6 +460,7 @@ private fun InteractiveKeyCap(
     }
 
     val defaultRadius = when (keyShapeStyle) {
+        KeyShapeStyle.SCULPTED_CUBE_3D -> 9.dp
         KeyShapeStyle.CLASSIC -> 7.dp
         KeyShapeStyle.SHARP_SQUARE -> 2.dp
         KeyShapeStyle.ROUNDED -> 14.dp
@@ -473,6 +481,8 @@ private fun InteractiveKeyCap(
         keyShapeStyle == KeyShapeStyle.BORDERLESS && !isPressed && !key.isAccent -> androidx.compose.ui.graphics.Color.Transparent
         keyShapeStyle == KeyShapeStyle.GLASS -> if (isPressed) theme.accentColor else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.45f)
         keyShapeStyle == KeyShapeStyle.NEON_OUTLINE -> theme.accentColor.copy(alpha = 0.75f)
+        keyShapeStyle == KeyShapeStyle.SCULPTED_CUBE_3D && theme.id == "cube_carbon_emerald" -> theme.accentColor.copy(alpha = 0.85f)
+        keyShapeStyle == KeyShapeStyle.SCULPTED_CUBE_3D && theme.id == "cube_frosted_crystal" -> androidx.compose.ui.graphics.Color.White.copy(alpha = 0.65f)
         else -> theme.keyBorderColor
     }
     val effectiveBorderWidth = when {
@@ -481,11 +491,38 @@ private fun InteractiveKeyCap(
         else -> borderWidthDp.dp
     }
 
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
+        label = "key_scale"
+    )
+    val pressOffsetY by animateDpAsState(
+        targetValue = if (isPressed) 2.5.dp else 0.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
+        label = "key_offset"
+    )
+    val cubeElevation = if (keyShapeStyle == KeyShapeStyle.SCULPTED_CUBE_3D || keyShapeStyle == KeyShapeStyle.TACTILE_3D) {
+        if (isPressed) 1.dp else 4.dp
+    } else 0.dp
+    val topGrad = Brush.verticalGradient(
+        colors = if (keyShapeStyle == KeyShapeStyle.SCULPTED_CUBE_3D) {
+            listOf(effectiveBg.copy(alpha = 1f), effectiveBg.copy(alpha = 0.84f))
+        } else {
+            listOf(effectiveBg, effectiveBg)
+        }
+    )
+
     Box(
         modifier = modifier
             .fillMaxHeight()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+                translationY = pressOffsetY.toPx()
+            }
+            .shadow(cubeElevation, RoundedCornerShape(cornerRadius), clip = false)
             .clip(RoundedCornerShape(cornerRadius))
-            .background(effectiveBg)
+            .background(topGrad)
             .border(effectiveBorderWidth, effectiveBorder, RoundedCornerShape(cornerRadius))
             .pointerInput(key, allowVariantPopup) {
                 detectTapGestures(

@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 
 enum class KeyShapeStyle(val id: String, val labelAr: String) {
+    SCULPTED_CUBE_3D("sculpted_cube_3d", "مكعب 3D حقيقي"),
     CLASSIC("classic", "كلاسيكي"),
     SHARP_SQUARE("sharp_square", "مربّع حاد"),
     ROUNDED("rounded", "دائري ناعم"),
@@ -423,7 +424,89 @@ object KeyboardThemes {
         AccentSwatch("#EC4899", "وردي", Color(0xFFEC4899), Color.White)
     )
 
+    val CUBE_OBSIDIAN_GOLD = KeyboardThemeSpec(
+        id = "cube_obsidian_gold",
+        nameAr = "مكعبات السبج والذهب 3D",
+        subtitleAr = "مكعبات سبج مطفية ثلاثية الأبعاد بحروف ذهبية وزر إدخال ذهبي",
+        isDark = true,
+        boardBg = Color(0xFF0D0C0B),
+        toolbarBg = Color(0xFF151311),
+        keyBg = Color(0xFF211E1B),
+        keyPressedBg = Color(0xFFD4AF37),
+        actionKeyBg = Color(0xFF191714),
+        accentColor = Color(0xFFD4AF37),
+        onAccentColor = Color(0xFF1E1603),
+        keyTextColor = Color(0xFFEBD089),
+        secondaryTextColor = Color(0xFFA6905A),
+        keyBorderColor = Color(0xFF3A3327),
+        popupBg = Color(0xFF241E14),
+        popupTextColor = Color(0xFFFDE68A)
+    )
+
+    val CUBE_FROSTED_CRYSTAL = KeyboardThemeSpec(
+        id = "cube_frosted_crystal",
+        nameAr = "مكعبات الكريستال الثلجي 3D",
+        subtitleAr = "مكعبات زجاجية متجمدة ثلاثية الأبعاد بإضاءة سماوية سفلية",
+        isDark = true,
+        boardBg = Color(0xFF0B1420),
+        toolbarBg = Color(0xFF101D2E),
+        keyBg = Color(0xFF24384E),
+        keyPressedBg = Color(0xFF38BDF8),
+        actionKeyBg = Color(0xFF1A2B3E),
+        accentColor = Color(0xFF29A8FF),
+        onAccentColor = Color(0xFFFFFFFF),
+        keyTextColor = Color(0xFFF2FAFF),
+        secondaryTextColor = Color(0xFF9AC9EB),
+        keyBorderColor = Color(0xFF5DA9DC),
+        popupBg = Color(0xFF102A42),
+        popupTextColor = Color(0xFFBAE6FD)
+    )
+
+    val CUBE_WARM_CERAMIC = KeyboardThemeSpec(
+        id = "cube_warm_ceramic",
+        nameAr = "مكعبات الخزف والخشب 3D",
+        subtitleAr = "مكعبات خزفية كريمية ناعمة ثلاثية الأبعاد على قاعدة خشب دافئة",
+        isDark = false,
+        boardBg = Color(0xFFD8CBB6),
+        toolbarBg = Color(0xFFCEBFA7),
+        keyBg = Color(0xFFF8F3E9),
+        keyPressedBg = Color(0xFFC26A46),
+        actionKeyBg = Color(0xFFE7DBC8),
+        accentColor = Color(0xFFC26A46),
+        onAccentColor = Color(0xFFFFFBF7),
+        keyTextColor = Color(0xFF2E1F17),
+        secondaryTextColor = Color(0xFF7B6556),
+        keyBorderColor = Color(0xFFCBBBA2),
+        popupBg = Color(0xFF33231A),
+        popupTextColor = Color(0xFFFDE2CE)
+    )
+
+    val CUBE_CARBON_EMERALD = KeyboardThemeSpec(
+        id = "cube_carbon_emerald",
+        nameAr = "مكعبات الكربون والنيون 3D",
+        subtitleAr = "مكعبات كربونية داكنة ثلاثية الأبعاد بتوهج زمردي محيطي",
+        isDark = true,
+        boardBg = Color(0xFF040706),
+        toolbarBg = Color(0xFF09100D),
+        keyBg = Color(0xFF171E1B),
+        keyPressedBg = Color(0xFF10B981),
+        actionKeyBg = Color(0xFF101613),
+        accentColor = Color(0xFF10B981),
+        onAccentColor = Color(0xFF032117),
+        keyTextColor = Color(0xFFEAFEF4),
+        secondaryTextColor = Color(0xFF72B89B),
+        keyBorderColor = Color(0xFF10B981),
+        popupBg = Color(0xFF0A291F),
+        popupTextColor = Color(0xFF6EE7B7)
+    )
+
+    fun is3DCubeTheme(themeId: String): Boolean = themeId.startsWith("cube_")
+
     val allThemes: List<KeyboardThemeSpec> = listOf(
+        CUBE_OBSIDIAN_GOLD,
+        CUBE_FROSTED_CRYSTAL,
+        CUBE_WARM_CERAMIC,
+        CUBE_CARBON_EMERALD,
         SABAEAN_GOLD,
         OBSIDIAN_EMERALD,
         AMOLED_PURE,

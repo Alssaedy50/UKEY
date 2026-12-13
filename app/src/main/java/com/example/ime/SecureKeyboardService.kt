@@ -24,6 +24,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.OvershootInterpolator
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
@@ -2289,6 +2290,78 @@ class SecureKeyboardService : InputMethodService() {
                 val neonStroke = if (isPressed || isAccent) activeTheme.accentArgb else Color.argb(175, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb))
                 styledRect(neonFill, 10, neonStroke, forceBorderPx = borderPx.coerceAtLeast(dp(1)))
             }
+            KeyShapeStyle.SCULPTED_CUBE_3D -> {
+                val rad = customRadius ?: dp(9).toFloat()
+                val isCrystal = activeTheme.id == KeyboardThemes.CUBE_FROSTED_CRYSTAL.id
+                val isCarbonNeon = activeTheme.id == KeyboardThemes.CUBE_CARBON_EMERALD.id
+
+                fun shiftColor(argb: Int, factor: Float, alphaOverride: Int = Color.alpha(argb)): Int {
+                    val r = (Color.red(argb) * factor).toInt().coerceIn(0, 255)
+                    val g = (Color.green(argb) * factor).toInt().coerceIn(0, 255)
+                    val b = (Color.blue(argb) * factor).toInt().coerceIn(0, 255)
+                    return Color.argb(alphaOverride, r, g, b)
+                }
+
+                // الطبقة 0: ظل عميق أو توهج سفلي (نيون / كريستال) أسفل المكعب
+                val underGlowColor = when {
+                    isPressed -> Color.argb(190, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb))
+                    isCarbonNeon -> Color.argb(150, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb))
+                    isCrystal -> Color.argb(125, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb))
+                    activeTheme.isDark -> Color.argb(215, 0, 0, 0)
+                    else -> Color.argb(85, 62, 42, 24)
+                }
+                val baseGlow = GradientDrawable().apply {
+                    this.shape = GradientDrawable.RECTANGLE
+                    cornerRadius = rad + dp(1).toFloat()
+                    setColor(underGlowColor)
+                }
+
+                // الطبقة 1: جدار المكعب الجانبي والسفلي المجسّم (يعطي سماكة 3D حقيقية)
+                val sideWallColor = if (activeTheme.isDark) {
+                    shiftColor(fillArgb, 0.52f)
+                } else {
+                    shiftColor(fillArgb, 0.78f)
+                }
+                val sideWall = GradientDrawable().apply {
+                    this.shape = GradientDrawable.RECTANGLE
+                    cornerRadius = rad
+                    setColor(sideWallColor)
+                }
+
+                // الطبقة 2: سطح المكعب العلوي بتدرج إضاءة استوديو ناعم وحدود لامعة
+                val topLight = shiftColor(
+                    fillArgb,
+                    if (activeTheme.isDark) 1.24f else 1.06f,
+                    alphaOverride = if (isCrystal && !isPressed && !isAccent) 195 else 255
+                )
+                val topDark = shiftColor(
+                    fillArgb,
+                    if (activeTheme.isDark) 0.88f else 0.94f,
+                    alphaOverride = if (isCrystal && !isPressed && !isAccent) 170 else 255
+                )
+                val rimColor = when {
+                    isPressed -> activeTheme.accentArgb
+                    isCarbonNeon -> Color.argb(210, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb))
+                    isCrystal -> Color.argb(175, 225, 245, 255)
+                    isAccent -> shiftColor(fillArgb, 1.35f)
+                    else -> strokeArgb
+                }
+                val topFace = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(topLight, topDark)).apply {
+                    this.shape = GradientDrawable.RECTANGLE
+                    cornerRadius = rad
+                    val rimPx = if (isCarbonNeon || isCrystal) borderPx.coerceAtLeast(dp(1)) else borderPx
+                    if (rimPx > 0) setStroke(rimPx, rimColor)
+                }
+
+                LayerDrawable(arrayOf(baseGlow, sideWall, topFace)).apply {
+                    val depthPx = if (isPressed) dp(1) else dp(4)
+                    val sideInset = if (isPressed) 0 else dp(1)
+                    // الجدار المجسم فوق الظل السفلي مباشرة
+                    setLayerInset(1, 0, 0, 0, if (isPressed) 0 else dp(1))
+                    // السطح العلوي مرفوع للأعلى بمقدار depthPx لينخفض فعلياً عند الضغط
+                    setLayerInset(2, sideInset, 0, sideInset, depthPx)
+                }
+            }
             KeyShapeStyle.TACTILE_3D -> {
                 val rad = customRadius ?: dp(8).toFloat()
                 val shadowColor = if (activeTheme.isDark) Color.argb(170, 0, 0, 0) else Color.argb(65, 0, 0, 0)
@@ -2527,6 +2600,13 @@ class SecureKeyboardService : InputMethodService() {
                     spaceSwiped = false
                     spaceCursorMode = false
                     keyCap.background = makeKeyBackground(activeTheme.keyPressedBgArgb, isPressed = true, isAccent = spec.isAccent)
+                    keyCap.animate().cancel()
+                    keyCap.animate()
+                        .translationY(dp(2).toFloat())
+                        .scaleX(0.95f)
+                        .scaleY(0.94f)
+                        .setDuration(35L)
+                        .start()
                     labelView?.setTextColor(activeTheme.onAccentArgb)
                     iconView?.setColorFilter(activeTheme.onAccentArgb)
                     performKeyHaptic(v)
@@ -2571,6 +2651,14 @@ class SecureKeyboardService : InputMethodService() {
                     mainHandler.removeCallbacks(repeatBackspaceRunnable)
                     isRepeatingBackspace = false
                     keyCap.background = makeKeyBackground(bgArgb, isPressed = false, isAccent = spec.isAccent)
+                    keyCap.animate().cancel()
+                    keyCap.animate()
+                        .translationY(0f)
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(95L)
+                        .setInterpolator(OvershootInterpolator(1.6f))
+                        .start()
                     labelView?.setTextColor(textArgb)
                     iconView?.setColorFilter(textArgb)
                     dismissKeyPreview()
@@ -2597,6 +2685,14 @@ class SecureKeyboardService : InputMethodService() {
                     spaceSwiped = false
                     spaceCursorMode = false
                     keyCap.background = makeKeyBackground(bgArgb, isPressed = false, isAccent = spec.isAccent)
+                    keyCap.animate().cancel()
+                    keyCap.animate()
+                        .translationY(0f)
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(95L)
+                        .setInterpolator(OvershootInterpolator(1.6f))
+                        .start()
                     labelView?.setTextColor(textArgb)
                     iconView?.setColorFilter(textArgb)
                     dismissPopups()
