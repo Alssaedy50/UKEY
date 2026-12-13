@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backspace
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.EnhancedEncryption
 import androidx.compose.material.icons.rounded.KeyboardReturn
 import androidx.compose.material.icons.rounded.Language
@@ -272,10 +273,15 @@ fun InteractiveShieldKeyboard(
                 val bottomRowHeight = (baseH * 0.84f).toInt().coerceAtLeast(36).dp
 
                 rows.forEachIndexed { rowIdx, row ->
-                    val isNumberRow = settings.showNumberRow &&
-                        layer == KeyboardLayer.LETTERS &&
-                        rowIdx == 0
+                    val isNumberRow = rowIdx == 0 && (
+                        (settings.showNumberRow && layer == KeyboardLayer.LETTERS) ||
+                        layer == KeyboardLayer.SYMBOLS_1 ||
+                        layer == KeyboardLayer.SYMBOLS_2
+                    )
                     val isBottomRow = layer != KeyboardLayer.NUMPAD && rowIdx == rows.lastIndex
+                    val isEnglishHomeRow = layer == KeyboardLayer.LETTERS &&
+                        language == KeyboardLanguage.ENGLISH &&
+                        row.size == 9
                     val rowHeight = when {
                         isNumberRow -> numRowHeight
                         isBottomRow -> bottomRowHeight
@@ -289,6 +295,9 @@ fun InteractiveShieldKeyboard(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (isEnglishHomeRow) {
+                            Spacer(Modifier.weight(0.5f))
+                        }
                         row.forEach { key ->
                             InteractiveKeyCap(
                                 key = key,
@@ -353,6 +362,9 @@ fun InteractiveShieldKeyboard(
                                     onCommitText(variant)
                                 }
                             )
+                        }
+                        if (isEnglishHomeRow) {
+                            Spacer(Modifier.weight(0.5f))
                         }
                     }
                 }
@@ -467,7 +479,7 @@ private fun InteractiveKeyCap(
                     },
                     onTap = { onTap() },
                     onLongPress = {
-                        if (allowVariantPopup && key.popupVariants.isNotEmpty()) {
+                        if (allowVariantPopup && key.showCornerHint && key.popupVariants.isNotEmpty()) {
                             showVariants = true
                         }
                     }
@@ -476,6 +488,13 @@ private fun InteractiveKeyCap(
         contentAlignment = Alignment.Center
     ) {
         when (key.action) {
+            KeyAction.EMOJI_TOGGLE -> Icon(
+                imageVector = Icons.Rounded.EmojiEmotions,
+                contentDescription = "إيموجي",
+                tint = fgColor,
+                modifier = Modifier.size(18.dp)
+            )
+
             KeyAction.BACKSPACE -> Icon(
                 imageVector = Icons.Rounded.Backspace,
                 contentDescription = "حذف",

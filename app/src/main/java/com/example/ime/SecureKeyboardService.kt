@@ -26,6 +26,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
@@ -252,11 +253,11 @@ class SecureKeyboardService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            setPadding(dp(2), dp(3), dp(2), dp(6))
+            setPadding(0, 0, 0, dp(6))
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            v.setPadding(dp(2), dp(3), dp(2), dp(6) + navBottom)
+            v.setPadding(0, 0, 0, dp(6) + navBottom)
             insets
         }
 
@@ -286,6 +287,7 @@ class SecureKeyboardService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             isMotionEventSplittingEnabled = true
+            setPadding(dp(2), dp(3), dp(2), 0)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -495,7 +497,7 @@ class SecureKeyboardService : InputMethodService() {
     private fun buildToolbar() {
         val toolbar = toolbarContainer ?: return
         toolbar.removeAllViews()
-        toolbar.background = roundedRect(activeTheme.toolbarBgArgb, dp(12).toFloat(), activeTheme.keyBorderArgb)
+        toolbar.setBackgroundColor(activeTheme.toolbarBgArgb)
 
         // عند فتح لوحة المترجم المدمجة نخفي الشريط العلوي بالكامل لمنع الازدحام
         if (panelMode == PanelMode.TRANSLATOR) {
@@ -541,7 +543,7 @@ class SecureKeyboardService : InputMethodService() {
             }
 
             val srcLine = TextView(this).apply {
-                text = "🌐 ${activeTr.source}  •  ${activeTr.direction}"
+                text = "${activeTr.source}  •  ${activeTr.direction}"
                 setTextColor(activeTheme.secondaryTextArgb)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 typeface = resolveActiveTypeface()
@@ -674,10 +676,56 @@ class SecureKeyboardService : InputMethodService() {
             return
         }
 
-        // اليمين: الحافظة + الإعدادات والمظهر
-        val clipBtn = createToolbarChip(
-            label = "📋 الحافظة",
-            highlighted = panelMode == PanelMode.CLIPBOARD_PLAIN || panelMode == PanelMode.CLIPBOARD_ENCRYPTED
+        val isSecurityOpen = panelMode == PanelMode.PASSWORDS ||
+            panelMode == PanelMode.CRYPTO_TOOL ||
+            panelMode == PanelMode.CRYPTO_SET_RAM_KEY
+
+        // إذا كان هناك نص منسوخ حديثاً (غير مترجم) نعرض شريط اللصق بجانب أيقونة الحافظة الموحدة
+        if (hasActiveRecentClip() && panelMode == PanelMode.NONE) {
+            val clipVal = recentCopiedText.orEmpty()
+            val preview = clipVal.replace("\\s+".toRegex(), " ").take(24) + if (clipVal.length > 24) "…" else ""
+            toolbar.addView(
+                createIconToolbarChip(R.drawable.ic_kb_clipboard, null, false) {
+                    performKeyHaptic(it)
+                    clearTransientInlineState()
+                    if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
+                        PrivateClipboardRepository.refreshAll(applicationContext, settings.optionalClipboardAutoDeleteMinutes)
+                    }
+                    panelMode = PanelMode.CLIPBOARD_PLAIN
+                    rebuildKeyboardUi()
+                }
+            )
+            val pasteChip = createToolbarChip(label = preview, highlighted = true) {
+                performKeyHaptic(it)
+                currentInputConnection?.commitText(clipVal, 1)
+                recentClipDismissed = true
+                recentCopiedText = null
+                recentTranslation = null
+                mainHandler.removeCallbacks(clipExpiryRunnable)
+                buildToolbar()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    setMargins(dp(4), dp(2), dp(2), dp(2))
+                }
+            }
+            val dismissClipBtn = createToolbarChip("✕", highlighted = false) {
+                recentClipDismissed = true
+                recentCopiedText = null
+                recentTranslation = null
+                mainHandler.removeCallbacks(clipExpiryRunnable)
+                buildToolbar()
+            }
+            toolbar.addView(pasteChip)
+            toolbar.addView(dismissClipBtn)
+            return
+        }
+
+        // توزيع متوازن للأزرار الأربعة الموحدة بأيقونات خطية أحادية اللون (بدون فراغ مهدر في المنتصف)
+        val clipBtn = createIconToolbarChip(
+            iconRes = R.drawable.ic_kb_clipboard,
+            label = "الحافظة",
+            highlighted = panelMode == PanelMode.CLIPBOARD_PLAIN || panelMode == PanelMode.CLIPBOARD_ENCRYPTED,
+            expandWeight = 1f
         ) {
             performKeyHaptic(it)
             if (panelMode == PanelMode.CLIPBOARD_PLAIN || panelMode == PanelMode.CLIPBOARD_ENCRYPTED) {
@@ -696,9 +744,11 @@ class SecureKeyboardService : InputMethodService() {
             rebuildKeyboardUi()
         }
 
-        val themeBtn = createToolbarChip(
-            label = "🎨",
-            highlighted = panelMode == PanelMode.THEMES_AND_SETTINGS
+        val themeBtn = createIconToolbarChip(
+            iconRes = R.drawable.ic_kb_palette,
+            label = "المظهر",
+            highlighted = panelMode == PanelMode.THEMES_AND_SETTINGS,
+            expandWeight = 1f
         ) {
             performKeyHaptic(it)
             if (panelMode == PanelMode.THEMES_AND_SETTINGS) {
@@ -710,9 +760,11 @@ class SecureKeyboardService : InputMethodService() {
             rebuildKeyboardUi()
         }
 
-        val translateBtn = createToolbarChip(
-            label = "🌐",
-            highlighted = panelMode == PanelMode.TRANSLATOR
+        val translateBtn = createIconToolbarChip(
+            iconRes = R.drawable.ic_kb_translate,
+            label = "الترجمة",
+            highlighted = panelMode == PanelMode.TRANSLATOR,
+            expandWeight = 1f
         ) {
             performKeyHaptic(it)
             if (panelMode == PanelMode.TRANSLATOR) {
@@ -741,52 +793,11 @@ class SecureKeyboardService : InputMethodService() {
             rebuildKeyboardUi()
         }
 
-        toolbar.addView(clipBtn)
-        toolbar.addView(themeBtn)
-        toolbar.addView(translateBtn)
-
-        // الوسط: شريط لصق النص المنسوخ حديثاً لفترة محددة (90 ثانية)
-        if (hasActiveRecentClip() && panelMode == PanelMode.NONE) {
-            val clipVal = recentCopiedText.orEmpty()
-            val preview = clipVal.replace("\\s+".toRegex(), " ").take(20) + if (clipVal.length > 20) "…" else ""
-            val pasteChip = createToolbarChip(
-                label = "📎 $preview",
-                highlighted = true
-            ) {
-                performKeyHaptic(it)
-                currentInputConnection?.commitText(clipVal, 1)
-                recentClipDismissed = true
-                recentCopiedText = null
-                recentTranslation = null
-                mainHandler.removeCallbacks(clipExpiryRunnable)
-                buildToolbar()
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    setMargins(dp(4), dp(2), dp(2), dp(2))
-                }
-            }
-            val dismissClipBtn = createToolbarChip("✕", highlighted = false) {
-                recentClipDismissed = true
-                recentCopiedText = null
-                recentTranslation = null
-                mainHandler.removeCallbacks(clipExpiryRunnable)
-                buildToolbar()
-            }
-            toolbar.addView(pasteChip)
-            toolbar.addView(dismissClipBtn)
-        } else {
-            toolbar.addView(View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
-            })
-        }
-
-        // اليسار: زر منبثق واحد للوصول إلى الخزنة والتشفير بدون ازدحام
-        val isSecurityOpen = panelMode == PanelMode.PASSWORDS ||
-            panelMode == PanelMode.CRYPTO_TOOL ||
-            panelMode == PanelMode.CRYPTO_SET_RAM_KEY
-        val leftMenuBtn = createToolbarChip(
-            label = if (decryptSecondsLeft > 0) "🔐 ${decryptSecondsLeft}ث" else "🔐 ▾",
-            highlighted = isSecurityOpen
+        val vaultBtn = createIconToolbarChip(
+            iconRes = R.drawable.ic_kb_shield_lock,
+            label = if (decryptSecondsLeft > 0) "${decryptSecondsLeft}ث" else "الخزنة",
+            highlighted = isSecurityOpen,
+            expandWeight = 1f
         ) { anchor ->
             performKeyHaptic(anchor)
             if (isSecurityOpen) {
@@ -796,7 +807,58 @@ class SecureKeyboardService : InputMethodService() {
                 showLeftQuickMenu(anchor)
             }
         }
-        toolbar.addView(leftMenuBtn)
+
+        toolbar.addView(clipBtn)
+        toolbar.addView(themeBtn)
+        toolbar.addView(translateBtn)
+        toolbar.addView(vaultBtn)
+    }
+
+    private fun createIconToolbarChip(
+        iconRes: Int,
+        label: String?,
+        highlighted: Boolean,
+        expandWeight: Float = 0f,
+        onClick: (View) -> Unit
+    ): View {
+        val fgColor = if (highlighted) activeTheme.onAccentArgb else activeTheme.keyTextArgb
+        val bgColor = if (highlighted) activeTheme.accentArgb else activeTheme.keyBgArgb
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            background = roundedRect(bgColor, dp(9).toFloat(), activeTheme.keyBorderArgb)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            layoutParams = if (expandWeight > 0f) {
+                LinearLayout.LayoutParams(0, dp(34), expandWeight).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) }
+            } else {
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) }
+            }
+            val iconView = ImageView(this@SecureKeyboardService).apply {
+                setImageResource(iconRes)
+                setColorFilter(fgColor)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(17), dp(17))
+            }
+            addView(iconView)
+            if (!label.isNullOrEmpty()) {
+                val tv = TextView(this@SecureKeyboardService).apply {
+                    text = label
+                    setTextColor(fgColor)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                    setTypeface(resolveActiveTypeface(), Typeface.BOLD)
+                    includeFontPadding = false
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginStart = dp(5) }
+                }
+                addView(tv)
+            }
+            setOnClickListener(onClick)
+        }
     }
 
     private fun dismissLeftMenu() {
@@ -2218,11 +2280,16 @@ class SecureKeyboardService : InputMethodService() {
         val bottomRowHeightPx = dp((baseH * 0.84f).toInt().coerceAtLeast(36) + 3)
 
         rows.forEachIndexed { rowIndex, row ->
-            val isNumberRow = settings.showNumberRow &&
-                currentLayer == KeyboardLayer.LETTERS &&
-                rowIndex == 0
+            val isNumberRow = rowIndex == 0 && (
+                (settings.showNumberRow && currentLayer == KeyboardLayer.LETTERS) ||
+                currentLayer == KeyboardLayer.SYMBOLS_1 ||
+                currentLayer == KeyboardLayer.SYMBOLS_2
+            )
             val isBottomRow = currentLayer != KeyboardLayer.NUMPAD &&
                 rowIndex == rows.lastIndex
+            val isEnglishHomeRow = currentLayer == KeyboardLayer.LETTERS &&
+                currentLanguage == KeyboardLanguage.ENGLISH &&
+                row.size == 9
 
             val rowHeightPx = when {
                 isNumberRow -> numRowHeightPx
@@ -2241,8 +2308,18 @@ class SecureKeyboardService : InputMethodService() {
                 )
             }
 
+            if (isEnglishHomeRow) {
+                rowLayout.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.5f)
+                })
+            }
             row.forEach { keySpec ->
                 rowLayout.addView(createKeyButton(keySpec, isNumberRow))
+            }
+            if (isEnglishHomeRow) {
+                rowLayout.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.5f)
+                })
             }
             container.addView(rowLayout)
         }
@@ -2280,44 +2357,71 @@ class SecureKeyboardService : InputMethodService() {
         }
         touchCell.addView(keyCap)
 
-        val labelView = TextView(this).apply {
-            text = spec.label
-            setTextColor(textArgb)
-            gravity = Gravity.CENTER
-            typeface = resolveActiveTypeface()
-            setTextSize(
-                TypedValue.COMPLEX_UNIT_SP,
-                when {
-                    spec.action == KeyAction.SPACE -> 12f
-                    spec.label.length > 2 -> 12f
-                    isNumberRow -> 15.5f
-                    else -> 19.5f
-                }
-            )
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+        val vectorIconRes: Int? = when (spec.action) {
+            KeyAction.EMOJI_TOGGLE -> R.drawable.ic_kb_emoji
+            KeyAction.BACKSPACE -> R.drawable.ic_kb_backspace
+            KeyAction.SHIFT -> if (currentLanguage == KeyboardLanguage.ENGLISH) {
+                if (isShifted || isCapsLocked) R.drawable.ic_kb_shift_filled else R.drawable.ic_kb_shift
+            } else null
+            KeyAction.ENTER -> if (spec.label == "⏎") R.drawable.ic_kb_enter else null
+            else -> null
         }
-        keyCap.addView(labelView)
+
+        if (vectorIconRes != null) {
+            val iconView = ImageView(this).apply {
+                setImageResource(vectorIconRes)
+                setColorFilter(textArgb)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = FrameLayout.LayoutParams(dp(21), dp(21), Gravity.CENTER)
+            }
+            keyCap.addView(iconView)
+        } else {
+            val isElevatedGlyph = spec.label in setOf("\"", "'", "*", "^", "`")
+            val labelView = TextView(this).apply {
+                text = spec.label
+                setTextColor(textArgb)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                typeface = resolveActiveTypeface()
+                if (isElevatedGlyph) {
+                    setPadding(0, dp(4), 0, 0)
+                }
+                setTextSize(
+                    TypedValue.COMPLEX_UNIT_SP,
+                    when {
+                        spec.action == KeyAction.SPACE -> 12f
+                        spec.label.length > 2 -> 11.5f
+                        isNumberRow -> 15.5f
+                        else -> 19.5f
+                    }
+                )
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            }
+            keyCap.addView(labelView)
+        }
 
         val firstHint = spec.popupVariants.firstOrNull()
         val isRedundantDigitHint = settings.showNumberRow &&
             firstHint != null && firstHint.length == 1 && firstHint[0].isDigit()
-        if (!suppressPopups && firstHint != null && !isRedundantDigitHint) {
+        if (!suppressPopups && spec.showCornerHint && firstHint != null && !isRedundantDigitHint) {
             val hint = TextView(this).apply {
                 text = firstHint
                 setTextColor(activeTheme.secondaryTextArgb)
+                alpha = 0.68f
+                includeFontPadding = false
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP or Gravity.END
                 ).apply {
-                    topMargin = dp(1)
-                    marginEnd = dp(3)
+                    topMargin = dp(2)
+                    marginEnd = dp(4)
                 }
             }
             keyCap.addView(hint)
