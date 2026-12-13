@@ -2176,11 +2176,27 @@ class SecureKeyboardService : InputMethodService() {
 
         // القسم 4: الثيمات
         addSection("المظهر (الثيمات)") { card ->
-            KeyboardThemes.allThemes.chunked(3).forEach { chunk ->
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            KeyboardThemes.allThemes.chunked(2).forEach { chunk ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                }
                 chunk.forEach { spec ->
                     row.addView(createToolbarChip(spec.nameAr, highlighted = spec.id == activeTheme.id) {
-                        serviceScope.launch { prefsRepo.updateTheme(spec.id) }
+                        serviceScope.launch {
+                            prefsRepo.updateTheme(spec.id)
+                            if (KeyboardThemes.is3DCubeTheme(spec.id)) {
+                                prefsRepo.updateKeyShape(KeyShapeStyle.SCULPTED_CUBE_3D.id)
+                                prefsRepo.updateKeyCornerRadius(-1)
+                            }
+                        }
+                    }.apply {
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            setMargins(dp(2), dp(2), dp(2), dp(2))
+                        }
                     })
                 }
                 card.addView(row)
@@ -2299,7 +2315,7 @@ class SecureKeyboardService : InputMethodService() {
                     isAccent = isAccent,
                     isDark = activeTheme.isDark,
                     themeId = activeTheme.id,
-                    cornerRadiusPx = customRadius ?: dp(10).toFloat(),
+                    cornerRadiusPx = customRadius ?: dp(6).toFloat(),
                     density = resources.displayMetrics.density,
                     customBorderPx = borderPx.toFloat()
                 )

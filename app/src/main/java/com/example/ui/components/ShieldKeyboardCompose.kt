@@ -464,7 +464,7 @@ private fun InteractiveKeyCap(
     }
 
     val defaultRadius = when (keyShapeStyle) {
-        KeyShapeStyle.SCULPTED_CUBE_3D -> 9.dp
+        KeyShapeStyle.SCULPTED_CUBE_3D -> 6.dp
         KeyShapeStyle.CLASSIC -> 7.dp
         KeyShapeStyle.SHARP_SQUARE -> 2.dp
         KeyShapeStyle.ROUNDED -> 14.dp
