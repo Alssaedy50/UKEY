@@ -32,6 +32,7 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -669,6 +670,13 @@ class SecureKeyboardService : InputMethodService() {
                         }
                         ic.commitText("$word ", 1)
                         updateSuggestionStrip()
+                    }
+                    setOnLongClickListener {
+                        performKeyHaptic(it)
+                        OfflineSuggestionEngine.forgetWord(applicationContext, word)
+                        updateSuggestionStrip()
+                        Toast.makeText(applicationContext, "تم حذف «$word» من الاقتراحات", Toast.LENGTH_SHORT).show()
+                        true
                     }
                 }
                 toolbar.addView(tv)

@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import com.example.crypto.KeystoreCryptoBox
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -45,6 +46,7 @@ object OfflineSuggestionEngine {
     private const val MAX_USER_BIGRAMS = 5000
     private const val MAX_USER_TRIGRAMS = 5000
     private const val MAX_USER_SHORTCUTS = 500
+    private const val MIN_UNLISTED_WORD_FREQ = 3
 
     val PACK_CREATOR_PROMPT: String = """
 أنشئ لي حزمة مصطلحات واختصارات مخصصة للوحة مفاتيح «نُون» بصيغة نص عادي (UTF-8) جاهزة للحفظ كملف .txt أو للصق المباشر، وفق القواعد التالية بدقة:
@@ -91,6 +93,7 @@ object OfflineSuggestionEngine {
     private val userBigrams = LinkedHashMap<String, MutableMap<String, Int>>()
     private val userTrigrams = LinkedHashMap<String, MutableMap<String, Int>>()
     private val userShortcuts = LinkedHashMap<String, String>()
+    private val blockedUserWords = LinkedHashSet<String>()
 
     fun ensureLoaded(context: Context) {
         synchronized(lock) {
@@ -331,6 +334,7 @@ object OfflineSuggestionEngine {
         ensureLoaded(context)
 
         synchronized(lock) {
+            if (normalize(clean) in blockedUserWords) return
             recordUserWordLocked(clean)
             val p1 = previousWord?.trim()?.takeIf { it.length in 2..36 && !looksLikeSecret(it) }
             val p2 = previousWord2?.trim()?.takeIf { it.length in 2..36 && !looksLikeSecret(it) }
@@ -410,12 +414,53 @@ object OfflineSuggestionEngine {
             userBigrams.clear()
             userTrigrams.clear()
             userShortcuts.clear()
+            blockedUserWords.clear()
             liveLearnDirtyCount = 0
             if (KeystoreCryptoBox.isDeviceUnlocked(context)) {
                 KeystoreCryptoBox.writeEncryptedText(context, USER_FEED_FILE_V2, "{}")
                 KeystoreCryptoBox.writeEncryptedText(context, USER_FEED_FILE_V1, "{}")
             }
         }
+    }
+
+    fun forgetWord(context: Context, word: String) {
+        val normTarget = normalize(word.trim())
+        if (normTarget.isEmpty()) return
+        ensureLoaded(context)
+        synchronized(lock) {
+            blockedUserWords.add(normTarget)
+            val freqIter = userWordFreq.entries.iterator()
+            while (freqIter.hasNext()) {
+                if (normalize(freqIter.next().key) == normTarget) freqIter.remove()
+            }
+            val recIter = userWordRecency.entries.iterator()
+            while (recIter.hasNext()) {
+                if (normalize(recIter.next().key) == normTarget) recIter.remove()
+            }
+            userBigrams.values.forEach { inner ->
+                val it = inner.entries.iterator()
+                while (it.hasNext()) {
+                    if (normalize(it.next().key) == normTarget) it.remove()
+                }
+            }
+            userTrigrams.values.forEach { inner ->
+                val it = inner.entries.iterator()
+                while (it.hasNext()) {
+                    if (normalize(it.next().key) == normTarget) it.remove()
+                }
+            }
+            if (KeystoreCryptoBox.isDeviceUnlocked(context)) {
+                saveUserFeedLocked(context)
+            }
+        }
+    }
+
+    private fun isEligibleSuggestionLocked(word: String, fromUserLayer: Boolean): Boolean {
+        val norm = normalize(word)
+        if (norm.isEmpty() || norm in blockedUserWords) return false
+        if (!fromUserLayer) return true
+        if (norm in baseWordSet || norm in medicalWordSet) return true
+        return (userWordFreq[word] ?: 0) >= MIN_UNLISTED_WORD_FREQ
     }
 
     fun suggest(
@@ -474,7 +519,10 @@ object OfflineSuggestionEngine {
             if (results.size < limit) {
                 userWordFreq.entries
                     .asSequence()
-                    .filter { (w, _) -> normalize(w).startsWith(normPrefix) }
+                    .filter { (w, _) ->
+                        isEligibleSuggestionLocked(w, fromUserLayer = true) &&
+                            normalize(w).startsWith(normPrefix)
+                    }
                     .sortedWith(
                         compareByDescending<Map.Entry<String, Int>> { it.value }
                             .thenByDescending { userWordRecency[it.key] ?: 0L }
@@ -486,7 +534,7 @@ object OfflineSuggestionEngine {
 
             if (medicalEnabled && results.size < limit) {
                 for (i in medicalWords.indices) {
-                    if (medicalNormalized[i].startsWith(normPrefix)) {
+                    if (medicalNormalized[i].startsWith(normPrefix) && medicalNormalized[i] !in blockedUserWords) {
                         results.add(medicalWords[i])
                         if (results.size >= limit) break
                     }
@@ -495,7 +543,7 @@ object OfflineSuggestionEngine {
 
             if (results.size < limit) {
                 for (i in baseWords.indices) {
-                    if (baseNormalized[i].startsWith(normPrefix)) {
+                    if (baseNormalized[i].startsWith(normPrefix) && baseNormalized[i] !in blockedUserWords) {
                         results.add(baseWords[i])
                         if (results.size >= limit) break
                     }
@@ -628,6 +676,7 @@ object OfflineSuggestionEngine {
             map.entries.sortedByDescending { it.value }
         }
         for ((w, _) in sorted) {
+            if (!isEligibleSuggestionLocked(w, fromUserLayer = useRecency)) continue
             out.add(w)
             if (out.size >= limit) break
         }
@@ -652,6 +701,7 @@ object OfflineSuggestionEngine {
             filtered.sortedByDescending { it.value }
         }
         for ((w, _) in sorted) {
+            if (!isEligibleSuggestionLocked(w, fromUserLayer = useRecency)) continue
             out.add(w)
             if (out.size >= limit) break
         }
@@ -763,6 +813,14 @@ object OfflineSuggestionEngine {
                     }
                 }
             }
+
+            val blockedArr = root.optJSONArray("blocked")
+            if (blockedArr != null) {
+                for (i in 0 until blockedArr.length()) {
+                    val b = blockedArr.optString(i, "")
+                    if (b.isNotEmpty()) blockedUserWords.add(b)
+                }
+            }
         }
     }
 
@@ -797,6 +855,10 @@ object OfflineSuggestionEngine {
         val scObj = JSONObject()
         userShortcuts.forEach { (k, v) -> scObj.put(k, v) }
         root.put("shortcuts", scObj)
+
+        val blockedArr = JSONArray()
+        blockedUserWords.forEach { blockedArr.put(it) }
+        root.put("blocked", blockedArr)
 
         KeystoreCryptoBox.writeEncryptedText(context, USER_FEED_FILE_V2, root.toString())
     }
