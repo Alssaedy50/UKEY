@@ -270,7 +270,7 @@ class SecureKeyboardService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            setPadding(dp(4), dp(2), dp(4), dp(4))
+            setPadding(dp(2), dp(3), dp(2), dp(2))
         }
 
         val panel = LinearLayout(this).apply {
@@ -287,7 +287,7 @@ class SecureKeyboardService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             isMotionEventSplittingEnabled = true
-            setPadding(dp(2), dp(3), dp(2), 0)
+            setPadding(dp(2), dp(1), dp(2), 0)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -830,9 +830,9 @@ class SecureKeyboardService : InputMethodService() {
             background = roundedRect(bgColor, dp(9).toFloat(), activeTheme.keyBorderArgb)
             setPadding(dp(8), dp(6), dp(8), dp(6))
             layoutParams = if (expandWeight > 0f) {
-                LinearLayout.LayoutParams(0, dp(34), expandWeight).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) }
+                LinearLayout.LayoutParams(0, dp(34), expandWeight).apply { setMargins(dp(2), dp(1), dp(2), dp(1)) }
             } else {
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) }
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply { setMargins(dp(2), dp(1), dp(2), dp(1)) }
             }
             val iconView = ImageView(this@SecureKeyboardService).apply {
                 setImageResource(iconRes)
@@ -2275,9 +2275,9 @@ class SecureKeyboardService : InputMethodService() {
         )
 
         val baseH = currentKeyHeightDp()
-        val keyHeightPx = dp(baseH + 3)
-        val numRowHeightPx = dp((baseH * 0.76f).toInt() + 3)
-        val bottomRowHeightPx = dp((baseH * 0.84f).toInt().coerceAtLeast(36) + 3)
+        val keyHeightPx = dp(baseH + 5)
+        val numRowHeightPx = dp((baseH * 0.80f).toInt() + 4)
+        val bottomRowHeightPx = dp((baseH * 0.88f).toInt().coerceAtLeast(38) + 4)
 
         rows.forEachIndexed { rowIndex, row ->
             val isNumberRow = rowIndex == 0 && (
@@ -2289,7 +2289,8 @@ class SecureKeyboardService : InputMethodService() {
                 rowIndex == rows.lastIndex
             val isEnglishHomeRow = currentLayer == KeyboardLayer.LETTERS &&
                 currentLanguage == KeyboardLanguage.ENGLISH &&
-                row.size == 9
+                row.size == 9 &&
+                row.firstOrNull()?.action == KeyAction.CHAR
 
             val rowHeightPx = when {
                 isNumberRow -> numRowHeightPx
@@ -2310,7 +2311,7 @@ class SecureKeyboardService : InputMethodService() {
 
             if (isEnglishHomeRow) {
                 rowLayout.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.5f)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.32f)
                 })
             }
             row.forEach { keySpec ->
@@ -2318,7 +2319,7 @@ class SecureKeyboardService : InputMethodService() {
             }
             if (isEnglishHomeRow) {
                 rowLayout.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.5f)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.32f)
                 })
             }
             container.addView(rowLayout)
@@ -2343,7 +2344,7 @@ class SecureKeyboardService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 spec.weight
             )
-            setPadding(dp(1), dp(2), dp(1), dp(1))
+            setPadding(dp(1), dp(1), dp(1), dp(1))
             isClickable = true
             isFocusable = false
         }

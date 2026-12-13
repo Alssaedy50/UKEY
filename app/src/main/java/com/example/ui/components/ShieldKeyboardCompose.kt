@@ -281,7 +281,8 @@ fun InteractiveShieldKeyboard(
                     val isBottomRow = layer != KeyboardLayer.NUMPAD && rowIdx == rows.lastIndex
                     val isEnglishHomeRow = layer == KeyboardLayer.LETTERS &&
                         language == KeyboardLanguage.ENGLISH &&
-                        row.size == 9
+                        row.size == 9 &&
+                        row.firstOrNull()?.action == KeyAction.CHAR
                     val rowHeight = when {
                         isNumberRow -> numRowHeight
                         isBottomRow -> bottomRowHeight
@@ -296,7 +297,7 @@ fun InteractiveShieldKeyboard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (isEnglishHomeRow) {
-                            Spacer(Modifier.weight(0.5f))
+                            Spacer(Modifier.weight(0.32f))
                         }
                         row.forEach { key ->
                             InteractiveKeyCap(
@@ -364,7 +365,7 @@ fun InteractiveShieldKeyboard(
                             )
                         }
                         if (isEnglishHomeRow) {
-                            Spacer(Modifier.weight(0.5f))
+                            Spacer(Modifier.weight(0.32f))
                         }
                     }
                 }

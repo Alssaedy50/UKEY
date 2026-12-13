@@ -330,7 +330,7 @@ object KeyboardLayouts {
                 KeySpec(
                     label = "تشكيل",
                     action = KeyAction.SHIFT,
-                    weight = 1.4f,
+                    weight = 1.25f,
                     isActionStyle = true
                 )
             )
@@ -341,7 +341,7 @@ object KeyboardLayouts {
                 KeySpec(
                     label = "⌫",
                     action = KeyAction.BACKSPACE,
-                    weight = 1.4f,
+                    weight = 1.25f,
                     isActionStyle = true
                 )
             )
