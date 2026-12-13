@@ -446,20 +446,20 @@ object KeyboardThemes {
     val CUBE_FROSTED_CRYSTAL = KeyboardThemeSpec(
         id = "cube_frosted_crystal",
         nameAr = "مكعبات الكريستال الثلجي 3D",
-        subtitleAr = "مكعبات زجاجية متجمدة ثلاثية الأبعاد بإضاءة سماوية سفلية",
+        subtitleAr = "مكعبات زجاجية شفافة ثلاثية الأبعاد بتوهج سماوي سفلي",
         isDark = true,
-        boardBg = Color(0xFF0B1420),
-        toolbarBg = Color(0xFF101D2E),
-        keyBg = Color(0xFF24384E),
+        boardBg = Color(0xFF0B1117),
+        toolbarBg = Color(0xFF0E151D),
+        keyBg = Color(0xFF1E293B),
         keyPressedBg = Color(0xFF38BDF8),
-        actionKeyBg = Color(0xFF1A2B3E),
-        accentColor = Color(0xFF29A8FF),
+        actionKeyBg = Color(0xFF151F2E),
+        accentColor = Color(0xFF38BDF8),
         onAccentColor = Color(0xFFFFFFFF),
-        keyTextColor = Color(0xFFF2FAFF),
-        secondaryTextColor = Color(0xFF9AC9EB),
-        keyBorderColor = Color(0xFF5DA9DC),
-        popupBg = Color(0xFF102A42),
-        popupTextColor = Color(0xFFBAE6FD)
+        keyTextColor = Color(0xFFF8FAFC),
+        secondaryTextColor = Color(0xFF94A3B8),
+        keyBorderColor = Color(0xFF38BDF8),
+        popupBg = Color(0xFF0F172A),
+        popupTextColor = Color(0xFFE0F2FE)
     )
 
     val CUBE_WARM_CERAMIC = KeyboardThemeSpec(

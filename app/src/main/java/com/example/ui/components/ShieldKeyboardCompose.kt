@@ -464,7 +464,7 @@ private fun InteractiveKeyCap(
     }
 
     val defaultRadius = when (keyShapeStyle) {
-        KeyShapeStyle.SCULPTED_CUBE_3D -> 6.dp
+        KeyShapeStyle.SCULPTED_CUBE_3D -> 8.dp
         KeyShapeStyle.CLASSIC -> 7.dp
         KeyShapeStyle.SHARP_SQUARE -> 2.dp
         KeyShapeStyle.ROUNDED -> 14.dp
@@ -540,7 +540,6 @@ private fun InteractiveKeyCap(
                 drawable.setBounds(0, 0, size.width.toInt(), size.height.toInt())
                 drawable.draw(drawContext.canvas.nativeCanvas)
             }
-            .padding(bottom = 4.dp)
     } else {
         modifier
             .fillMaxHeight()

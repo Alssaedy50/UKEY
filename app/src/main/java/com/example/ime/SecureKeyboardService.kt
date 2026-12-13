@@ -841,14 +841,19 @@ class SecureKeyboardService : InputMethodService() {
         expandWeight: Float = 0f,
         onClick: (View) -> Unit
     ): View {
-        val fgColor = if (highlighted) activeTheme.onAccentArgb else activeTheme.keyTextArgb
-        val bgColor = if (highlighted) activeTheme.accentArgb else activeTheme.keyBgArgb
+        val fgColor = if (highlighted) activeTheme.accentArgb else activeTheme.keyTextArgb
+        val activeBg = Color.argb(
+            38,
+            Color.red(activeTheme.accentArgb),
+            Color.green(activeTheme.accentArgb),
+            Color.blue(activeTheme.accentArgb)
+        )
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            background = roundedRect(bgColor, dp(9).toFloat(), activeTheme.keyBorderArgb)
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            background = if (highlighted) roundedRect(activeBg, dp(8).toFloat(), Color.TRANSPARENT) else null
+            setPadding(dp(6), dp(6), dp(6), dp(6))
             layoutParams = if (expandWeight > 0f) {
                 LinearLayout.LayoutParams(0, dp(34), expandWeight).apply { setMargins(dp(2), dp(1), dp(2), dp(1)) }
             } else {
@@ -2315,7 +2320,7 @@ class SecureKeyboardService : InputMethodService() {
                     isAccent = isAccent,
                     isDark = activeTheme.isDark,
                     themeId = activeTheme.id,
-                    cornerRadiusPx = customRadius ?: dp(6).toFloat(),
+                    cornerRadiusPx = customRadius ?: dp(8).toFloat(),
                     density = resources.displayMetrics.density,
                     customBorderPx = borderPx.toFloat()
                 )
@@ -2344,26 +2349,19 @@ class SecureKeyboardService : InputMethodService() {
         container.clipChildren = false
         container.clipToPadding = false
 
-        val is3DCubeMode = KeyShapeStyle.fromId(settings.keyShapeId) == KeyShapeStyle.SCULPTED_CUBE_3D
-        if (is3DCubeMode) {
-            val hairline = View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    dp(2)
-                ).apply {
-                    setMargins(dp(10), 0, dp(10), dp(4))
-                }
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(
-                        Color.TRANSPARENT,
-                        Color.argb(185, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb)),
-                        Color.TRANSPARENT
-                    )
-                )
+        val hairline = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(1)
+            ).apply {
+                setMargins(dp(8), 0, dp(8), dp(4))
             }
-            container.addView(hairline)
+            setBackgroundColor(
+                if (activeTheme.isDark) Color.argb(28, 255, 255, 255)
+                else Color.argb(26, 0, 0, 0)
+            )
         }
+        container.addView(hairline)
 
         val rows = KeyboardLayouts.getRows(
             language = currentLanguage,
@@ -2451,9 +2449,9 @@ class SecureKeyboardService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 spec.weight
             )
-            val hPad = dp(settings.keyHorizontalGapDp.coerceIn(0, 6))
-            val vPad = dp(settings.keyVerticalGapDp.coerceIn(0, 6))
-            setPadding(hPad, vPad, hPad, vPad)
+            val hGapDp = if (isSculpted3D) settings.keyHorizontalGapDp.coerceIn(3, 6) else settings.keyHorizontalGapDp.coerceIn(0, 6)
+            val vGapDp = if (isSculpted3D) settings.keyVerticalGapDp.coerceIn(3, 6) else settings.keyVerticalGapDp.coerceIn(0, 6)
+            setPadding(dp(hGapDp), dp(vGapDp), dp(hGapDp), dp(vGapDp))
             clipChildren = false
             clipToPadding = false
             isClickable = true
@@ -2465,6 +2463,11 @@ class SecureKeyboardService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
+            clipChildren = false
+            clipToPadding = false
+            if (isSculpted3D && Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+            }
             background = makeKeyBackground(bgArgb, isPressed = false, isAccent = spec.isAccent)
         }
         touchCell.addView(keyCap)
@@ -2488,7 +2491,6 @@ class SecureKeyboardService : InputMethodService() {
                 setColorFilter(textArgb)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 layoutParams = FrameLayout.LayoutParams(dp(21), dp(21), Gravity.CENTER)
-                if (isSculpted3D) translationY = -dp(2).toFloat()
             }
             keyCap.addView(iconView)
         } else {
@@ -2518,7 +2520,6 @@ class SecureKeyboardService : InputMethodService() {
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
                 if (isSculpted3D) {
-                    translationY = -dp(2).toFloat()
                     when (activeTheme.id) {
                         KeyboardThemes.CUBE_FROSTED_CRYSTAL.id ->
                             setShadowLayer(dp(3).toFloat(), 0f, 0f, Color.argb(140, 145, 224, 255))
@@ -2606,13 +2607,14 @@ class SecureKeyboardService : InputMethodService() {
                     keyCap.background = makeKeyBackground(activeTheme.keyPressedBgArgb, isPressed = true, isAccent = spec.isAccent)
                     keyCap.animate().cancel()
                     keyCap.animate()
-                        .translationY(dp(2).toFloat())
-                        .scaleX(0.95f)
-                        .scaleY(0.94f)
+                        .translationY(dp(1).toFloat())
+                        .scaleX(0.98f)
+                        .scaleY(0.98f)
                         .setDuration(35L)
                         .start()
-                    labelView?.setTextColor(activeTheme.onAccentArgb)
-                    iconView?.setColorFilter(activeTheme.onAccentArgb)
+                    val pressedFg = if (isSculpted3D && !spec.isAccent) textArgb else activeTheme.onAccentArgb
+                    labelView?.setTextColor(pressedFg)
+                    iconView?.setColorFilter(pressedFg)
                     performKeyHaptic(v)
                     if (!suppressPopups && settings.keyPopupPreview && spec.action == KeyAction.CHAR) {
                         showKeyPreview(keyCap, spec.label)

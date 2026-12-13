@@ -1,23 +1,21 @@
 package com.example.keyboard
 
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
-import kotlin.math.max
-import kotlin.math.min
 
 /**
- * محرك رسم مكعبات ثلاثية الأبعاد واقعية (Photorealistic Sculpted 3D Keycaps)
- * بدون إطارات مزدوجة أو شكل كبسولي — زوايا مكعّبة متناسقة، جدار سفلي ثلاثي الأبعاد
- * واضح، إضاءة علوية استوديو، حافة انكسار دقيقة بين السطح العلوي والجدار الأمامي،
- * وتوهّج سفلي مركّز أسفل القاعدة فقط (للكريستال والنيون).
+ * محرك Custom Canvas Drawing لمحاكاة أزرار الزجاج الشفاف ثلاثي الأبعاد المضيء من الأسفل
+ * باستخدام BlurMaskFilter (12dp) للتوهج السفلي الخارجي + جسم زجاجي داكن شبه شفاف
+ * + حد واحد رفيع (1dp) بتدرج شفاف (أبيض علوي 45% -> جوانب 10% -> سماوي سفلي 60%)
+ * مع دعم كامل لثيمات المكعبات الأربعة وحالة الضغط الواقعية.
  */
 class SculptedCube3DDrawable(
     private val fillArgb: Int,
@@ -32,32 +30,36 @@ class SculptedCube3DDrawable(
 ) : Drawable() {
 
     private enum class MaterialStyle {
-        OBSIDIAN_GOLD,
         FROSTED_CRYSTAL,
+        OBSIDIAN_GOLD,
         WARM_CERAMIC,
         CARBON_NEON,
-        GENERIC_3D
+        GENERIC_GLASS_3D
     }
 
     private val style: MaterialStyle = when (themeId) {
-        KeyboardThemes.CUBE_OBSIDIAN_GOLD.id -> MaterialStyle.OBSIDIAN_GOLD
         KeyboardThemes.CUBE_FROSTED_CRYSTAL.id -> MaterialStyle.FROSTED_CRYSTAL
+        KeyboardThemes.CUBE_OBSIDIAN_GOLD.id -> MaterialStyle.OBSIDIAN_GOLD
         KeyboardThemes.CUBE_WARM_CERAMIC.id -> MaterialStyle.WARM_CERAMIC
         KeyboardThemes.CUBE_CARBON_EMERALD.id -> MaterialStyle.CARBON_NEON
-        else -> MaterialStyle.GENERIC_3D
+        else -> MaterialStyle.GENERIC_GLASS_3D
     }
 
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.style = Paint.Style.STROKE
     }
 
-    private val shadowRect = RectF()
-    private val baseRect = RectF()
-    private val topRect = RectF()
-    private val rimRect = RectF()
+    private val glowRect = RectF()
+    private val keyRect = RectF()
+    private val borderRect = RectF()
 
     private fun dp(value: Float): Float = value * density
+
+    private fun withAlpha(argb: Int, alpha: Int): Int {
+        return Color.argb(alpha.coerceIn(0, 255), Color.red(argb), Color.green(argb), Color.blue(argb))
+    }
 
     private fun shiftColor(argb: Int, factor: Float, alphaOverride: Int = Color.alpha(argb)): Int {
         val r = (Color.red(argb) * factor).toInt().coerceIn(0, 255)
@@ -66,361 +68,226 @@ class SculptedCube3DDrawable(
         return Color.argb(alphaOverride.coerceIn(0, 255), r, g, b)
     }
 
-    private fun mixColor(a: Int, b: Int, ratio: Float, alphaOverride: Int = 255): Int {
-        val t = ratio.coerceIn(0f, 1f)
-        val r = (Color.red(a) * (1f - t) + Color.red(b) * t).toInt().coerceIn(0, 255)
-        val g = (Color.green(a) * (1f - t) + Color.green(b) * t).toInt().coerceIn(0, 255)
-        val bl = (Color.blue(a) * (1f - t) + Color.blue(b) * t).toInt().coerceIn(0, 255)
-        return Color.argb(alphaOverride.coerceIn(0, 255), r, g, bl)
-    }
-
-    private fun withAlpha(argb: Int, alpha: Int): Int {
-        return Color.argb(alpha.coerceIn(0, 255), Color.red(argb), Color.green(argb), Color.blue(argb))
-    }
-
     override fun draw(canvas: Canvas) {
         val b = bounds
         if (b.width() <= 0 || b.height() <= 0) return
 
-        val w = b.width().toFloat()
-        val h = b.height().toFloat()
         val left = b.left.toFloat()
         val top = b.top.toFloat()
         val right = b.right.toFloat()
         val bottom = b.bottom.toFloat()
 
-        // زوايا مكعّبة حقيقية (لا تتحول أبداً إلى كبسولة مع الحروف الضيقة)
-        val maxCubeRad = min(w, h) * 0.24f
-        val outerRad = cornerRadiusPx.coerceIn(dp(3.5f), maxCubeRad.coerceAtLeast(dp(4.5f)))
+        // 1. انحناء زوايا ميكانيكي مستطيل (8dp افتراضياً)
+        val rad = cornerRadiusPx.coerceAtLeast(dp(4f))
 
-        val pressDrop = if (isPressed) dp(2.8f) else 0f
-        val bottomWallDepth = if (isPressed) dp(1.8f) else dp(5.8f)
-        val sideBevel = dp(1.3f)
-        val topBevel = dp(0.5f)
-        val shadowReserveBottom = dp(1.8f)
-
-        baseRect.set(
-            left + dp(0.3f),
-            top + dp(0.4f) + pressDrop,
-            right - dp(0.3f),
-            bottom - shadowReserveBottom
+        // مستطيل الزر الأساسي (مع إزاحة 1dp للأسفل عند الضغط)
+        val pressY = if (isPressed) dp(1f) else 0f
+        keyRect.set(
+            left + dp(0.5f),
+            top + dp(0.5f) + pressY,
+            right - dp(0.5f),
+            bottom - dp(1.5f) + pressY
         )
-        if (baseRect.height() < dp(12f)) {
-            baseRect.set(left, top, right, bottom)
+        if (keyRect.height() < dp(8f)) {
+            keyRect.set(left, top, right, bottom)
         }
 
-        // 1. الظل الأرضي أو التوهّج السفلي (يتركّز أسفل القاعدة فقط وليس حول الأعلى)
-        drawBottomShadowOrGlow(canvas, outerRad)
+        // 2. التوهج السفلي الخارجي (Outer Glow) باستخدام BlurMaskFilter بنصف قطر 12dp وإزاحة 3dp للأسفل
+        drawOuterGlow(canvas, rad)
 
-        // 2. الجدار الجانبي والسفلي المجسّم (3D Extruded Skirt)
-        draw3DSkirt(canvas, outerRad)
+        // 3. جسم الزر الزجاجي الشفاف (أو زر الإدخال المضيء)
+        drawGlassBody(canvas, rad)
 
-        // 3. السطح العلوي للمكعب (Inset Top Face — واسع ومريح مع كشف الجدار السفلي)
-        topRect.set(
-            baseRect.left + sideBevel,
-            baseRect.top + topBevel,
-            baseRect.right - sideBevel,
-            (baseRect.bottom - bottomWallDepth).coerceAtLeast(baseRect.top + dp(8f))
-        )
-        val topRad = max(dp(2.8f), outerRad - dp(1.0f))
-        drawTopSurface(canvas, topRad)
-
-        // 4. تقعّر خفيف جداً في المنتصف لإحساس المفتاح الميكانيكي الحقيقي
-        drawSubtleConcaveDish(canvas, topRad)
-
-        // 5. لمعة زجاجية/معدنية مائلة ناعمة (بدون تشويش)
-        drawStudioSheen(canvas, topRad)
-
-        // 6. إضاءة الحافة العلوية فقط + خط الانكسار الدقيق بين السطح والجدار السفلي
-        drawTopHighlightAndCrease(canvas, topRad)
+        // 4. حد واحد رفيع جداً (1dp) بتدرج شفاف (أبيض علوي 45% -> جوانب 10% -> سماوي سفلي 60%)
+        drawGradientRim(canvas, rad)
     }
 
-    private fun drawBottomShadowOrGlow(canvas: Canvas, outerRad: Float) {
-        val isBottomGlow = style == MaterialStyle.FROSTED_CRYSTAL ||
-            style == MaterialStyle.CARBON_NEON ||
-            (style == MaterialStyle.OBSIDIAN_GOLD && isAccent) ||
-            isPressed
+    private fun drawOuterGlow(canvas: Canvas, rad: Float) {
+        val cyanBright = Color.rgb(0x38, 0xBD, 0xF8) // #38BDF8
+        val enterBlue = Color.rgb(0x02, 0x84, 0xC7)  // #0284C7
 
-        if (isBottomGlow) {
-            val glowColor = when {
-                isPressed -> accentArgb
-                style == MaterialStyle.FROSTED_CRYSTAL ->
-                    if (isAccent) accentArgb else mixColor(accentArgb, Color.rgb(140, 232, 255), 0.50f)
-                style == MaterialStyle.CARBON_NEON -> accentArgb
-                else -> accentArgb
-            }
-            val glowAlpha = when {
-                isPressed -> 130
-                style == MaterialStyle.FROSTED_CRYSTAL -> if (isAccent) 140 else 110
-                style == MaterialStyle.CARBON_NEON -> if (isAccent) 145 else 105
-                else -> 85
-            }
-
-            // توهّج سفلي فقط ينبعث من أسفل قاعدة المكعب (مثل صورة الكريستال والنيون تماماً)
-            shadowRect.set(
-                baseRect.left - dp(1.5f),
-                baseRect.bottom - dp(7f),
-                baseRect.right + dp(1.5f),
-                baseRect.bottom + dp(3.4f)
-            )
-            paint.shader = LinearGradient(
-                shadowRect.centerX(), shadowRect.top,
-                shadowRect.centerX(), shadowRect.bottom,
-                intArrayOf(
-                    Color.TRANSPARENT,
-                    withAlpha(glowColor, glowAlpha),
-                    withAlpha(glowColor, (glowAlpha * 0.35f).toInt()),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0f, 0.55f, 0.82f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            canvas.drawRoundRect(shadowRect, outerRad + dp(2f), outerRad + dp(2f), paint)
-            paint.shader = null
-        } else {
-            // ظل أرضي واقعي أسفل المكعب فقط
-            val shadowBase = if (isDark) Color.BLACK else Color.rgb(68, 48, 30)
-            val a1 = if (isDark) 215 else 72
-            shadowRect.set(
-                baseRect.left + dp(0.5f),
-                baseRect.bottom - dp(5f),
-                baseRect.right - dp(0.5f),
-                baseRect.bottom + dp(2.4f)
-            )
-            paint.shader = LinearGradient(
-                shadowRect.centerX(), shadowRect.top,
-                shadowRect.centerX(), shadowRect.bottom,
-                intArrayOf(Color.TRANSPARENT, withAlpha(shadowBase, a1), Color.TRANSPARENT),
-                floatArrayOf(0f, 0.55f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            canvas.drawRoundRect(shadowRect, outerRad, outerRad, paint)
-            paint.shader = null
-        }
-    }
-
-    private fun draw3DSkirt(canvas: Canvas, outerRad: Float) {
-        val sideLit: Int
-        val centerWall: Int
-        val lowerEdge: Int
+        val blurRadiusDp: Float
+        val glowColor: Int
+        val glowAlpha: Int
 
         when {
-            style == MaterialStyle.FROSTED_CRYSTAL && !isAccent && !isPressed -> {
-                // قاعدة كريستال ثلجية مضيئة من الأسفل بانكسار سماوي ناعم
-                sideLit = Color.argb(215, 130, 186, 224)
-                centerWall = Color.argb(220, 68, 128, 168)
-                lowerEdge = Color.argb(235, 132, 218, 255)
+            style == MaterialStyle.OBSIDIAN_GOLD && !isAccent && !isPressed -> {
+                blurRadiusDp = 10f
+                glowColor = Color.BLACK
+                glowAlpha = 195
             }
-            style == MaterialStyle.FROSTED_CRYSTAL && isAccent && !isPressed -> {
-                sideLit = mixColor(fillArgb, Color.rgb(160, 224, 255), 0.35f)
-                centerWall = shiftColor(fillArgb, 0.65f)
-                lowerEdge = mixColor(fillArgb, Color.rgb(140, 220, 255), 0.50f)
+            style == MaterialStyle.OBSIDIAN_GOLD && (isAccent || isPressed) -> {
+                blurRadiusDp = 13f
+                glowColor = accentArgb
+                glowAlpha = if (isPressed) 205 else 165
             }
-            style == MaterialStyle.OBSIDIAN_GOLD && isAccent && !isPressed -> {
-                // جدار زر الإدخال الذهبي المصقول
-                sideLit = Color.rgb(218, 174, 72)
-                centerWall = Color.rgb(138, 98, 22)
-                lowerEdge = Color.rgb(92, 62, 10)
+            style == MaterialStyle.WARM_CERAMIC -> {
+                blurRadiusDp = 9f
+                glowColor = if (isPressed || isAccent) accentArgb else Color.rgb(74, 55, 40)
+                glowAlpha = if (isPressed) 140 else if (isAccent) 115 else 85
             }
-            style == MaterialStyle.OBSIDIAN_GOLD && !isPressed -> {
-                // جدار سبج داكن متباين بوضوح عن السطح العلوي وعن خلفية اللوحة
-                sideLit = Color.rgb(46, 41, 35)
-                centerWall = Color.rgb(16, 14, 12)
-                lowerEdge = Color.rgb(9, 8, 7)
-            }
-            style == MaterialStyle.WARM_CERAMIC && !isAccent && !isPressed -> {
-                sideLit = Color.rgb(224, 212, 194)
-                centerWall = Color.rgb(194, 179, 157)
-                lowerEdge = Color.rgb(168, 151, 129)
-            }
-            style == MaterialStyle.CARBON_NEON && !isAccent && !isPressed -> {
-                sideLit = mixColor(Color.rgb(26, 34, 30), accentArgb, 0.22f)
-                centerWall = Color.rgb(10, 15, 13)
-                lowerEdge = mixColor(Color.rgb(8, 24, 18), accentArgb, 0.42f)
+            style == MaterialStyle.CARBON_NEON -> {
+                blurRadiusDp = if (isAccent || isPressed) 14f else 12f
+                glowColor = accentArgb
+                glowAlpha = when {
+                    isPressed -> 215 // ~84% عند الضغط
+                    isAccent -> 200  // ~78% لزر الإدخال
+                    else -> 140      // 55% افتراضياً
+                }
             }
             else -> {
-                sideLit = shiftColor(fillArgb, if (isDark) 0.78f else 0.84f)
-                centerWall = shiftColor(fillArgb, if (isDark) 0.52f else 0.70f)
-                lowerEdge = shiftColor(fillArgb, if (isDark) 0.36f else 0.58f)
+                // الزجاج السماوي ثلاثي الأبعاد (Frosted Crystal & Generic Glass 3D)
+                blurRadiusDp = if (isAccent || isPressed) 14f else 12f
+                glowColor = if (isAccent) enterBlue else cyanBright
+                glowAlpha = when {
+                    isPressed -> 220 // زيادة واضحة لسطوع التوهج عند الضغط
+                    isAccent -> 205  // توهج خارجي أقوى لزر الإدخال
+                    else -> 140      // 55% شفافية بالضبط (#38BDF8)
+                }
             }
         }
 
-        // تدرّج أفقي يبرز استدارة الزاويتين الجانبيتين للجدار ثلاثي الأبعاد
-        paint.shader = LinearGradient(
-            baseRect.left, baseRect.centerY(),
-            baseRect.right, baseRect.centerY(),
-            intArrayOf(sideLit, centerWall, centerWall, sideLit),
-            floatArrayOf(0f, 0.14f, 0.86f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRoundRect(baseRect, outerRad, outerRad, paint)
+        glowPaint.color = withAlpha(glowColor, glowAlpha)
+        glowPaint.maskFilter = BlurMaskFilter(dp(blurRadiusDp), BlurMaskFilter.Blur.NORMAL)
 
-        // تدرّج عمودي أسفل الجدار (ظل عميق في السبج والخزف، أو انكسار ضوئي في الكريستال والنيون)
-        paint.shader = LinearGradient(
-            baseRect.centerX(), baseRect.bottom - dp(7f),
-            baseRect.centerX(), baseRect.bottom,
-            intArrayOf(Color.TRANSPARENT, withAlpha(lowerEdge, 215)),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP
+        // إزاحة التوهج للأسفل بمقدار 3dp لتبدو الإضاءة خارجة من تحت الزر
+        glowRect.set(
+            keyRect.left + dp(1f),
+            keyRect.top + dp(3f),
+            keyRect.right - dp(1f),
+            keyRect.bottom + dp(3f)
         )
-        canvas.drawRoundRect(baseRect, outerRad, outerRad, paint)
-        paint.shader = null
+        canvas.drawRoundRect(glowRect, rad, rad, glowPaint)
+        glowPaint.maskFilter = null
     }
 
-    private fun drawTopSurface(canvas: Canvas, topRad: Float) {
-        val topLight: Int
-        val midColor: Int
-        val bottomShade: Int
+    private fun drawGlassBody(canvas: Canvas, rad: Float) {
+        val topColor: Int
+        val bottomColor: Int
 
         when {
-            style == MaterialStyle.FROSTED_CRYSTAL && !isAccent && !isPressed -> {
-                // زجاج متجمّد نصف شفاف بإضاءة ثلجية من الأعلى
-                topLight = Color.argb(198, 128, 162, 192)
-                midColor = Color.argb(182, 74, 106, 134)
-                bottomShade = Color.argb(202, 52, 84, 114)
+            isAccent && (style == MaterialStyle.FROSTED_CRYSTAL || style == MaterialStyle.GENERIC_GLASS_3D) -> {
+                // زر الإدخال: تدرج أزرق ساطع (#0284C7 إلى #2563EB)
+                topColor = if (isPressed) Color.rgb(0x38, 0xBD, 0xF8) else Color.rgb(0x02, 0x84, 0xC7)
+                bottomColor = if (isPressed) Color.rgb(0x02, 0x84, 0xC7) else Color.rgb(0x25, 0x63, 0xEB)
             }
-            style == MaterialStyle.FROSTED_CRYSTAL && isAccent && !isPressed -> {
-                topLight = mixColor(fillArgb, Color.rgb(155, 224, 255), 0.32f)
-                midColor = fillArgb
-                bottomShade = shiftColor(fillArgb, 0.76f)
+            isAccent && style == MaterialStyle.OBSIDIAN_GOLD -> {
+                topColor = Color.rgb(0xF5, 0xD6, 0x7A)
+                bottomColor = Color.rgb(0xB8, 0x86, 0x1E)
             }
-            style == MaterialStyle.OBSIDIAN_GOLD && isAccent && !isPressed -> {
-                // سطح ذهبي معدني لامع على زر الإدخال
-                topLight = Color.rgb(252, 232, 164)
-                midColor = Color.rgb(220, 180, 78)
-                bottomShade = Color.rgb(184, 140, 44)
+            isAccent -> {
+                topColor = shiftColor(accentArgb, 1.15f, 245)
+                bottomColor = shiftColor(accentArgb, 0.80f, 255)
             }
-            style == MaterialStyle.OBSIDIAN_GOLD && !isPressed -> {
-                // سطح سبج مطفي فاخر بتدرّج استوديو ناعم
-                topLight = Color.rgb(54, 49, 43)
-                midColor = Color.rgb(34, 31, 27)
-                bottomShade = Color.rgb(23, 21, 18)
+            style == MaterialStyle.FROSTED_CRYSTAL || style == MaterialStyle.GENERIC_GLASS_3D -> {
+                // جسم زجاجي داكن شبه شفاف: من #1E293B (65%) في الأعلى إلى #0F172A (85%) في الأسفل
+                topColor = if (isPressed) {
+                    Color.argb(195, 0x28, 0x3D, 0x56)
+                } else {
+                    Color.argb(166, 0x1E, 0x29, 0x3B)
+                }
+                bottomColor = if (isPressed) {
+                    Color.argb(230, 0x14, 0x26, 0x3E)
+                } else {
+                    Color.argb(217, 0x0F, 0x17, 0x2A)
+                }
             }
-            style == MaterialStyle.WARM_CERAMIC && !isAccent && !isPressed -> {
-                topLight = Color.rgb(255, 253, 248)
-                midColor = fillArgb
-                bottomShade = shiftColor(fillArgb, 0.94f)
+            style == MaterialStyle.OBSIDIAN_GOLD -> {
+                topColor = if (isPressed) Color.argb(220, 0x3A, 0x32, 0x24) else Color.argb(225, 0x28, 0x24, 0x20)
+                bottomColor = if (isPressed) Color.argb(240, 0x22, 0x1D, 0x14) else Color.argb(245, 0x14, 0x12, 0x10)
             }
-            style == MaterialStyle.CARBON_NEON && !isAccent && !isPressed -> {
-                topLight = shiftColor(fillArgb, 1.45f)
-                midColor = fillArgb
-                bottomShade = shiftColor(fillArgb, 0.80f)
+            style == MaterialStyle.CARBON_NEON -> {
+                topColor = if (isPressed) Color.argb(195, 0x18, 0x38, 0x2C) else Color.argb(175, 0x16, 0x22, 0x1E)
+                bottomColor = if (isPressed) Color.argb(230, 0x0C, 0x22, 0x1A) else Color.argb(225, 0x0A, 0x11, 0x0E)
+            }
+            style == MaterialStyle.WARM_CERAMIC -> {
+                topColor = Color.argb(245, 0xFF, 0xFD, 0xF8)
+                bottomColor = Color.argb(250, 0xEC, 0xE2, 0xD2)
             }
             else -> {
-                topLight = if (isDark) mixColor(fillArgb, Color.WHITE, 0.14f) else mixColor(fillArgb, Color.WHITE, 0.25f)
-                midColor = fillArgb
-                bottomShade = shiftColor(fillArgb, if (isDark) 0.84f else 0.92f)
+                topColor = withAlpha(fillArgb, 175)
+                bottomColor = withAlpha(shiftColor(fillArgb, 0.78f), 220)
             }
         }
 
-        paint.shader = LinearGradient(
-            topRect.centerX(), topRect.top,
-            topRect.centerX(), topRect.bottom,
-            intArrayOf(topLight, midColor, bottomShade),
-            floatArrayOf(0f, 0.48f, 1f),
+        bodyPaint.shader = LinearGradient(
+            keyRect.centerX(), keyRect.top,
+            keyRect.centerX(), keyRect.bottom,
+            intArrayOf(topColor, bottomColor),
+            floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP
         )
-        canvas.drawRoundRect(topRect, topRad, topRad, paint)
-        paint.shader = null
+        canvas.drawRoundRect(keyRect, rad, rad, bodyPaint)
+        bodyPaint.shader = null
     }
 
-    private fun drawSubtleConcaveDish(canvas: Canvas, topRad: Float) {
-        val radius = max(topRect.width(), topRect.height()) * 0.62f
-        if (radius <= 1f) return
-        val alpha = when {
-            style == MaterialStyle.FROSTED_CRYSTAL -> 22
-            style == MaterialStyle.WARM_CERAMIC -> 14
-            isDark -> 38
-            else -> 16
-        }
-        val dishColor = if (isDark || isAccent) Color.BLACK else Color.rgb(120, 95, 70)
-        paint.shader = RadialGradient(
-            topRect.centerX(),
-            topRect.centerY() + dp(1f),
-            radius,
-            intArrayOf(withAlpha(dishColor, alpha), Color.TRANSPARENT),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRoundRect(topRect, topRad, topRad, paint)
-        paint.shader = null
-    }
+    private fun drawGradientRim(canvas: Canvas, rad: Float) {
+        val cyanBright = Color.rgb(0x38, 0xBD, 0xF8) // #38BDF8
 
-    private fun drawStudioSheen(canvas: Canvas, topRad: Float) {
-        val sheenAlpha = when {
-            style == MaterialStyle.FROSTED_CRYSTAL -> if (isAccent) 82 else 68
-            style == MaterialStyle.OBSIDIAN_GOLD && isAccent -> 88
-            style == MaterialStyle.WARM_CERAMIC -> 52
-            else -> 22
-        }
-        paint.shader = LinearGradient(
-            topRect.left, topRect.top,
-            topRect.left + topRect.width() * 0.55f, topRect.top + topRect.height() * 0.65f,
-            intArrayOf(Color.argb(sheenAlpha, 255, 255, 255), Color.TRANSPARENT),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRoundRect(topRect, topRad, topRad, paint)
-        paint.shader = null
-    }
+        val topStroke: Int
+        val sideStroke: Int
+        val bottomStroke: Int
 
-    private fun drawTopHighlightAndCrease(canvas: Canvas, topRad: Float) {
-        // 1. لمعة الحافة العلوية فقط (تتلاشى تماماً قبل منتصف المفتاح — لا ترسم إطاراً مزدوجاً!)
-        val topRimColor = when {
-            isPressed -> withAlpha(accentArgb, 185)
-            style == MaterialStyle.FROSTED_CRYSTAL -> Color.argb(205, 232, 248, 255)
-            style == MaterialStyle.OBSIDIAN_GOLD && isAccent -> Color.argb(220, 255, 246, 206)
-            style == MaterialStyle.OBSIDIAN_GOLD -> Color.argb(72, 224, 200, 145)
-            style == MaterialStyle.CARBON_NEON -> withAlpha(accentArgb, 105)
-            style == MaterialStyle.WARM_CERAMIC -> Color.argb(225, 255, 255, 255)
-            else -> Color.argb(if (isDark) 68 else 185, 255, 255, 255)
+        when {
+            isAccent && (style == MaterialStyle.FROSTED_CRYSTAL || style == MaterialStyle.GENERIC_GLASS_3D) -> {
+                // زر الإدخال: حد علوي أبيض لامع يتلاشى للجوانب ثم أزرق سماوي سفلي
+                topStroke = Color.argb(200, 255, 255, 255)   // 78% أبيض لامع
+                sideStroke = Color.argb(46, 255, 255, 255)   // 18%
+                bottomStroke = withAlpha(cyanBright, 195)    // 76% سماوي
+            }
+            style == MaterialStyle.OBSIDIAN_GOLD -> {
+                topStroke = if (isAccent) Color.argb(215, 255, 248, 210) else Color.argb(110, 235, 208, 137)
+                sideStroke = Color.argb(26, 255, 255, 255)
+                bottomStroke = withAlpha(accentArgb, if (isPressed || isAccent) 190 else 95)
+            }
+            style == MaterialStyle.CARBON_NEON -> {
+                topStroke = Color.argb(115, 255, 255, 255)
+                sideStroke = Color.argb(26, 255, 255, 255)
+                bottomStroke = withAlpha(accentArgb, if (isPressed) 225 else 153)
+            }
+            style == MaterialStyle.WARM_CERAMIC -> {
+                topStroke = Color.argb(220, 255, 255, 255)
+                sideStroke = Color.argb(45, 180, 160, 135)
+                bottomStroke = Color.argb(120, 148, 128, 104)
+            }
+            else -> {
+                // حد واحد رفيع جداً (1dp): أبيض 45% بالأعلى -> 10% بالجوانب -> #38BDF8 60% بالأسفل
+                topStroke = Color.argb(if (isPressed) 155 else 115, 255, 255, 255)
+                sideStroke = Color.argb(26, 255, 255, 255)
+                bottomStroke = withAlpha(cyanBright, if (isPressed) 235 else 153)
+            }
         }
 
-        strokePaint.strokeWidth = dp(1.0f)
-        strokePaint.shader = LinearGradient(
-            topRect.centerX(), topRect.top,
-            topRect.centerX(), topRect.top + dp(6.5f),
-            intArrayOf(topRimColor, Color.TRANSPARENT),
-            floatArrayOf(0f, 1f),
+        val strokePx = if (customBorderPx > dp(1.2f)) customBorderPx else dp(1f)
+        borderPaint.strokeWidth = strokePx
+        borderPaint.shader = LinearGradient(
+            keyRect.centerX(), keyRect.top,
+            keyRect.centerX(), keyRect.bottom,
+            intArrayOf(topStroke, sideStroke, sideStroke, bottomStroke),
+            floatArrayOf(0f, 0.38f, 0.68f, 1f),
             Shader.TileMode.CLAMP
         )
-        rimRect.set(
-            topRect.left + dp(0.5f),
-            topRect.top + dp(0.5f),
-            topRect.right - dp(0.5f),
-            topRect.bottom - dp(0.5f)
+        val half = strokePx * 0.5f
+        borderRect.set(
+            keyRect.left + half,
+            keyRect.top + half,
+            keyRect.right - half,
+            keyRect.bottom - half
         )
-        canvas.drawRoundRect(rimRect, topRad, topRad, strokePaint)
-
-        // 2. خط انكسار خفيف عند الحافة السفلية للسطح العلوي (يفصل السطح العلوي عن الجدار الأمامي)
-        val creaseColor = when {
-            style == MaterialStyle.FROSTED_CRYSTAL -> Color.argb(135, 195, 238, 255)
-            style == MaterialStyle.OBSIDIAN_GOLD && isAccent -> Color.argb(115, 255, 238, 175)
-            style == MaterialStyle.OBSIDIAN_GOLD -> Color.argb(42, 212, 175, 55)
-            style == MaterialStyle.CARBON_NEON -> withAlpha(accentArgb, 85)
-            style == MaterialStyle.WARM_CERAMIC -> Color.argb(90, 255, 255, 255)
-            else -> Color.argb(if (isDark) 36 else 75, 255, 255, 255)
-        }
-        strokePaint.strokeWidth = dp(0.8f)
-        strokePaint.shader = LinearGradient(
-            topRect.centerX(), topRect.bottom - dp(4f),
-            topRect.centerX(), topRect.bottom,
-            intArrayOf(Color.TRANSPARENT, creaseColor),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRoundRect(rimRect, topRad, topRad, strokePaint)
-        strokePaint.shader = null
+        canvas.drawRoundRect(borderRect, rad, rad, borderPaint)
+        borderPaint.shader = null
     }
 
     override fun setAlpha(alpha: Int) {
-        paint.alpha = alpha
-        strokePaint.alpha = alpha
+        glowPaint.alpha = alpha
+        bodyPaint.alpha = alpha
+        borderPaint.alpha = alpha
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
-        paint.colorFilter = colorFilter
-        strokePaint.colorFilter = colorFilter
+        glowPaint.colorFilter = colorFilter
+        bodyPaint.colorFilter = colorFilter
+        borderPaint.colorFilter = colorFilter
     }
 
     @Deprecated("Deprecated in Java")
