@@ -1164,7 +1164,7 @@ fun SettingsPopupSheet(
                 )
                 SettingSwitchRow(
                     title = "الهوية الطبية (مصطلحات واختصارات سريرية)",
-                    subtitle = "تفعيل القاموس الطبي الأوفلاين (1,000+ مصطلح مركّب واختصارات كاملة مثل dx و bp و stemi و ضغ)",
+                    subtitle = "تفعيل المعجم الطبي الموحّد الأوفلاين (153,000+ مصطلح مفرد ومركّب واختصارات كاملة مثل dx و bp و stemi و ضغ)",
                     checked = settings.medicalPackEnabled,
                     onCheckedChange = onMedicalPackChange
                 )

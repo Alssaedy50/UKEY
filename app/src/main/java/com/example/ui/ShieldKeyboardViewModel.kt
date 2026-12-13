@@ -650,7 +650,7 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
             withContext(Dispatchers.IO) {
                 OfflineSuggestionEngine.setMedicalPackEnabled(getApplication(), enabled)
             }
-            _snackbarMessage.value = if (enabled) "تم تفعيل القاموس الطبي الشامل الأوفلاين (1,000+ مصطلح مركّب واختصار كامل)" else "تم إيقاف الحزمة الطبية"
+            _snackbarMessage.value = if (enabled) "تم تفعيل المعجم الطبي الموحّد الأوفلاين (153,000+ مصطلح طبي واختصار كامل)" else "تم إيقاف الحزمة الطبية"
         }
     }
 }

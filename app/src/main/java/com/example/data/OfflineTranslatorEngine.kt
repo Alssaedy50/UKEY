@@ -1,7 +1,11 @@
 package com.example.data
 
 import android.content.Context
+import java.io.BufferedInputStream
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.util.Locale
+import java.util.zip.GZIPInputStream
 
 data class TranslationResult(
     val source: String,
@@ -11,17 +15,17 @@ data class TranslationResult(
 )
 
 /**
- * محرك الترجمة الفورية الأوفلاين (إنجليزي ⇄ عربي) + القاموس الطبي الشامل (مصطلحات مفردة ومركّبة + اختصارات كاملة).
- * يدعم أكثر من 88,000 مدخل ثنائي اللغة من assets/noon_translator_dict.txt
- * بالإضافة إلى القاموس الطبي الشامل من assets/noon_medical_glossary.txt بزمن بحث O(1)
+ * محرك الترجمة الفورية الأوفلاين (إنجليزي ⇄ عربي) + القاموس الطبي الشامل (المعجم الطبي الموحّد WHO + 11 معجماً تخصصياً).
+ * يضم أكثر من 153,000 مصطلح طبي مفرد ومركّب واختصار كامل من assets/noon_medical_glossary.txt.gz
+ * بالإضافة إلى أكثر من 88,000 مدخل عام من assets/noon_translator_dict.txt بزمن بحث O(1)
  * بدون أي اتصال بالإنترنت أو صلاحيات إضافية أو تسجيل لبيانات المستخدم.
  */
 object OfflineTranslatorEngine {
 
-    private val enToAr = HashMap<String, String>(100_000)
-    private val arToEn = HashMap<String, String>(100_000)
-    private val enFullForms = HashMap<String, String>(1_024)
-    private val arFullForms = HashMap<String, String>(1_024)
+    private val enToAr = HashMap<String, String>(260_000)
+    private val arToEn = HashMap<String, String>(260_000)
+    private val enFullForms = HashMap<String, String>(1_500)
+    private val arFullForms = HashMap<String, String>(1_500)
 
     @Volatile
     private var loaded = false
@@ -37,9 +41,10 @@ object OfflineTranslatorEngine {
         synchronized(this) {
             if (loaded) return
 
-            // 1. تحميل القاموس الطبي الشامل (اختصارات كاملة + مصطلحات مركّبة ومفردة) أولاً لإعطاء الأولوية للمعنى الطبي الدقيق
+            // 1. تحميل القاموس الطبي الشامل المضغوط (153,000+ مدخل: المعجم الطبي الموحّد + الاختصارات السريرية) أولاً
             runCatching {
-                context.assets.open("noon_medical_glossary.txt").bufferedReader(Charsets.UTF_8).useLines { lines ->
+                val gzStream = GZIPInputStream(BufferedInputStream(context.assets.open("noon_medical_glossary.txt.gz"), 32_768))
+                BufferedReader(InputStreamReader(gzStream, Charsets.UTF_8), 32_768).useLines { lines ->
                     for (rawLine in lines) {
                         val line = rawLine.trim()
                         if (line.isEmpty() || line.startsWith("#")) continue
@@ -51,10 +56,13 @@ object OfflineTranslatorEngine {
                         if (key.isEmpty() || ar.isEmpty()) continue
 
                         val enKey = key.lowercase(Locale.US)
-                        enToAr[enKey] = ar
+                        if (!enToAr.containsKey(enKey)) {
+                            enToAr[enKey] = ar
+                        }
                         if (fullEn.isNotEmpty()) {
-                            enFullForms[enKey] = fullEn
-                            // فهرسة الاسم الإنجليزي الكامل (أو المعاني المتعددة المفصولة بـ /) كمصطلح مركّب قابل للترجمة مباشرة
+                            if (!enFullForms.containsKey(enKey)) {
+                                enFullForms[enKey] = fullEn
+                            }
                             for (subFull in fullEn.split("/")) {
                                 val cleanFull = subFull.substringBefore("(").trim()
                                 val fullKey = cleanFull.lowercase(Locale.US)
@@ -68,11 +76,13 @@ object OfflineTranslatorEngine {
                         val enTargetForArabic = if (fullEn.isNotEmpty()) "$fullEn ($key)" else key
                         val arParts = ar.split("/", "،")
                         for (part in arParts) {
-                            val cleanPart = part.substringBefore("(").trim()
+                            val cleanPart = part.substringBefore("(").substringBefore("[").trim()
                             val cleanAr = normalizeArabic(cleanPart)
-                            if (cleanAr.length in 2..64) {
-                                arToEn[cleanAr] = enTargetForArabic
-                                if (fullEn.isNotEmpty()) {
+                            if (cleanAr.length in 2..56) {
+                                if (!arToEn.containsKey(cleanAr)) {
+                                    arToEn[cleanAr] = enTargetForArabic
+                                }
+                                if (fullEn.isNotEmpty() && !arFullForms.containsKey(cleanAr)) {
                                     arFullForms[cleanAr] = key
                                 }
                                 if (cleanAr.startsWith("ال") && cleanAr.length >= 4) {
@@ -90,7 +100,7 @@ object OfflineTranslatorEngine {
                 }
             }
 
-            // 2. تحميل القاموس الثنائي العام (87,000+ مدخل)
+            // 2. تحميل القاموس الثنائي العام (88,000+ مدخل)
             runCatching {
                 context.assets.open("noon_translator_dict.txt").bufferedReader(Charsets.UTF_8).useLines { lines ->
                     for (rawLine in lines) {
