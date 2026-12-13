@@ -49,6 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import com.example.keyboard.SculptedCube3DDrawable
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -512,8 +516,33 @@ private fun InteractiveKeyCap(
         }
     )
 
-    Box(
-        modifier = modifier
+    val isSculpted3D = keyShapeStyle == KeyShapeStyle.SCULPTED_CUBE_3D
+    val baseModifier = if (isSculpted3D) {
+        modifier
+            .fillMaxHeight()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+                translationY = pressOffsetY.toPx()
+            }
+            .drawBehind {
+                val drawable = SculptedCube3DDrawable(
+                    fillArgb = bgColor.toArgb(),
+                    accentArgb = theme.accentColor.toArgb(),
+                    isPressed = isPressed,
+                    isAccent = key.isAccent,
+                    isDark = theme.isDark,
+                    themeId = theme.id,
+                    cornerRadiusPx = cornerRadius.toPx(),
+                    density = density,
+                    customBorderPx = effectiveBorderWidth.toPx()
+                )
+                drawable.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+                drawable.draw(drawContext.canvas.nativeCanvas)
+            }
+            .padding(bottom = 4.dp)
+    } else {
+        modifier
             .fillMaxHeight()
             .graphicsLayer {
                 scaleX = pressScale
@@ -524,6 +553,10 @@ private fun InteractiveKeyCap(
             .clip(RoundedCornerShape(cornerRadius))
             .background(topGrad)
             .border(effectiveBorderWidth, effectiveBorder, RoundedCornerShape(cornerRadius))
+    }
+
+    Box(
+        modifier = baseModifier
             .pointerInput(key, allowVariantPopup) {
                 detectTapGestures(
                     onPress = {

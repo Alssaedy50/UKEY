@@ -57,6 +57,7 @@ import com.example.data.OfflineTranslatorEngine
 import com.example.data.TranslationResult
 import com.example.data.PrivateClipboardRepository
 import com.example.keyboard.ArabicDecorators
+import com.example.keyboard.SculptedCube3DDrawable
 import android.graphics.Color
 import com.example.keyboard.ArabicLayoutPreset
 import com.example.keyboard.ArabicStyleMode
@@ -2291,76 +2292,17 @@ class SecureKeyboardService : InputMethodService() {
                 styledRect(neonFill, 10, neonStroke, forceBorderPx = borderPx.coerceAtLeast(dp(1)))
             }
             KeyShapeStyle.SCULPTED_CUBE_3D -> {
-                val rad = customRadius ?: dp(9).toFloat()
-                val isCrystal = activeTheme.id == KeyboardThemes.CUBE_FROSTED_CRYSTAL.id
-                val isCarbonNeon = activeTheme.id == KeyboardThemes.CUBE_CARBON_EMERALD.id
-
-                fun shiftColor(argb: Int, factor: Float, alphaOverride: Int = Color.alpha(argb)): Int {
-                    val r = (Color.red(argb) * factor).toInt().coerceIn(0, 255)
-                    val g = (Color.green(argb) * factor).toInt().coerceIn(0, 255)
-                    val b = (Color.blue(argb) * factor).toInt().coerceIn(0, 255)
-                    return Color.argb(alphaOverride, r, g, b)
-                }
-
-                // الطبقة 0: ظل عميق أو توهج سفلي (نيون / كريستال) أسفل المكعب
-                val underGlowColor = when {
-                    isPressed -> Color.argb(190, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb))
-                    isCarbonNeon -> Color.argb(150, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb))
-                    isCrystal -> Color.argb(125, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb))
-                    activeTheme.isDark -> Color.argb(215, 0, 0, 0)
-                    else -> Color.argb(85, 62, 42, 24)
-                }
-                val baseGlow = GradientDrawable().apply {
-                    this.shape = GradientDrawable.RECTANGLE
-                    cornerRadius = rad + dp(1).toFloat()
-                    setColor(underGlowColor)
-                }
-
-                // الطبقة 1: جدار المكعب الجانبي والسفلي المجسّم (يعطي سماكة 3D حقيقية)
-                val sideWallColor = if (activeTheme.isDark) {
-                    shiftColor(fillArgb, 0.52f)
-                } else {
-                    shiftColor(fillArgb, 0.78f)
-                }
-                val sideWall = GradientDrawable().apply {
-                    this.shape = GradientDrawable.RECTANGLE
-                    cornerRadius = rad
-                    setColor(sideWallColor)
-                }
-
-                // الطبقة 2: سطح المكعب العلوي بتدرج إضاءة استوديو ناعم وحدود لامعة
-                val topLight = shiftColor(
-                    fillArgb,
-                    if (activeTheme.isDark) 1.24f else 1.06f,
-                    alphaOverride = if (isCrystal && !isPressed && !isAccent) 195 else 255
+                SculptedCube3DDrawable(
+                    fillArgb = fillArgb,
+                    accentArgb = activeTheme.accentArgb,
+                    isPressed = isPressed,
+                    isAccent = isAccent,
+                    isDark = activeTheme.isDark,
+                    themeId = activeTheme.id,
+                    cornerRadiusPx = customRadius ?: dp(10).toFloat(),
+                    density = resources.displayMetrics.density,
+                    customBorderPx = borderPx.toFloat()
                 )
-                val topDark = shiftColor(
-                    fillArgb,
-                    if (activeTheme.isDark) 0.88f else 0.94f,
-                    alphaOverride = if (isCrystal && !isPressed && !isAccent) 170 else 255
-                )
-                val rimColor = when {
-                    isPressed -> activeTheme.accentArgb
-                    isCarbonNeon -> Color.argb(210, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb))
-                    isCrystal -> Color.argb(175, 225, 245, 255)
-                    isAccent -> shiftColor(fillArgb, 1.35f)
-                    else -> strokeArgb
-                }
-                val topFace = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(topLight, topDark)).apply {
-                    this.shape = GradientDrawable.RECTANGLE
-                    cornerRadius = rad
-                    val rimPx = if (isCarbonNeon || isCrystal) borderPx.coerceAtLeast(dp(1)) else borderPx
-                    if (rimPx > 0) setStroke(rimPx, rimColor)
-                }
-
-                LayerDrawable(arrayOf(baseGlow, sideWall, topFace)).apply {
-                    val depthPx = if (isPressed) dp(1) else dp(4)
-                    val sideInset = if (isPressed) 0 else dp(1)
-                    // الجدار المجسم فوق الظل السفلي مباشرة
-                    setLayerInset(1, 0, 0, 0, if (isPressed) 0 else dp(1))
-                    // السطح العلوي مرفوع للأعلى بمقدار depthPx لينخفض فعلياً عند الضغط
-                    setLayerInset(2, sideInset, 0, sideInset, depthPx)
-                }
             }
             KeyShapeStyle.TACTILE_3D -> {
                 val rad = customRadius ?: dp(8).toFloat()
@@ -2383,6 +2325,29 @@ class SecureKeyboardService : InputMethodService() {
         val container = keysContainer ?: return
         container.removeAllViews()
         container.isMotionEventSplittingEnabled = true
+        container.clipChildren = false
+        container.clipToPadding = false
+
+        val is3DCubeMode = KeyShapeStyle.fromId(settings.keyShapeId) == KeyShapeStyle.SCULPTED_CUBE_3D
+        if (is3DCubeMode) {
+            val hairline = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(2)
+                ).apply {
+                    setMargins(dp(10), 0, dp(10), dp(4))
+                }
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(
+                        Color.TRANSPARENT,
+                        Color.argb(185, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb)),
+                        Color.TRANSPARENT
+                    )
+                )
+            }
+            container.addView(hairline)
+        }
 
         val rows = KeyboardLayouts.getRows(
             language = currentLanguage,
@@ -2426,6 +2391,8 @@ class SecureKeyboardService : InputMethodService() {
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 gravity = Gravity.CENTER
                 isMotionEventSplittingEnabled = true
+                clipChildren = false
+                clipToPadding = false
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     rowHeightPx
@@ -2461,13 +2428,18 @@ class SecureKeyboardService : InputMethodService() {
         }
         val textArgb = if (spec.isAccent) activeTheme.onAccentArgb else activeTheme.keyTextArgb
 
+        val isSculpted3D = KeyShapeStyle.fromId(settings.keyShapeId) == KeyShapeStyle.SCULPTED_CUBE_3D
         val touchCell = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 0,
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 spec.weight
             )
-            setPadding(dp(2), dp(3), dp(2), dp(2))
+            val hPad = dp(settings.keyHorizontalGapDp.coerceIn(0, 6))
+            val vPad = dp(settings.keyVerticalGapDp.coerceIn(0, 6))
+            setPadding(hPad, vPad, hPad, vPad)
+            clipChildren = false
+            clipToPadding = false
             isClickable = true
             isFocusable = false
         }
@@ -2500,6 +2472,7 @@ class SecureKeyboardService : InputMethodService() {
                 setColorFilter(textArgb)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 layoutParams = FrameLayout.LayoutParams(dp(21), dp(21), Gravity.CENTER)
+                if (isSculpted3D) translationY = -dp(2).toFloat()
             }
             keyCap.addView(iconView)
         } else {
@@ -2528,6 +2501,21 @@ class SecureKeyboardService : InputMethodService() {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
+                if (isSculpted3D) {
+                    translationY = -dp(2).toFloat()
+                    when (activeTheme.id) {
+                        KeyboardThemes.CUBE_FROSTED_CRYSTAL.id ->
+                            setShadowLayer(dp(3).toFloat(), 0f, 0f, Color.argb(140, 145, 224, 255))
+                        KeyboardThemes.CUBE_CARBON_EMERALD.id ->
+                            setShadowLayer(dp(3).toFloat(), 0f, 0f, Color.argb(135, 16, 185, 129))
+                        KeyboardThemes.CUBE_OBSIDIAN_GOLD.id ->
+                            setShadowLayer(dp(2).toFloat(), 0f, dp(1).toFloat(), if (spec.isAccent) Color.argb(75, 255, 245, 200) else Color.argb(200, 0, 0, 0))
+                        KeyboardThemes.CUBE_WARM_CERAMIC.id ->
+                            setShadowLayer(dp(1).toFloat(), 0f, dp(1).toFloat(), Color.argb(95, 255, 255, 255))
+                        else ->
+                            setShadowLayer(dp(2).toFloat(), 0f, dp(1).toFloat(), if (activeTheme.isDark) Color.argb(165, 0, 0, 0) else Color.argb(65, 255, 255, 255))
+                    }
+                }
             }
             keyCap.addView(labelView)
         }
