@@ -570,9 +570,7 @@ class SecureKeyboardService : InputMethodService() {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 typeface = resolveActiveTypeface()
                 maxLines = 1
-                if (spec.label.length > 2) {
-                    ellipsize = TextUtils.TruncateAt.END
-                }
+                ellipsize = TextUtils.TruncateAt.END
             }
             val tgtLine = TextView(this).apply {
                 text = activeTr.target
@@ -2527,7 +2525,9 @@ class SecureKeyboardService : InputMethodService() {
                     }
                 )
                 maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
+                if (spec.label.length > 2) {
+                    ellipsize = TextUtils.TruncateAt.END
+                }
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
