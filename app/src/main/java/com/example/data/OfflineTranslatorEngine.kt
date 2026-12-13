@@ -7,21 +7,21 @@ data class TranslationResult(
     val source: String,
     val target: String,
     val direction: String, // "EN→AR" أو "AR→EN"
-    val definition: String? = null
+    val fullForm: String? = null // الاسم الإنجليزي الكامل عند البحث عن اختصار طبي
 )
 
 /**
- * محرك الترجمة الفورية الأوفلاين (إنجليزي ⇄ عربي) + الموسوعة الطبية بالتعريفات المفصّلة داخل تطبيق نُون.
- * يدعم أكثر من 87,000 مدخل ثنائي اللغة من assets/noon_translator_dict.txt
- * بالإضافة إلى التعريفات السريرية المفصّلة من assets/noon_medical_definitions.txt بزمن بحث O(1)
+ * محرك الترجمة الفورية الأوفلاين (إنجليزي ⇄ عربي) + القاموس الطبي الشامل (مصطلحات مفردة ومركّبة + اختصارات كاملة).
+ * يدعم أكثر من 88,000 مدخل ثنائي اللغة من assets/noon_translator_dict.txt
+ * بالإضافة إلى القاموس الطبي الشامل من assets/noon_medical_glossary.txt بزمن بحث O(1)
  * بدون أي اتصال بالإنترنت أو صلاحيات إضافية أو تسجيل لبيانات المستخدم.
  */
 object OfflineTranslatorEngine {
 
     private val enToAr = HashMap<String, String>(100_000)
     private val arToEn = HashMap<String, String>(100_000)
-    private val enDefinitions = HashMap<String, String>(1_024)
-    private val arDefinitions = HashMap<String, String>(2_048)
+    private val enFullForms = HashMap<String, String>(1_024)
+    private val arFullForms = HashMap<String, String>(1_024)
 
     @Volatile
     private var loaded = false
@@ -37,51 +37,52 @@ object OfflineTranslatorEngine {
         synchronized(this) {
             if (loaded) return
 
-            // 1. تحميل الموسوعة الطبية بالتعريفات المفصّلة أولاً لإعطاء الأولوية للمعنى الطبي الدقيق
+            // 1. تحميل القاموس الطبي الشامل (اختصارات كاملة + مصطلحات مركّبة ومفردة) أولاً لإعطاء الأولوية للمعنى الطبي الدقيق
             runCatching {
-                context.assets.open("noon_medical_definitions.txt").bufferedReader(Charsets.UTF_8).useLines { lines ->
+                context.assets.open("noon_medical_glossary.txt").bufferedReader(Charsets.UTF_8).useLines { lines ->
                     for (rawLine in lines) {
                         val line = rawLine.trim()
                         if (line.isEmpty() || line.startsWith("#")) continue
                         val parts = line.split('|', limit = 3)
                         if (parts.size < 3) continue
-                        val en = parts[0].trim()
-                        val ar = parts[1].trim()
-                        val def = parts[2].trim()
-                        if (en.isEmpty() || ar.isEmpty() || def.isEmpty()) continue
+                        val key = parts[0].trim()
+                        val fullEn = parts[1].trim()
+                        val ar = parts[2].trim()
+                        if (key.isEmpty() || ar.isEmpty()) continue
 
-                        val enKey = en.lowercase(Locale.US)
+                        val enKey = key.lowercase(Locale.US)
                         enToAr[enKey] = ar
-                        enDefinitions[enKey] = def
-
-                        // فهرسة الاسم الإنجليزي الكامل الموجود بين قوسين داخل العمود العربي إن وجد
-                        val parenStart = ar.indexOf('(')
-                        val parenEnd = ar.indexOf(')', parenStart + 1)
-                        if (parenStart in 0 until parenEnd) {
-                            val inside = ar.substring(parenStart + 1, parenEnd).trim()
-                            if (HAS_LATIN_REGEX.containsMatchIn(inside) && !HAS_ARABIC_REGEX.containsMatchIn(inside)) {
-                                for (subEn in inside.split("/", ",")) {
-                                    val subClean = subEn.trim()
-                                    val subKey = subClean.lowercase(Locale.US)
-                                    if (subKey.length >= 2) {
-                                        if (!enToAr.containsKey(subKey)) enToAr[subKey] = ar
-                                        if (!enDefinitions.containsKey(subKey)) enDefinitions[subKey] = def
-                                    }
+                        if (fullEn.isNotEmpty()) {
+                            enFullForms[enKey] = fullEn
+                            // فهرسة الاسم الإنجليزي الكامل (أو المعاني المتعددة المفصولة بـ /) كمصطلح مركّب قابل للترجمة مباشرة
+                            for (subFull in fullEn.split("/")) {
+                                val cleanFull = subFull.substringBefore("(").trim()
+                                val fullKey = cleanFull.lowercase(Locale.US)
+                                if (fullKey.length >= 3 && !enToAr.containsKey(fullKey)) {
+                                    enToAr[fullKey] = ar
                                 }
                             }
                         }
 
-                        // فهرسة المصطلح العربي للبحث العكسي AR→EN مع التعريف الطبي
-                        val arHead = ar.substringBefore("(").trim()
-                        for (part in arHead.split("/", "،")) {
-                            val cleanAr = normalizeArabic(part.trim())
-                            if (cleanAr.length in 2..48) {
-                                arToEn[cleanAr] = en
-                                arDefinitions[cleanAr] = def
+                        // فهرسة المصطلح العربي للترجمة العكسية AR→EN
+                        val enTargetForArabic = if (fullEn.isNotEmpty()) "$fullEn ($key)" else key
+                        val arParts = ar.split("/", "،")
+                        for (part in arParts) {
+                            val cleanPart = part.substringBefore("(").trim()
+                            val cleanAr = normalizeArabic(cleanPart)
+                            if (cleanAr.length in 2..64) {
+                                arToEn[cleanAr] = enTargetForArabic
+                                if (fullEn.isNotEmpty()) {
+                                    arFullForms[cleanAr] = key
+                                }
                                 if (cleanAr.startsWith("ال") && cleanAr.length >= 4) {
                                     val stripped = cleanAr.substring(2)
-                                    if (!arToEn.containsKey(stripped)) arToEn[stripped] = en
-                                    if (!arDefinitions.containsKey(stripped)) arDefinitions[stripped] = def
+                                    if (!arToEn.containsKey(stripped)) {
+                                        arToEn[stripped] = enTargetForArabic
+                                    }
+                                    if (fullEn.isNotEmpty() && !arFullForms.containsKey(stripped)) {
+                                        arFullForms[stripped] = key
+                                    }
                                 }
                             }
                         }
@@ -105,12 +106,11 @@ object OfflineTranslatorEngine {
                             enToAr[enKey] = ar
                         }
 
-                        // فهرسة المعاني العربية المختصرة للترجمة العكسية السريعة AR→EN
                         val arParts = ar.split("/", "،")
                         for (part in arParts) {
                             val cleanPart = part.substringBefore("(").trim()
                             val cleanAr = normalizeArabic(cleanPart)
-                            if (cleanAr.length in 2..32) {
+                            if (cleanAr.length in 2..36) {
                                 if (!arToEn.containsKey(cleanAr)) {
                                     arToEn[cleanAr] = en
                                 }
@@ -131,18 +131,16 @@ object OfflineTranslatorEngine {
 
     fun getEntryCount(): Int = enToAr.size
 
-    fun getMedicalDefinitionCount(): Int = enDefinitions.size
-
     fun translate(context: Context, rawText: String): TranslationResult? {
         ensureLoaded(context)
         val cleaned = rawText.trim()
             .replace(EDGE_PUNCT_REGEX, "")
             .replace(WHITESPACE_REGEX, " ")
             .trim()
-        if (cleaned.length < 2 || cleaned.length > 64) return null
+        if (cleaned.length < 2 || cleaned.length > 120) return null
         if (cleaned.startsWith("DR2:", ignoreCase = true)) return null
         val words = cleaned.split(" ")
-        if (words.size > 5) return null
+        if (words.size > 10) return null
 
         val hasArabic = HAS_ARABIC_REGEX.containsMatchIn(cleaned)
         val hasLatin = HAS_LATIN_REGEX.containsMatchIn(cleaned)
@@ -150,12 +148,12 @@ object OfflineTranslatorEngine {
         if (hasLatin && !hasArabic) {
             val lower = cleaned.lowercase(Locale.US)
             lookupEnglishMatch(lower)?.let { (matchedKey, ar) ->
-                val def = enDefinitions[matchedKey] ?: enDefinitions[lower]
+                val full = enFullForms[matchedKey] ?: enFullForms[lower]
                 return TranslationResult(
                     source = cleaned,
                     target = ar,
                     direction = "EN→AR",
-                    definition = def
+                    fullForm = full
                 )
             }
             return null
@@ -164,13 +162,11 @@ object OfflineTranslatorEngine {
         if (hasArabic && !hasLatin) {
             val norm = normalizeArabic(cleaned)
             lookupArabicMatch(norm)?.let { (matchedKey, en) ->
-                val def = arDefinitions[matchedKey]
-                    ?: enDefinitions[en.lowercase(Locale.US)]
                 return TranslationResult(
                     source = cleaned,
                     target = en,
                     direction = "AR→EN",
-                    definition = def
+                    fullForm = arFullForms[matchedKey]
                 )
             }
             return null
@@ -180,18 +176,38 @@ object OfflineTranslatorEngine {
     }
 
     private fun lookupEnglishMatch(lower: String): Pair<String, String>? {
+        // 1. مطابقة العبارة الكاملة (مفردة أو مركّبة من عدة كلمات) أولاً
         enToAr[lower]?.let { return lower to it }
+
         if (lower.contains('-')) {
             val spaced = lower.replace('-', ' ')
             enToAr[spaced]?.let { return spaced to it }
             val compact = lower.replace("-", "")
             enToAr[compact]?.let { return compact to it }
-        } else if (lower.contains(' ')) {
+        }
+        if (lower.contains(' ')) {
             val hyphened = lower.replace(' ', '-')
             enToAr[hyphened]?.let { return hyphened to it }
+            // معالجة جمع الكلمة الأخيرة في المصطلحات المركّبة (مثل Myocardial Infarctions)
+            val lastSpace = lower.lastIndexOf(' ')
+            if (lastSpace > 0 && lastSpace < lower.length - 3) {
+                val prefix = lower.substring(0, lastSpace + 1)
+                val lastWord = lower.substring(lastSpace + 1)
+                for (stem in englishWordStems(lastWord)) {
+                    val phraseCandidate = prefix + stem
+                    enToAr[phraseCandidate]?.let { return phraseCandidate to it }
+                }
+            }
             return null
         }
 
+        for (c in englishWordStems(lower)) {
+            enToAr[c]?.let { return c to it }
+        }
+        return null
+    }
+
+    private fun englishWordStems(lower: String): List<String> {
         val candidates = ArrayList<String>(8)
         if (lower.endsWith("ies") && lower.length > 4) {
             candidates.add(lower.dropLast(3) + "y")
@@ -232,11 +248,7 @@ object OfflineTranslatorEngine {
             candidates.add(lower.dropLast(3))
             candidates.add(lower.dropLast(2))
         }
-
-        for (c in candidates) {
-            enToAr[c]?.let { return c to it }
-        }
-        return null
+        return candidates
     }
 
     private fun lookupArabicMatch(norm: String): Pair<String, String>? {

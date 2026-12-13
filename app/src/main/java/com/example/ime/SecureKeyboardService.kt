@@ -2030,40 +2030,21 @@ class SecureKeyboardService : InputMethodService() {
         resultCard.addView(resultView)
 
         if (result != null) {
-            val medDef = result.definition
-            if (!medDef.isNullOrBlank()) {
-                val divider = View(this).apply {
-                    setBackgroundColor(Color.argb(70, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb)))
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(1)
-                    ).apply {
-                        topMargin = dp(6)
-                        bottomMargin = dp(6)
-                    }
-                }
-                resultCard.addView(divider)
-
-                val defScroll = ScrollView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(70)
-                    )
-                    isVerticalScrollBarEnabled = true
-                }
-                val defView = TextView(this).apply {
-                    text = "🩺 $medDef"
-                    setTextColor(activeTheme.keyTextArgb)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f)
+            val fullForm = result.fullForm
+            if (!fullForm.isNullOrBlank()) {
+                val fullView = TextView(this).apply {
+                    text = if (result.direction == "EN→AR") "🩺 $fullForm" else "🩺 الاختصار: $fullForm"
+                    setTextColor(activeTheme.secondaryTextArgb)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
                     setTypeface(resolveActiveTypeface(), Typeface.NORMAL)
-                    setLineSpacing(dp(2).toFloat(), 1.15f)
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
+                    ).apply { topMargin = dp(4) }
                 }
-                defScroll.addView(defView)
-                resultCard.addView(defScroll)
+                resultCard.addView(fullView)
             }
 
             val actionsRow = LinearLayout(this).apply {
@@ -2092,7 +2073,7 @@ class SecureKeyboardService : InputMethodService() {
                 clearTransientInlineState()
                 rebuildKeyboardUi()
             }.apply {
-                if (!medDef.isNullOrBlank()) {
+                if (!fullForm.isNullOrBlank() && result.direction == "EN→AR") {
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
@@ -2101,18 +2082,17 @@ class SecureKeyboardService : InputMethodService() {
             }
             actionsRow.addView(insertBtn)
             actionsRow.addView(copyBtn)
-            if (!medDef.isNullOrBlank()) {
-                val copyDefBtn = createToolbarChip("🩺 نسخ الشرح", highlighted = false) {
+            if (!fullForm.isNullOrBlank() && result.direction == "EN→AR") {
+                val copyFullBtn = createToolbarChip("نسخ الكامل", highlighted = false) {
                     performKeyHaptic(it)
-                    val fullText = "${result.source} — ${result.target}\n$medDef"
-                    lastSeenClipSignature = "${fullText.length}:${fullText.hashCode()}"
+                    lastSeenClipSignature = "${fullForm.length}:${fullForm.hashCode()}"
                     runCatching {
-                        clipboardManager?.setPrimaryClip(ClipData.newPlainText("Noon Medical Definition", fullText))
+                        clipboardManager?.setPrimaryClip(ClipData.newPlainText("Noon Full Term", fullForm))
                     }
                     clearTransientInlineState()
                     rebuildKeyboardUi()
                 }
-                actionsRow.addView(copyDefBtn)
+                actionsRow.addView(copyFullBtn)
             }
             resultCard.addView(actionsRow)
         }

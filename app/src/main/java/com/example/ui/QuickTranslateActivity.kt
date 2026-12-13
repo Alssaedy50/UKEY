@@ -123,50 +123,29 @@ class QuickTranslateActivity : Activity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 topMargin = dp(6)
-                bottomMargin = if (result?.definition.isNullOrBlank()) dp(16) else dp(10)
+                bottomMargin = if (result?.fullForm.isNullOrBlank()) dp(16) else dp(8)
             }
         }
         card.addView(targetView)
 
-        val medDef = result?.definition
-        if (!medDef.isNullOrBlank()) {
-            val defBox = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutDirection = View.LAYOUT_DIRECTION_RTL
+        val fullForm = result?.fullForm
+        if (!fullForm.isNullOrBlank()) {
+            val fullView = TextView(this).apply {
+                text = if (result.direction == "EN→AR") "🩺 الاسم الكامل: $fullForm" else "🩺 الاختصار: $fullForm"
+                setTextColor(Color.parseColor("#7DD3FC"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
                 background = GradientDrawable().apply {
                     setColor(Color.parseColor("#0B1620"))
-                    cornerRadius = dp(14).toFloat()
+                    cornerRadius = dp(12).toFloat()
                     setStroke(dp(1), Color.parseColor("#1E3A4C"))
                 }
-                setPadding(dp(12), dp(10), dp(12), dp(10))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(14) }
             }
-            val defTitle = TextView(this).apply {
-                text = "🩺 التعريف الطبي المفصّل"
-                setTextColor(Color.parseColor("#38BDF8"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTypeface(null, Typeface.BOLD)
-            }
-            defBox.addView(defTitle)
-
-            val defScroll = ScrollView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(6) }
-            }
-            val defText = TextView(this).apply {
-                text = medDef
-                setTextColor(Color.parseColor("#E2E8F0"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-                setLineSpacing(dp(3).toFloat(), 1.2f)
-            }
-            defScroll.addView(defText)
-            defBox.addView(defScroll)
-            card.addView(defBox)
+            card.addView(fullView)
         }
 
         // أزرار النسخ والإغلاق
@@ -204,9 +183,9 @@ class QuickTranslateActivity : Activity() {
                 }
             }
             btnRow.addView(copyBtn)
-            if (!medDef.isNullOrBlank()) {
-                val copyDefBtn = TextView(this).apply {
-                    text = "نسخ الشرح"
+            if (!fullForm.isNullOrBlank() && result.direction == "EN→AR") {
+                val copyFullBtn = TextView(this).apply {
+                    text = "نسخ الكامل"
                     setTextColor(Color.parseColor("#E0F2FE"))
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                     setTypeface(null, Typeface.BOLD)
@@ -223,14 +202,13 @@ class QuickTranslateActivity : Activity() {
                     setOnClickListener {
                         runCatching {
                             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            val full = "${result.source} — ${result.target}\n$medDef"
-                            cm?.setPrimaryClip(ClipData.newPlainText("Noon Medical Definition", full))
+                            cm?.setPrimaryClip(ClipData.newPlainText("Noon Full Medical Term", fullForm))
                         }
-                        Toast.makeText(this@QuickTranslateActivity, "تم نسخ الترجمة والتعريف الطبي", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@QuickTranslateActivity, "تم نسخ الاسم الكامل", Toast.LENGTH_SHORT).show()
                         finish()
                     }
                 }
-                btnRow.addView(copyDefBtn)
+                btnRow.addView(copyFullBtn)
             }
         }
 
