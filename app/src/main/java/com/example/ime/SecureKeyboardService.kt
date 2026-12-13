@@ -12,6 +12,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.inputmethodservice.InputMethodService
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
@@ -390,16 +391,23 @@ class SecureKeyboardService : InputMethodService() {
 
     private fun captureRecentClipboard(fromListener: Boolean) {
         if (inputFieldMode == InputFieldMode.PASSWORD) return
-        val text = runCatching {
-            val clip = clipboardManager?.primaryClip
-            if (clip != null && clip.itemCount > 0) {
-                clip.getItemAt(0).coerceToText(this)?.toString()?.trim()
-            } else null
-        }.getOrNull()
+        val clip = runCatching { clipboardManager?.primaryClip }.getOrNull() ?: return
+        if (clip.itemCount <= 0) return
+        val text = runCatching { clip.getItemAt(0).coerceToText(this)?.toString()?.trim() }.getOrNull()
         if (text.isNullOrBlank()) return
         val sig = "${text.length}:${text.hashCode()}"
         if (sig == lastSeenClipSignature) return
         lastSeenClipSignature = sig
+        // عند فتح الكيبورد أو إعادة تشغيله لا نعرض شريط الترجمة تلقائياً لنصوص منسوخة قديماً في حافظة النظام
+        if (!fromListener) {
+            val isFreshCopy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val ts = runCatching { clip.description?.timestamp ?: 0L }.getOrDefault(0L)
+                ts > 0L && (System.currentTimeMillis() - ts) in 0L..45_000L
+            } else {
+                false
+            }
+            if (!isFreshCopy) return
+        }
         recentCopiedText = text
         recentTranslation = if (settings.translatorEnabled) {
             OfflineTranslatorEngine.translate(applicationContext, text)
@@ -2283,9 +2291,9 @@ class SecureKeyboardService : InputMethodService() {
         )
 
         val baseH = currentKeyHeightDp()
-        val keyHeightPx = dp(baseH + 5)
-        val numRowHeightPx = dp((baseH * 0.80f).toInt() + 4)
-        val bottomRowHeightPx = dp((baseH * 0.88f).toInt().coerceAtLeast(38) + 4)
+        val keyHeightPx = dp(baseH + 4)
+        val numRowHeightPx = dp((baseH * 0.78f).toInt() + 3)
+        val bottomRowHeightPx = dp((baseH * 0.86f).toInt().coerceAtLeast(37) + 3)
 
         rows.forEachIndexed { rowIndex, row ->
             val isNumberRow = rowIndex == 0 && (
@@ -2352,7 +2360,7 @@ class SecureKeyboardService : InputMethodService() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 spec.weight
             )
-            setPadding(dp(1), dp(1), dp(1), dp(1))
+            setPadding(dp(2), dp(3), dp(2), dp(2))
             isClickable = true
             isFocusable = false
         }

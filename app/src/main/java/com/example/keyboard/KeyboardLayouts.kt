@@ -112,15 +112,41 @@ data class KeySpec(
  */
 object KeyboardLayouts {
 
-    // متغيرات ثانوية نظيفة في العربية: فقط الحروف غير الظاهرة كمفاتيح أساسية (بدون تكرار الحروف المجاورة)
+    // خيارات خلفية منبثقة غنية لجميع الحروف العربية عند الضغط المطوّل (مع التشكيل الكامل على مفتاح النقطة)
     private val arabicVariants: Map<String, List<String>> = mapOf(
         "ا" to listOf("أ", "إ", "آ", "ٱ", "ـ"),
         "ل" to listOf("لا", "لأ", "لإ", "لآ"),
         "ي" to listOf("ئ", "ى"),
         "و" to listOf("ؤ"),
-        "." to listOf("؟", "!", "؛", ":", "…"),
+        "ه" to listOf("ة", "هـ"),
+        "ة" to listOf("ه"),
+        "ت" to listOf("ة", "ط"),
+        "ب" to listOf("پ"),
+        "ج" to listOf("چ"),
+        "ف" to listOf("ڤ", "ڨ"),
+        "ك" to listOf("گ", "ک"),
+        "ز" to listOf("ژ"),
+        "ض" to listOf("ص", "ظ"),
+        "ص" to listOf("ض"),
+        "س" to listOf("ش"),
+        "ش" to listOf("س"),
+        "ع" to listOf("غ"),
+        "غ" to listOf("ع"),
+        "ح" to listOf("خ", "ج"),
+        "خ" to listOf("ح"),
+        "د" to listOf("ذ"),
+        "ذ" to listOf("د"),
+        "ر" to listOf("ز", "ؤ"),
+        "ط" to listOf("ظ"),
+        "ظ" to listOf("ط"),
+        "ى" to listOf("ي", "ئ"),
+        "ء" to listOf("أ", "إ", "ئ", "ؤ", "آ"),
+        "." to listOf("ً", "َ", "ُ", "ٌ", "ِ", "ٍ", "ْ", "ّ", "ـ", "؟", "!"),
         "،" to listOf("؛", "؟", "!", "«", "»")
     )
+
+    // المفاتيح التي يظهر عليها تلميح زاوية صغير لمنع التشويش البصري مع بقاء الضغط المطوّل مفعّلاً على جميع الحروف
+    private val arabicCornerHintKeys: Set<String> = setOf("ا", "ل", "ي", "و", ".", "،")
 
     // متغيرات ثانوية كاملة في الإنجليزية للصف الأوسط والسفلي
     private val englishVariants: Map<String, List<String>> = mapOf(
@@ -323,25 +349,38 @@ object KeyboardLayouts {
             )
         }
 
-        val r1 = row1Chars.map { ch -> KeySpec(label = ch, output = ch, popupVariants = arabicVariants[ch].orEmpty()) }
-        val r2 = row2Chars.map { ch -> KeySpec(label = ch, output = ch, popupVariants = arabicVariants[ch].orEmpty()) }
-        val r3 = buildList {
-            add(
-                KeySpec(
-                    label = "تشكيل",
-                    action = KeyAction.SHIFT,
-                    weight = 1.25f,
-                    isActionStyle = true
-                )
+        val r1 = row1Chars.map { ch ->
+            KeySpec(
+                label = ch,
+                output = ch,
+                popupVariants = arabicVariants[ch].orEmpty(),
+                showCornerHint = ch in arabicCornerHintKeys
             )
+        }
+        val r2 = row2Chars.map { ch ->
+            KeySpec(
+                label = ch,
+                output = ch,
+                popupVariants = arabicVariants[ch].orEmpty(),
+                showCornerHint = ch in arabicCornerHintKeys
+            )
+        }
+        val r3 = buildList {
             row3Chars.forEach { ch ->
-                add(KeySpec(label = ch, output = ch, popupVariants = arabicVariants[ch].orEmpty()))
+                add(
+                    KeySpec(
+                        label = ch,
+                        output = ch,
+                        popupVariants = arabicVariants[ch].orEmpty(),
+                        showCornerHint = ch in arabicCornerHintKeys
+                    )
+                )
             }
             add(
                 KeySpec(
                     label = "⌫",
                     action = KeyAction.BACKSPACE,
-                    weight = 1.25f,
+                    weight = 1.45f,
                     isActionStyle = true
                 )
             )
