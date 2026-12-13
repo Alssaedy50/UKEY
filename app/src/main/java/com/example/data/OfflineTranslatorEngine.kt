@@ -26,10 +26,10 @@ object OfflineTranslatorEngine {
     @Volatile
     private var loaded = false
 
-    private val AR_DIACRITICS_REGEX = Regex("[\u064B-\u065F\u0670\u0640]")
-    private val EDGE_PUNCT_REGEX = Regex("^[\p{Punct}«»"'()\[\]{}،؛؟!.,:;\-–—\s]+|[\p{Punct}«»"'()\[\]{}،؛؟!.,:;\-–—\s]+$")
-    private val WHITESPACE_REGEX = Regex("\s+")
-    private val HAS_ARABIC_REGEX = Regex("[\u0600-\u06FF]")
+    private val AR_DIACRITICS_REGEX = Regex("[\\u064B-\\u065F\\u0670\\u0640]")
+    private val EDGE_PUNCT_REGEX = Regex("^[\\p{Punct}«»\"'()\\[\\]{}،؛؟!.,:;\\-–—\\s]+|[\\p{Punct}«»\"'()\\[\\]{}،؛؟!.,:;\\-–—\\s]+$")
+    private val WHITESPACE_REGEX = Regex("\\s+")
+    private val HAS_ARABIC_REGEX = Regex("[\\u0600-\\u06FF]")
     private val HAS_LATIN_REGEX = Regex("[a-zA-Z]")
 
     fun ensureLoaded(context: Context) {
