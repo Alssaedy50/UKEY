@@ -286,19 +286,28 @@ private fun VaultLockGateSection(
 fun PasswordVaultBottomSheet(
     lockState: VaultLockState,
     entries: List<PasswordEntry>,
+    lockedClips: List<ClipboardClip>,
     onSetupPin: (String) -> Unit,
     onVerifyPin: (String) -> Boolean,
     onRequestBiometric: () -> Unit,
     onLockNow: () -> Unit,
     onSaveEntry: (title: String, username: String, password: String, existingId: String?) -> Unit,
     onDeleteEntry: (String) -> Unit,
+    onSaveLockedClip: (String) -> Unit,
+    onEditLockedClip: (clipId: String, newContent: String) -> Unit,
+    onUnlockClipToClipboard: (clipId: String) -> Unit,
+    onDeleteLockedClip: (clipId: String) -> Unit,
     onDirectInsert: (value: String, isHiddenPassword: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var activeVaultTab by remember { mutableStateOf(0) } // 0 = كلمات المرور, 1 = النصوص المقفلة
     var searchQuery by remember { mutableStateOf("") }
     var showAddForm by remember { mutableStateOf(false) }
     var editingEntryId by remember { mutableStateOf<String?>(null) }
+    var newLockedText by remember { mutableStateOf("") }
+    var editingLockedClipId by remember { mutableStateOf<String?>(null) }
+    var editingLockedClipText by remember { mutableStateOf("") }
     var showBackupPanel by remember { mutableStateOf(false) }
     var backupPassInput by remember { mutableStateOf("") }
     var backupStatusMsg by remember { mutableStateOf<String?>(null) }
@@ -347,12 +356,18 @@ fun PasswordVaultBottomSheet(
     var passInput by remember { mutableStateOf("") }
     var showPassWhileTyping by remember { mutableStateOf(false) }
 
-    val filtered = remember(entries, searchQuery) {
+    val filteredPasswords = remember(entries, searchQuery) {
         val q = searchQuery.trim()
         if (q.isEmpty()) entries
         else entries.filter {
             it.title.contains(q, ignoreCase = true) || it.username.contains(q, ignoreCase = true)
         }
+    }
+
+    val filteredLockedClips = remember(lockedClips, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) lockedClips
+        else lockedClips.filter { it.content.contains(q, ignoreCase = true) }
     }
 
     ModalBottomSheet(
@@ -370,14 +385,14 @@ fun PasswordVaultBottomSheet(
                     .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 18.dp)
                     .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ModalSheetHeader(
                     icon = Icons.Rounded.VpnKey,
-                    title = "خزنة كلمات المرور المشفرة",
-                    subtitle = "تخزين AES-256-GCM عبر Keystore • إدراج مباشر بدون حافظة • FLAG_SECURE",
+                    title = "الخزنة المشفرة",
+                    subtitle = "كلمات المرور والنصوص المقفلة • AES-256-GCM • FLAG_SECURE",
                     onClose = onDismiss
                 )
 
@@ -401,7 +416,7 @@ fun PasswordVaultBottomSheet(
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("vault_search_input"),
-                            placeholder = { Text("بحث سريع بالاسم أو المستخدم...") },
+                            placeholder = { Text("بحث في الخزنة...") },
                             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp)
@@ -417,12 +432,33 @@ fun PasswordVaultBottomSheet(
                         }
                     }
 
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("vault_tabs_segmented")
+                    ) {
+                        SegmentedButton(
+                            selected = activeVaultTab == 0,
+                            onClick = { activeVaultTab = 0 },
+                            shape = SegmentedButtonDefaults.itemShape(0, 2)
+                        ) {
+                            Text("كلمات المرور (${entries.size})")
+                        }
+                        SegmentedButton(
+                            selected = activeVaultTab == 1,
+                            onClick = { activeVaultTab = 1 },
+                            shape = SegmentedButtonDefaults.itemShape(1, 2)
+                        ) {
+                            Text("نصوص مقفلة (${lockedClips.size})")
+                        }
+                    }
+
                     OutlinedButton(
                         onClick = { showBackupPanel = !showBackupPanel },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(if (showBackupPanel) "إخفاء النسخ الاحتياطي المشفر" else "نسخ احتياطي / استعادة مشفرة (.ukey)")
                     }
@@ -437,7 +473,7 @@ fun PasswordVaultBottomSheet(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "تصدير أو استيراد كلمات المرور والحافظة كملف مشفر بـ AES-256-GCM",
+                                    text = "تصدير أو استيراد كلمات المرور والنصوص المقفلة كملف مشفر بـ AES-256-GCM",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 OutlinedTextField(
@@ -481,194 +517,344 @@ fun PasswordVaultBottomSheet(
                         }
                     }
 
-                    Button(
-                        onClick = {
-                            if (showAddForm) {
-                                showAddForm = false
-                                editingEntryId = null
-                                titleInput = ""
-                                userInput = ""
-                                passInput = ""
-                            } else {
-                                editingEntryId = null
-                                showAddForm = true
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("vault_toggle_add_btn"),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(if (showAddForm) Icons.Rounded.Close else Icons.Rounded.Add, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (showAddForm) (if (editingEntryId != null) "إلغاء التعديل" else "إلغاء الإضافة") else "إضافة كلمة مرور جديدة")
-                    }
-
-                    AnimatedVisibility(visible = showAddForm) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(16.dp)
+                    if (activeVaultTab == 0) {
+                        Button(
+                            onClick = {
+                                if (showAddForm) {
+                                    showAddForm = false
+                                    editingEntryId = null
+                                    titleInput = ""
+                                    userInput = ""
+                                    passInput = ""
+                                } else {
+                                    editingEntryId = null
+                                    showAddForm = true
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("vault_toggle_add_btn"),
+                            shape = RoundedCornerShape(14.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            Icon(if (showAddForm) Icons.Rounded.Close else Icons.Rounded.Add, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (showAddForm) (if (editingEntryId != null) "إلغاء التعديل" else "إلغاء الإضافة") else "إضافة كلمة مرور جديدة")
+                        }
+
+                        AnimatedVisibility(visible = showAddForm) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                shape = RoundedCornerShape(16.dp)
                             ) {
-                                OutlinedTextField(
-                                    value = titleInput,
-                                    onValueChange = { titleInput = it },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("vault_entry_title"),
-                                    label = { Text("اسم الحساب أو التطبيق") },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                OutlinedTextField(
-                                    value = userInput,
-                                    onValueChange = { userInput = it },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("vault_entry_user"),
-                                    label = { Text("اسم المستخدم أو البريد") },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                OutlinedTextField(
-                                    value = passInput,
-                                    onValueChange = { passInput = it },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("vault_entry_pass"),
-                                    label = { Text("كلمة المرور") },
-                                    singleLine = true,
-                                    visualTransformation = if (showPassWhileTyping) {
-                                        VisualTransformation.None
-                                    } else {
-                                        PasswordVisualTransformation()
-                                    },
-                                    trailingIcon = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            IconButton(
-                                                onClick = { passInput = LocalCryptoEngine.generateStrongPassphrase(16) }
-                                            ) {
-                                                Icon(Icons.Rounded.AutoFixHigh, contentDescription = "توليد كلمة مرور قوية")
-                                            }
-                                            IconButton(onClick = { showPassWhileTyping = !showPassWhileTyping }) {
-                                                Icon(
-                                                    if (showPassWhileTyping) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                                    contentDescription = "إظهار أو إخفاء"
-                                                )
-                                            }
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                Button(
-                                    onClick = {
-                                        onSaveEntry(titleInput, userInput, passInput, editingEntryId)
-                                        editingEntryId = null
-                                        titleInput = ""
-                                        userInput = ""
-                                        passInput = ""
-                                        showAddForm = false
-                                    },
-                                    enabled = titleInput.isNotBlank() && passInput.isNotEmpty(),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("vault_save_entry_btn"),
-                                    shape = RoundedCornerShape(12.dp)
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(if (editingEntryId != null) "حفظ التعديلات مشفّرة" else "حفظ مشفّر داخل Keystore")
+                                    OutlinedTextField(
+                                        value = titleInput,
+                                        onValueChange = { titleInput = it },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("vault_entry_title"),
+                                        label = { Text("اسم الحساب أو التطبيق") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    OutlinedTextField(
+                                        value = userInput,
+                                        onValueChange = { userInput = it },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("vault_entry_user"),
+                                        label = { Text("اسم المستخدم أو البريد") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    OutlinedTextField(
+                                        value = passInput,
+                                        onValueChange = { passInput = it },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("vault_entry_pass"),
+                                        label = { Text("كلمة المرور") },
+                                        singleLine = true,
+                                        visualTransformation = if (showPassWhileTyping) {
+                                            VisualTransformation.None
+                                        } else {
+                                            PasswordVisualTransformation()
+                                        },
+                                        trailingIcon = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                IconButton(
+                                                    onClick = { passInput = LocalCryptoEngine.generateStrongPassphrase(16) }
+                                                ) {
+                                                    Icon(Icons.Rounded.AutoFixHigh, contentDescription = "توليد كلمة مرور قوية")
+                                                }
+                                                IconButton(onClick = { showPassWhileTyping = !showPassWhileTyping }) {
+                                                    Icon(
+                                                        if (showPassWhileTyping) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                                        contentDescription = "إظهار أو إخفاء"
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    Button(
+                                        onClick = {
+                                            onSaveEntry(titleInput, userInput, passInput, editingEntryId)
+                                            editingEntryId = null
+                                            titleInput = ""
+                                            userInput = ""
+                                            passInput = ""
+                                            showAddForm = false
+                                        },
+                                        enabled = titleInput.isNotBlank() && passInput.isNotEmpty(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("vault_save_entry_btn"),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Text(if (editingEntryId != null) "حفظ التعديلات مشفّرة" else "حفظ مشفّر داخل Keystore")
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    if (filtered.isEmpty()) {
-                        Text(
-                            text = if (entries.isEmpty()) "لا توجد كلمات مرور محفوظة بعد."
-                            else "لا توجد نتائج مطابقة للبحث.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
-                    } else {
-                        filtered.forEach { entry ->
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        if (filteredPasswords.isEmpty()) {
+                            Text(
+                                text = if (entries.isEmpty()) "لا توجد كلمات مرور محفوظة بعد."
+                                else "لا توجد نتائج مطابقة للبحث.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        } else {
+                            filteredPasswords.forEach { entry ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(entry.title, style = MaterialTheme.typography.titleSmall)
-                                            if (entry.username.isNotEmpty()) {
-                                                Text(
-                                                    entry.username,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(entry.title, style = MaterialTheme.typography.titleSmall)
+                                                if (entry.username.isNotEmpty()) {
+                                                    Text(
+                                                        entry.username,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
                                             }
-                                        }
-                                        IconButton(
+                                            IconButton(
                                                 onClick = {
                                                     editingEntryId = entry.id
                                                     titleInput = entry.title
                                                     userInput = entry.username
                                                     passInput = entry.password
                                                     showAddForm = true
-                                                }
+                                                },
+                                                modifier = Modifier.size(28.dp)
                                             ) {
                                                 Icon(
                                                     Icons.Rounded.Edit,
                                                     contentDescription = "تعديل",
-                                                    tint = MaterialTheme.colorScheme.primary
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp)
                                                 )
                                             }
                                             IconButton(
-                                            onClick = { onDeleteEntry(entry.id) },
-                                            modifier = Modifier.size(34.dp)
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.DeleteOutline,
-                                                contentDescription = "حذف",
-                                                tint = MaterialTheme.colorScheme.error,
-                                                modifier = Modifier.size(18.dp)
-                                            )
+                                                onClick = { onDeleteEntry(entry.id) },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "حذف",
+                                                    tint = MaterialTheme.colorScheme.error,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
-                                    }
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        if (entry.username.isNotEmpty()) {
-                                            OutlinedButton(
-                                                onClick = { onDirectInsert(entry.username, false) },
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            if (entry.username.isNotEmpty()) {
+                                                OutlinedButton(
+                                                    onClick = { onDirectInsert(entry.username, false) },
+                                                    modifier = Modifier.weight(1f),
+                                                    shape = RoundedCornerShape(10.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("إدراج المستخدم", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                            }
+                                            Button(
+                                                onClick = { onDirectInsert(entry.password, true) },
                                                 modifier = Modifier.weight(1f),
                                                 shape = RoundedCornerShape(10.dp)
                                             ) {
-                                                Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                Icon(Icons.Rounded.VpnKey, contentDescription = null, modifier = Modifier.size(14.dp))
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("إدراج المستخدم", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text("•••• إدراج مباشر", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        // تبويب النصوص المقفلة داخل الخزنة
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = newLockedText,
+                                onValueChange = { newLockedText = it },
+                                modifier = Modifier.weight(1f),
+                                placeholder = { Text("أضف نصاً مقفلاً جديداً...") },
+                                maxLines = 3,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            Button(
+                                onClick = {
+                                    if (newLockedText.isNotBlank()) {
+                                        onSaveLockedClip(newLockedText)
+                                        newLockedText = ""
+                                    }
+                                },
+                                enabled = newLockedText.isNotBlank(),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("حفظ")
+                            }
+                        }
+
+                        if (editingLockedClipId != null) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedTextField(
+                                        value = editingLockedClipText,
+                                        onValueChange = { editingLockedClipText = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("تعديل النص المقفل") },
+                                        minLines = 3,
+                                        maxLines = 8,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(
-                                            onClick = { onDirectInsert(entry.password, true) },
+                                            onClick = {
+                                                val id = editingLockedClipId
+                                                if (id != null && editingLockedClipText.isNotBlank()) {
+                                                    onEditLockedClip(id, editingLockedClipText.trim())
+                                                }
+                                                editingLockedClipId = null
+                                            },
                                             modifier = Modifier.weight(1f),
                                             shape = RoundedCornerShape(10.dp)
+                                        ) { Text("حفظ التعديل") }
+                                        OutlinedButton(
+                                            onClick = { editingLockedClipId = null },
+                                            shape = RoundedCornerShape(10.dp)
+                                        ) { Text("إلغاء") }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        if (filteredLockedClips.isEmpty()) {
+                            Text(
+                                text = if (lockedClips.isEmpty()) "لا توجد نصوص مقفلة بعد — أي نص تقفله من الحافظة سينتقل إلى هنا."
+                                else "لا توجد نتائج مطابقة للبحث.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        } else {
+                            filteredLockedClips.forEach { clip ->
+                                Surface(
+                                    onClick = { onDirectInsert(clip.content, false) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = clip.content,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        IconButton(
+                                            onClick = {
+                                                editingLockedClipId = clip.id
+                                                editingLockedClipText = clip.content
+                                            },
+                                            modifier = Modifier.size(26.dp)
                                         ) {
-                                            Icon(Icons.Rounded.VpnKey, contentDescription = null, modifier = Modifier.size(15.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("•••• إدراج مباشر", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Icon(
+                                                imageVector = Icons.Rounded.Edit,
+                                                contentDescription = "تعديل",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onUnlockClipToClipboard(clip.id) },
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.LockOpen,
+                                                contentDescription = "فك القفل ونقل للحافظة",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onDeleteLockedClip(clip.id) },
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DeleteOutline,
+                                                contentDescription = "حذف",
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(15.dp)
+                                            )
                                         }
                                     }
                                 }
@@ -684,24 +870,17 @@ fun PasswordVaultBottomSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PrivateClipboardBottomSheet(
-    lockState: VaultLockState,
     plainClips: List<ClipboardClip>,
-    encryptedClips: List<ClipboardClip>,
     systemClipboardPreview: String?,
-    onSetupPin: (String) -> Unit,
-    onVerifyPin: (String) -> Boolean,
-    onRequestBiometric: () -> Unit,
     onSavePlain: (String) -> Unit,
-    onSaveEncrypted: (String) -> Unit,
-    onTogglePin: (clipId: String, encryptedTab: Boolean) -> Unit,
-    onEditClip: (clipId: String, newContent: String, encryptedTab: Boolean) -> Unit,
-    onMoveClip: (clipId: String, fromEncrypted: Boolean) -> Unit,
-    onDeleteClip: (clipId: String, encryptedTab: Boolean) -> Unit,
+    onTogglePin: (clipId: String) -> Unit,
+    onEditClip: (clipId: String, newContent: String) -> Unit,
+    onLockClipToVault: (clipId: String) -> Unit,
+    onDeleteClip: (clipId: String) -> Unit,
     onInsertClip: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var isEncryptedTab by remember { mutableStateOf(false) }
     var draftClip by remember { mutableStateOf(systemClipboardPreview.orEmpty()) }
     var editingClipId by remember { mutableStateOf<String?>(null) }
     var editingClipText by remember { mutableStateOf("") }
@@ -721,33 +900,33 @@ fun PrivateClipboardBottomSheet(
                     .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 18.dp)
                     .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ModalSheetHeader(
                     icon = Icons.Rounded.ContentPaste,
-                    title = "حافظة الكيبورد الخاصة",
-                    subtitle = "تحكم كامل بدون حذف إجباري • تثبيت دائم • نصوص عادية ومشفرة",
+                    title = "الحافظة",
+                    subtitle = "النصوص المنسوخة • تثبيت • تعديل • قفل ونقل مباشر إلى الخزنة",
                     onClose = onDismiss
                 )
 
-                // حفظ أي نص (أو النص المنسوخ حالياً) كـ «عادي» أو «مشفر»
-                OutlinedTextField(
-                    value = draftClip,
-                    onValueChange = { draftClip = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("clipboard_draft_input"),
-                    label = { Text("نص جديد أو منسوخ من النظام") },
-                    maxLines = 3,
-                    shape = RoundedCornerShape(14.dp)
-                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
+                    OutlinedTextField(
+                        value = draftClip,
+                        onValueChange = { draftClip = it },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("clipboard_draft_input"),
+                        label = { Text("نص جديد أو منسوخ من النظام") },
+                        maxLines = 3,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Button(
                         onClick = {
                             if (draftClip.isNotBlank()) {
                                 onSavePlain(draftClip)
@@ -755,187 +934,135 @@ fun PrivateClipboardBottomSheet(
                             }
                         },
                         enabled = draftClip.isNotBlank(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("clipboard_save_plain_btn"),
+                        modifier = Modifier.testTag("clipboard_save_plain_btn"),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("حفظ كعادي")
-                    }
-                    Button(
-                        onClick = {
-                            if (draftClip.isNotBlank()) {
-                                onSaveEncrypted(draftClip)
-                                draftClip = ""
-                            }
-                        },
-                        enabled = draftClip.isNotBlank(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("clipboard_save_enc_btn"),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("حفظ كمشفر")
+                        Text("حفظ")
                     }
                 }
 
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("clipboard_tabs_segmented")
-                ) {
-                    SegmentedButton(
-                        selected = !isEncryptedTab,
-                        onClick = { isEncryptedTab = false },
-                        shape = SegmentedButtonDefaults.itemShape(0, 2)
+                if (editingClipId != null) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                     ) {
-                        Text("نصوص عادية (${plainClips.size})")
-                    }
-                    SegmentedButton(
-                        selected = isEncryptedTab,
-                        onClick = { isEncryptedTab = true },
-                        shape = SegmentedButtonDefaults.itemShape(1, 2),
-                        icon = { Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(15.dp)) }
-                    ) {
-                        Text("نصوص مشفرة")
-                    }
-                }
-
-                if (isEncryptedTab && !lockState.isVaultUnlocked) {
-                    VaultLockGateSection(
-                        lockState = lockState,
-                        subtitleAr = "الحافظة المشفرة محمية بالبصمة ورمز PIN وبـ AES-256-GCM داخل Android Keystore.",
-                        onSetupPin = onSetupPin,
-                        onVerifyPin = onVerifyPin,
-                        onRequestBiometric = onRequestBiometric
-                    )
-                } else {
-                    if (editingClipId != null) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = editingClipText,
-                                    onValueChange = { editingClipText = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("تعديل النص المحفوظ") },
-                                    minLines = 3,
-                                    maxLines = 8,
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
-                                        onClick = {
-                                            val id = editingClipId
-                                            if (id != null && editingClipText.isNotBlank()) {
-                                                onEditClip(id, editingClipText.trim(), isEncryptedTab)
-                                            }
-                                            editingClipId = null
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(10.dp)
-                                    ) { Text("حفظ التعديل") }
-                                    OutlinedButton(
-                                        onClick = { editingClipId = null },
-                                        shape = RoundedCornerShape(10.dp)
-                                    ) { Text("إلغاء") }
-                                }
+                            OutlinedTextField(
+                                value = editingClipText,
+                                onValueChange = { editingClipText = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("تعديل النص المحفوظ") },
+                                minLines = 3,
+                                maxLines = 8,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        val id = editingClipId
+                                        if (id != null && editingClipText.isNotBlank()) {
+                                            onEditClip(id, editingClipText.trim())
+                                        }
+                                        editingClipId = null
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) { Text("حفظ التعديل") }
+                                OutlinedButton(
+                                    onClick = { editingClipId = null },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) { Text("إلغاء") }
                             }
                         }
                     }
-                    val items = if (isEncryptedTab) encryptedClips else plainClips
-                    if (items.isEmpty()) {
-                        Text(
-                            text = if (isEncryptedTab) "لا توجد نصوص مشفرة محفوظة بعد."
-                            else "لا توجد نصوص عادية محفوظة بعد.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 8.dp)
-                        )
-                    } else {
-                        items.forEach { clip ->
-                            Surface(
-                                onClick = { onInsertClip(clip.content) },
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                border = BorderStroke(
-                                    width = if (clip.isPinned) 1.3.dp else 1.dp,
-                                    color = if (clip.isPinned) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.outline
-                                )
+                }
+
+                if (plainClips.isEmpty()) {
+                    Text(
+                        text = "الحافظة فارغة — أي نص تنسخه سيظهر هنا تلقائياً.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                } else {
+                    plainClips.forEach { clip ->
+                        Surface(
+                            onClick = { onInsertClip(clip.content) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(
+                                width = if (clip.isPinned) 1.3.dp else 1.dp,
+                                color = if (clip.isPinned) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outline
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                Text(
+                                    text = clip.content,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        editingClipId = clip.id
+                                        editingClipText = clip.content
+                                    },
+                                    modifier = Modifier.size(26.dp)
                                 ) {
-                                    Text(
-                                        text = clip.content,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "تعديل",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp)
                                     )
-                                    IconButton(
-                                        onClick = {
-                                            editingClipId = clip.id
-                                            editingClipText = clip.content
-                                        },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Edit,
-                                            contentDescription = "تعديل",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { onTogglePin(clip.id, isEncryptedTab) },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.PushPin,
-                                            contentDescription = "تثبيت",
-                                            tint = if (clip.isPinned) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { onMoveClip(clip.id, isEncryptedTab) },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isEncryptedTab) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                                            contentDescription = if (isEncryptedTab) "نقل للعامة" else "نقل للمقفلة",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { onDeleteClip(clip.id, isEncryptedTab) },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.DeleteOutline,
-                                            contentDescription = "حذف",
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
+                                }
+                                IconButton(
+                                    onClick = { onTogglePin(clip.id) },
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PushPin,
+                                        contentDescription = "تثبيت",
+                                        tint = if (clip.isPinned) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onLockClipToVault(clip.id) },
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = "قفل ونقل إلى الخزنة",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDeleteClip(clip.id) },
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "حذف",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(14.dp)
+                                    )
                                 }
                             }
                         }

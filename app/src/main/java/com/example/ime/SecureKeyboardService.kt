@@ -16,7 +16,11 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -134,6 +138,15 @@ class SecureKeyboardService : InputMethodService() {
     private var selectedVariantIndex: Int = 0
     private var viewingClip: ClipboardClip? = null
     private var viewingClipEncryptedTab: Boolean = false
+    private var inlineCursorPos: Int = 0
+    private var activeInlineEditorView: TextView? = null
+    private var vaultSubTab: Int = 0 // 0 = الكل, 1 = كلمات المرور, 2 = نصوص مقفلة
+    private var editingPasswordEntry: PasswordEntry? = null
+    private var editingPasswordField: Int = 0 // 0 = title, 1 = username, 2 = password
+    private val pwEditTitle = StringBuilder()
+    private val pwEditUser = StringBuilder()
+    private val pwEditPass = StringBuilder()
+    private var clipboardToastMsg: String? = null
     private var isSearchingVault: Boolean = false
     private var isTypingCryptoDraft: Boolean = false
     private var leftMenuPopup: PopupWindow? = null
@@ -160,7 +173,6 @@ class SecureKeyboardService : InputMethodService() {
     private enum class PanelMode {
         NONE,
         CLIPBOARD_PLAIN,
-        CLIPBOARD_ENCRYPTED,
         PASSWORDS,
         CRYPTO_TOOL,
         CRYPTO_SET_RAM_KEY,
@@ -217,6 +229,10 @@ class SecureKeyboardService : InputMethodService() {
         serviceScope.launch {
             VaultLockManager.state.collectLatest { lockState ->
                 vaultLock = lockState
+                if (lockState.isVaultUnlocked) {
+                    PasswordVaultRepository.loadIfUnlocked(applicationContext)
+                    PrivateClipboardRepository.loadEncryptedIfUnlocked(applicationContext, 0)
+                }
                 rebuildKeyboardUi()
             }
         }
@@ -238,7 +254,7 @@ class SecureKeyboardService : InputMethodService() {
         serviceScope.launch {
             PrivateClipboardRepository.encryptedClips.collectLatest { list ->
                 encryptedClips = list
-                if (panelMode == PanelMode.CLIPBOARD_ENCRYPTED) buildInlinePanel()
+                if (panelMode == PanelMode.PASSWORDS) buildInlinePanel()
             }
         }
 
@@ -495,6 +511,15 @@ class SecureKeyboardService : InputMethodService() {
         isTypingCryptoDraft = false
         translatorCursorWord = null
         viewingClip = null
+        viewingClipEncryptedTab = false
+        inlineCursorPos = 0
+        activeInlineEditorView = null
+        editingPasswordEntry = null
+        editingPasswordField = 0
+        zeroStringBuilder(pwEditTitle)
+        zeroStringBuilder(pwEditUser)
+        zeroStringBuilder(pwEditPass)
+        clipboardToastMsg = null
         dismissLeftMenu()
         panelMode = PanelMode.NONE
     }
@@ -758,11 +783,11 @@ class SecureKeyboardService : InputMethodService() {
         val clipBtn = createIconToolbarChip(
             iconRes = R.drawable.ic_kb_clipboard,
             label = "الحافظة",
-            highlighted = panelMode == PanelMode.CLIPBOARD_PLAIN || panelMode == PanelMode.CLIPBOARD_ENCRYPTED,
+            highlighted = panelMode == PanelMode.CLIPBOARD_PLAIN,
             expandWeight = 1f
         ) {
             performKeyHaptic(it)
-            if (panelMode == PanelMode.CLIPBOARD_PLAIN || panelMode == PanelMode.CLIPBOARD_ENCRYPTED) {
+            if (panelMode == PanelMode.CLIPBOARD_PLAIN) {
                 clearTransientInlineState()
             } else {
                 clearTransientInlineState()
@@ -914,11 +939,12 @@ class SecureKeyboardService : InputMethodService() {
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
 
-        val vaultItem = createToolbarChip("🔑 خزنة كلمات المرور", highlighted = panelMode == PanelMode.PASSWORDS) {
+        val vaultItem = createToolbarChip("🔑 الخزنة", highlighted = panelMode == PanelMode.PASSWORDS) {
             dismissLeftMenu()
             clearTransientInlineState()
             VaultLockManager.refreshState(applicationContext)
             PasswordVaultRepository.loadIfUnlocked(applicationContext)
+            PrivateClipboardRepository.loadEncryptedIfUnlocked(applicationContext, 0)
             panelMode = PanelMode.PASSWORDS
             rebuildKeyboardUi()
         }.apply {
@@ -959,7 +985,6 @@ class SecureKeyboardService : InputMethodService() {
     private fun updateSecureWindowFlag() {
         val win = window?.window ?: return
         val isSensitive = panelMode == PanelMode.PASSWORDS ||
-            panelMode == PanelMode.CLIPBOARD_ENCRYPTED ||
             panelMode == PanelMode.CRYPTO_TOOL ||
             panelMode == PanelMode.CRYPTO_SET_RAM_KEY
         if (isSensitive) {
@@ -979,6 +1004,7 @@ class SecureKeyboardService : InputMethodService() {
 
     private fun buildInlinePanel() {
         updateSecureWindowFlag()
+        activeInlineEditorView = null
         val panel = panelContainer ?: return
         panel.removeAllViews()
         if (panelMode == PanelMode.NONE) {
@@ -990,8 +1016,7 @@ class SecureKeyboardService : InputMethodService() {
         val replaceKeysWithPanel = panelMode == PanelMode.EMOJI ||
             panelMode == PanelMode.THEMES_AND_SETTINGS ||
             (panelMode == PanelMode.CLIPBOARD_PLAIN && viewingClip == null) ||
-            (panelMode == PanelMode.CLIPBOARD_ENCRYPTED && viewingClip == null) ||
-            (panelMode == PanelMode.PASSWORDS && !isSearchingVault) ||
+            (panelMode == PanelMode.PASSWORDS && !isSearchingVault && viewingClip == null && editingPasswordEntry == null) ||
             (panelMode == PanelMode.CRYPTO_TOOL && !isTypingCryptoDraft)
         keysContainer?.visibility = if (replaceKeysWithPanel) View.GONE else View.VISIBLE
         panel.visibility = View.VISIBLE
@@ -1004,7 +1029,7 @@ class SecureKeyboardService : InputMethodService() {
         panel.layoutParams = lp
 
         when (panelMode) {
-            PanelMode.CLIPBOARD_PLAIN, PanelMode.CLIPBOARD_ENCRYPTED -> buildClipboardPanel(panel)
+            PanelMode.CLIPBOARD_PLAIN -> buildClipboardPanel(panel)
             PanelMode.PASSWORDS -> buildPasswordsPanel(panel)
             PanelMode.CRYPTO_TOOL -> buildCryptoToolPanel(panel)
             PanelMode.CRYPTO_SET_RAM_KEY -> buildSetRamKeyPanel(panel)
@@ -1158,6 +1183,261 @@ class SecureKeyboardService : InputMethodService() {
         panel.addView(scroll)
     }
 
+    private fun makeMiniActionIcon(
+        symbol: String,
+        highlighted: Boolean,
+        sizeDp: Int = 21,
+        textSp: Float = 9.5f,
+        onClick: () -> Unit
+    ): TextView {
+        return TextView(this).apply {
+            text = symbol
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
+            setTextColor(if (highlighted) activeTheme.onAccentArgb else activeTheme.keyTextArgb)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setPadding(0, 0, 0, 0)
+            background = roundedRect(
+                if (highlighted) activeTheme.accentArgb else activeTheme.actionKeyBgArgb,
+                dp(5).toFloat(),
+                if (highlighted) activeTheme.accentArgb else activeTheme.keyBorderArgb
+            )
+            layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)).apply {
+                marginStart = dp(2)
+            }
+            setOnClickListener {
+                performKeyHaptic(it)
+                onClick()
+            }
+        }
+    }
+
+    private fun makeCompactPill(
+        label: String,
+        highlighted: Boolean,
+        onClick: () -> Unit
+    ): TextView {
+        return TextView(this).apply {
+            text = label
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTypeface(resolveActiveTypeface(), if (highlighted) Typeface.BOLD else Typeface.NORMAL)
+            setTextColor(if (highlighted) activeTheme.onAccentArgb else activeTheme.keyTextArgb)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setPadding(dp(7), dp(3), dp(7), dp(3))
+            background = roundedRect(
+                if (highlighted) activeTheme.accentArgb else activeTheme.actionKeyBgArgb,
+                dp(6).toFloat(),
+                if (highlighted) activeTheme.accentArgb else activeTheme.keyBorderArgb
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(22)
+            ).apply { marginStart = dp(3) }
+            setOnClickListener {
+                performKeyHaptic(it)
+                onClick()
+            }
+        }
+    }
+
+    private fun renderInlineEditorText(
+        tv: TextView,
+        buf: StringBuilder,
+        cursor: Int,
+        placeholder: String
+    ) {
+        val pos = cursor.coerceIn(0, buf.length)
+        if (buf.isEmpty()) {
+            val ssb = SpannableStringBuilder("│ $placeholder")
+            ssb.setSpan(ForegroundColorSpan(activeTheme.accentArgb), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            ssb.setSpan(StyleSpan(Typeface.BOLD), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            ssb.setSpan(ForegroundColorSpan(activeTheme.secondaryTextArgb), 1, ssb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            tv.text = ssb
+            return
+        }
+        val ssb = SpannableStringBuilder()
+        ssb.append(buf, 0, pos)
+        val markerStart = ssb.length
+        ssb.append("│")
+        ssb.setSpan(ForegroundColorSpan(activeTheme.accentArgb), markerStart, markerStart + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        ssb.setSpan(StyleSpan(Typeface.BOLD), markerStart, markerStart + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        ssb.append(buf, pos, buf.length)
+        tv.text = ssb
+    }
+
+    private fun buildInlineClipEditor(
+        panel: LinearLayout,
+        editingClip: ClipboardClip,
+        isVaultClip: Boolean
+    ) {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        header.addView(
+            makePanelText(
+                if (isVaultClip) "تعديل نص مقفل:" else "تعديل النص:",
+                11f,
+                true,
+                activeTheme.popupTextArgb
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+        )
+        header.addView(makeMiniActionIcon("◀", highlighted = false, sizeDp = 22, textSp = 9f) {
+            if (inlineCursorPos < inlineInputBuffer.length) {
+                inlineCursorPos++
+                activeInlineEditorView?.let { renderInlineEditorText(it, inlineInputBuffer, inlineCursorPos, "اكتب لتعديل النص...") }
+            }
+        })
+        header.addView(makeMiniActionIcon("▶", highlighted = false, sizeDp = 22, textSp = 9f) {
+            if (inlineCursorPos > 0) {
+                inlineCursorPos--
+                activeInlineEditorView?.let { renderInlineEditorText(it, inlineInputBuffer, inlineCursorPos, "اكتب لتعديل النص...") }
+            }
+        })
+        header.addView(makeMiniActionIcon("🧹", highlighted = false, sizeDp = 22, textSp = 9.5f) {
+            zeroStringBuilder(inlineInputBuffer)
+            inlineCursorPos = 0
+            activeInlineEditorView?.let { renderInlineEditorText(it, inlineInputBuffer, inlineCursorPos, "اكتب لتعديل النص...") }
+        })
+        header.addView(makeCompactPill("✓ حفظ", highlighted = true) {
+            val updated = inlineInputBuffer.toString().trim()
+            if (updated.isNotEmpty()) {
+                PrivateClipboardRepository.updateClipContent(
+                    applicationContext,
+                    editingClip.id,
+                    updated,
+                    isVaultClip
+                )
+                if (isVaultClip) {
+                    encryptedClips = PrivateClipboardRepository.encryptedClips.value
+                } else {
+                    plainClips = PrivateClipboardRepository.plainClips.value
+                }
+            }
+            viewingClip = null
+            viewingClipEncryptedTab = false
+            inlineCursorPos = 0
+            activeInlineEditorView = null
+            zeroStringBuilder(inlineInputBuffer)
+            rebuildKeyboardUi()
+        })
+        header.addView(makeMiniActionIcon("✕", highlighted = false, sizeDp = 22, textSp = 10f) {
+            viewingClip = null
+            viewingClipEncryptedTab = false
+            inlineCursorPos = 0
+            activeInlineEditorView = null
+            zeroStringBuilder(inlineInputBuffer)
+            rebuildKeyboardUi()
+        })
+        panel.addView(header)
+
+        val editorBox = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(88)
+            ).apply { topMargin = dp(4) }
+            background = roundedRect(activeTheme.keyBgArgb, dp(8).toFloat(), activeTheme.accentArgb)
+        }
+        val editorTv = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextColor(activeTheme.keyTextArgb)
+            typeface = resolveActiveTypeface()
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setOnTouchListener { v, ev ->
+                if (ev.action == MotionEvent.ACTION_UP) {
+                    val tv = v as TextView
+                    val lay = tv.layout
+                    if (lay != null && inlineInputBuffer.isNotEmpty()) {
+                        val x = (ev.x - tv.totalPaddingLeft + tv.scrollX).coerceAtLeast(0f)
+                        val y = (ev.y - tv.totalPaddingTop + tv.scrollY).toInt().coerceAtLeast(0)
+                        val line = lay.getLineForVertical(y)
+                        val rawOffset = lay.getOffsetForHorizontal(line, x)
+                        val adjusted = if (rawOffset > inlineCursorPos) rawOffset - 1 else rawOffset
+                        inlineCursorPos = adjusted.coerceIn(0, inlineInputBuffer.length)
+                        renderInlineEditorText(tv, inlineInputBuffer, inlineCursorPos, "اكتب لتعديل النص...")
+                    }
+                }
+                true
+            }
+        }
+        renderInlineEditorText(editorTv, inlineInputBuffer, inlineCursorPos, "اكتب لتعديل النص...")
+        activeInlineEditorView = editorTv
+        editorBox.addView(editorTv)
+        panel.addView(editorBox)
+        editorBox.post { editorBox.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun buildInlinePasswordEditor(panel: LinearLayout, entry: PasswordEntry) {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        header.addView(makePanelText("تعديل حساب في الخزنة:", 11f, true, activeTheme.popupTextArgb).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        header.addView(makeCompactPill("✓ حفظ", highlighted = true) {
+            val t = pwEditTitle.toString().trim()
+            val u = pwEditUser.toString().trim()
+            val pw = pwEditPass.toString()
+            if (t.isNotEmpty() && pw.isNotEmpty()) {
+                PasswordVaultRepository.saveEntry(applicationContext, t, u, pw, entry.id)
+                savedPasswords = PasswordVaultRepository.entries.value
+            }
+            editingPasswordEntry = null
+            zeroStringBuilder(pwEditTitle)
+            zeroStringBuilder(pwEditUser)
+            zeroStringBuilder(pwEditPass)
+            rebuildKeyboardUi()
+        })
+        header.addView(makeMiniActionIcon("✕", highlighted = false, sizeDp = 22, textSp = 10f) {
+            editingPasswordEntry = null
+            zeroStringBuilder(pwEditTitle)
+            zeroStringBuilder(pwEditUser)
+            zeroStringBuilder(pwEditPass)
+            rebuildKeyboardUi()
+        })
+        panel.addView(header)
+
+        fun fieldRow(label: String, buf: StringBuilder, fieldIdx: Int): TextView {
+            val selected = editingPasswordField == fieldIdx
+            val display = if (selected) "$label: ${buf}│" else "$label: $buf"
+            return TextView(this).apply {
+                text = display
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                setTextColor(activeTheme.keyTextArgb)
+                setTypeface(resolveActiveTypeface(), if (selected) Typeface.BOLD else Typeface.NORMAL)
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+                background = roundedRect(
+                    activeTheme.keyBgArgb,
+                    dp(7).toFloat(),
+                    if (selected) activeTheme.accentArgb else activeTheme.keyBorderArgb
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(3) }
+                setOnClickListener {
+                    performKeyHaptic(it)
+                    editingPasswordField = fieldIdx
+                    buildInlinePanel()
+                }
+            }
+        }
+
+        panel.addView(fieldRow("الاسم", pwEditTitle, 0))
+        panel.addView(fieldRow("المستخدم", pwEditUser, 1))
+        panel.addView(fieldRow("كلمة المرور", pwEditPass, 2))
+    }
+
     private fun buildClipboardPanel(panel: LinearLayout) {
         if (!KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
             panel.addView(
@@ -1171,96 +1451,35 @@ class SecureKeyboardService : InputMethodService() {
             return
         }
 
-        // وضع عرض وتعديل نص كامل بحجم كبير
         val editingClip = viewingClip
         if (editingClip != null) {
-            val header = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            header.addView(makePanelText("عرض وتعديل النص:", 12f, true, activeTheme.popupTextArgb).apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            header.addView(createToolbarChip("✓ حفظ", highlighted = true) {
-                val updated = inlineInputBuffer.toString().trim()
-                if (updated.isNotEmpty()) {
-                    PrivateClipboardRepository.updateClipContent(
-                        applicationContext,
-                        editingClip.id,
-                        updated,
-                        viewingClipEncryptedTab
-                    )
-                }
-                viewingClip = null
-                zeroStringBuilder(inlineInputBuffer)
-                rebuildKeyboardUi()
-            })
-            header.addView(createToolbarChip("✕", highlighted = false) {
-                viewingClip = null
-                zeroStringBuilder(inlineInputBuffer)
-                rebuildKeyboardUi()
-            })
-            panel.addView(header)
-
-            val editorBox = ScrollView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    dp(95)
-                ).apply { topMargin = dp(4) }
-                background = roundedRect(activeTheme.keyBgArgb, dp(10).toFloat(), activeTheme.accentArgb)
-            }
-            editorBox.addView(
-                makePanelText(
-                    inlineInputBuffer.toString().ifEmpty { "اكتب لتعديل النص..." },
-                    13f,
-                    false,
-                    activeTheme.keyTextArgb
-                ).apply { setPadding(dp(10), dp(8), dp(10), dp(8)) }
-            )
-            panel.addView(editorBox)
+            buildInlineClipEditor(panel, editingClip, isVaultClip = false)
             return
         }
 
-        val isEncTab = panelMode == PanelMode.CLIPBOARD_ENCRYPTED
-
-        // شريط علوي بأيقونات مختصرة فقط بدون كلمات طويلة
-        val tabRow = LinearLayout(this).apply {
+        val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
-        tabRow.addView(
-            createToolbarChip("📋 ${plainClips.size}", highlighted = !isEncTab) {
-                panelMode = PanelMode.CLIPBOARD_PLAIN
-                zeroStringBuilder(inlinePinBuffer)
-                rebuildKeyboardUi()
+        val titleText = clipboardToastMsg ?: "📋 الحافظة (${plainClips.size})"
+        headerRow.addView(
+            makePanelText(
+                titleText,
+                11f,
+                true,
+                if (clipboardToastMsg != null) activeTheme.accentArgb else activeTheme.popupTextArgb
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
         )
-        tabRow.addView(
-            createToolbarChip("🔒 ${if (vaultLock.isVaultUnlocked) encryptedClips.size.toString() else ""}".trim(), highlighted = isEncTab) {
-                panelMode = PanelMode.CLIPBOARD_ENCRYPTED
-                VaultLockManager.refreshState(applicationContext)
-                PrivateClipboardRepository.loadEncryptedIfUnlocked(
-                    applicationContext,
-                    settings.optionalClipboardAutoDeleteMinutes
-                )
-                rebuildKeyboardUi()
-            }
-        )
-
-        tabRow.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
-        tabRow.addView(createToolbarChip("✕", highlighted = false) {
+        headerRow.addView(makeMiniActionIcon("✕", highlighted = false, sizeDp = 22, textSp = 10f) {
             clearTransientInlineState()
             rebuildKeyboardUi()
         })
-        panel.addView(tabRow)
+        panel.addView(headerRow)
 
-        if (isEncTab && !vaultLock.isVaultUnlocked) {
-            buildVaultUnlockControls(panel, "الحافظة المقفلة — افتح بالبصمة أو PIN:")
-            return
-        }
-
-        val clips = if (isEncTab) encryptedClips else plainClips
-        if (clips.isEmpty()) {
+        if (plainClips.isEmpty()) {
             val emptyBox = FrameLayout(this).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1268,9 +1487,8 @@ class SecureKeyboardService : InputMethodService() {
                 ).apply { topMargin = dp(4) }
             }
             val emptyText = makePanelText(
-                if (isEncTab) "لا توجد نصوص مقفلة حالياً"
-                else "الحافظة فارغة — أي نص تنسخه سيظهر هنا تلقائياً",
-                12.5f,
+                "الحافظة فارغة — أي نص تنسخه سيظهر هنا تلقائياً",
+                12f,
                 false,
                 activeTheme.secondaryTextArgb
             ).apply {
@@ -1301,41 +1519,19 @@ class SecureKeyboardService : InputMethodService() {
         val autoDeleteMins = settings.optionalClipboardAutoDeleteMinutes
         val nowMs = System.currentTimeMillis()
 
-        fun makeMiniClipIcon(symbol: String, highlighted: Boolean, onClick: () -> Unit): TextView {
-            return TextView(this).apply {
-                text = symbol
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-                setTextColor(if (highlighted) activeTheme.onAccentArgb else activeTheme.keyTextArgb)
-                gravity = Gravity.CENTER
-                background = roundedRect(
-                    if (highlighted) activeTheme.accentArgb else activeTheme.actionKeyBgArgb,
-                    dp(6).toFloat(),
-                    if (highlighted) activeTheme.accentArgb else activeTheme.keyBorderArgb
-                )
-                layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-                    marginStart = dp(2)
-                }
-                setOnClickListener {
-                    performKeyHaptic(it)
-                    onClick()
-                }
-            }
-        }
-
-        clips.forEach { clip ->
+        plainClips.forEach { clip ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
-                background = roundedRect(activeTheme.keyBgArgb, dp(8).toFloat(), activeTheme.keyBorderArgb)
-                setPadding(dp(6), dp(4), dp(6), dp(4))
+                background = roundedRect(activeTheme.keyBgArgb, dp(7).toFloat(), activeTheme.keyBorderArgb)
+                setPadding(dp(6), dp(3), dp(5), dp(3))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(3) }
             }
 
-            // عمود النص المصغّر مع مؤشر الوقت المتبقي للنصوص غير المثبّتة (الضغط عليه يلصقه فوراً)
             val textCol = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -1378,7 +1574,6 @@ class SecureKeyboardService : InputMethodService() {
             }
             card.addView(textCol)
 
-            // أزرار مصغّرة جداً في نفس السطر لتوفير أكبر مساحة ممكنة
             val actionsRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1388,23 +1583,33 @@ class SecureKeyboardService : InputMethodService() {
                 )
             }
 
-            actionsRow.addView(makeMiniClipIcon("✏️", highlighted = false) {
+            actionsRow.addView(makeMiniActionIcon("✏️", highlighted = false) {
+                clipboardToastMsg = null
                 viewingClip = clip
-                viewingClipEncryptedTab = isEncTab
+                viewingClipEncryptedTab = false
                 zeroStringBuilder(inlineInputBuffer)
                 inlineInputBuffer.append(clip.content)
+                inlineCursorPos = inlineInputBuffer.length
                 rebuildKeyboardUi()
             })
-            actionsRow.addView(makeMiniClipIcon("📌", highlighted = clip.isPinned) {
-                PrivateClipboardRepository.togglePin(applicationContext, clip.id, isEncTab)
+            actionsRow.addView(makeMiniActionIcon("📌", highlighted = clip.isPinned) {
+                clipboardToastMsg = null
+                PrivateClipboardRepository.togglePin(applicationContext, clip.id, false)
+                plainClips = PrivateClipboardRepository.plainClips.value
                 buildInlinePanel()
             })
-            actionsRow.addView(makeMiniClipIcon(if (isEncTab) "🔓" else "🔒", highlighted = false) {
-                PrivateClipboardRepository.moveClipBetweenTabs(applicationContext, clip.id, isEncTab)
+            actionsRow.addView(makeMiniActionIcon("🔒", highlighted = false) {
+                if (PrivateClipboardRepository.moveClipBetweenTabs(applicationContext, clip.id, false)) {
+                    plainClips = PrivateClipboardRepository.plainClips.value
+                    encryptedClips = PrivateClipboardRepository.encryptedClips.value
+                    clipboardToastMsg = "تم نقل النص إلى الخزنة 🔒"
+                }
                 buildInlinePanel()
             })
-            actionsRow.addView(makeMiniClipIcon("🗑️", highlighted = false) {
-                PrivateClipboardRepository.deleteClip(applicationContext, clip.id, isEncTab)
+            actionsRow.addView(makeMiniActionIcon("🗑️", highlighted = false) {
+                clipboardToastMsg = null
+                PrivateClipboardRepository.deleteClip(applicationContext, clip.id, false)
+                plainClips = PrivateClipboardRepository.plainClips.value
                 buildInlinePanel()
             })
             card.addView(actionsRow)
@@ -1418,7 +1623,7 @@ class SecureKeyboardService : InputMethodService() {
         if (!KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
             panel.addView(
                 makePanelText(
-                    "خزنة كلمات المرور مقفلة في وضع التشغيل المباشر حتى فتح قفل الجهاز.",
+                    "الخزنة مقفلة في وضع التشغيل المباشر حتى فتح قفل الجهاز.",
                     12f,
                     true,
                     activeTheme.popupTextArgb
@@ -1428,64 +1633,106 @@ class SecureKeyboardService : InputMethodService() {
         }
 
         if (!vaultLock.isVaultUnlocked) {
-            buildVaultUnlockControls(panel, "خزنة كلمات المرور مقفلة — افتح بالبصمة أو رمز PIN:")
+            buildVaultUnlockControls(panel, "الخزنة مقفلة — افتح بالبصمة أو رمز PIN:")
+            return
+        }
+
+        val editingClip = viewingClip
+        if (editingClip != null) {
+            buildInlineClipEditor(panel, editingClip, isVaultClip = true)
+            return
+        }
+
+        val editPw = editingPasswordEntry
+        if (editPw != null) {
+            buildInlinePasswordEditor(panel, editPw)
             return
         }
 
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         val searchHint = makePanelText(
             when {
                 inlineInputBuffer.isNotEmpty() -> "بحث: $inlineInputBuffer"
-                isSearchingVault -> "اكتب باللوحة لتصفية الحسابات..."
-                else -> "🔑 خزنة كلمات المرور (${savedPasswords.size})"
+                isSearchingVault -> "اكتب للبحث في الخزنة..."
+                else -> "🔑 الخزنة"
             },
-            12f,
+            11.5f,
             true,
             activeTheme.popupTextArgb
         ).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val searchBtn = createToolbarChip("🔍", highlighted = isSearchingVault) {
+        headerRow.addView(searchHint)
+        headerRow.addView(makeMiniActionIcon("🔍", highlighted = isSearchingVault, sizeDp = 22, textSp = 10f) {
             isSearchingVault = !isSearchingVault
             if (!isSearchingVault) zeroStringBuilder(inlineInputBuffer)
             buildInlinePanel()
-        }
-        val lockBtn = createToolbarChip("🔒", highlighted = false) {
+        })
+        headerRow.addView(makeMiniActionIcon("🔒", highlighted = false, sizeDp = 22, textSp = 10f) {
             VaultLockManager.lockNow()
             isSearchingVault = false
             zeroStringBuilder(inlineInputBuffer)
             buildInlinePanel()
-        }
-        val closeBtn = createToolbarChip("✕", highlighted = false) {
+        })
+        headerRow.addView(makeMiniActionIcon("✕", highlighted = false, sizeDp = 22, textSp = 10f) {
             clearTransientInlineState()
             rebuildKeyboardUi()
-        }
-        headerRow.addView(searchHint)
-        headerRow.addView(searchBtn)
-        headerRow.addView(lockBtn)
-        headerRow.addView(closeBtn)
+        })
         panel.addView(headerRow)
 
-        val filtered = PasswordVaultRepository.search(inlineInputBuffer.toString())
-        if (filtered.isEmpty()) {
+        val filterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(4) }
+        }
+        filterRow.addView(makeCompactPill("الكل (${savedPasswords.size + encryptedClips.size})", vaultSubTab == 0) {
+            vaultSubTab = 0
+            buildInlinePanel()
+        })
+        filterRow.addView(makeCompactPill("🔑 (${savedPasswords.size})", vaultSubTab == 1) {
+            vaultSubTab = 1
+            buildInlinePanel()
+        })
+        filterRow.addView(makeCompactPill("📝 مقفل (${encryptedClips.size})", vaultSubTab == 2) {
+            vaultSubTab = 2
+            buildInlinePanel()
+        })
+        panel.addView(filterRow)
+
+        val q = inlineInputBuffer.toString().trim()
+        val filteredPasswords = if (vaultSubTab == 2) emptyList() else PasswordVaultRepository.search(q)
+        val filteredLocked = if (vaultSubTab == 1) emptyList() else {
+            if (q.isEmpty()) encryptedClips else encryptedClips.filter { it.content.contains(q, ignoreCase = true) }
+        }
+
+        if (filteredPasswords.isEmpty() && filteredLocked.isEmpty()) {
             panel.addView(
                 makePanelText(
-                    if (savedPasswords.isEmpty()) "لا توجد كلمات مرور محفوظة بعد — أضفها من التطبيق الرئيسي."
-                    else "لا توجد نتائج مطابقة للبحث.",
-                    12f,
+                    when {
+                        q.isNotEmpty() -> "لا توجد نتائج مطابقة للبحث."
+                        vaultSubTab == 2 -> "لا توجد نصوص مقفلة — أي نص تقفله من الحافظة سينتقل إلى هنا."
+                        vaultSubTab == 1 -> "لا توجد كلمات مرور محفوظة بعد."
+                        else -> "الخزنة فارغة — أضف كلمات مرور أو اقفل نصوصاً من الحافظة."
+                    },
+                    11.5f,
                     false,
-                    activeTheme.keyTextArgb
-                )
+                    activeTheme.secondaryTextArgb
+                ).apply { setPadding(dp(4), dp(12), dp(4), dp(8)) }
             )
             return
         }
 
         val scroll = ScrollView(this).apply {
             layoutParams = if (isSearchingVault) {
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(125)).apply { topMargin = dp(4) }
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)).apply { topMargin = dp(4) }
             } else {
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(4) }
             }
@@ -1495,46 +1742,108 @@ class SecureKeyboardService : InputMethodService() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
 
-        filtered.forEach { entry ->
+        filteredPasswords.forEach { entry ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = roundedRect(activeTheme.keyBgArgb, dp(10).toFloat(), activeTheme.keyBorderArgb)
-                setPadding(dp(8), dp(6), dp(8), dp(6))
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                background = roundedRect(activeTheme.keyBgArgb, dp(7).toFloat(), activeTheme.keyBorderArgb)
+                setPadding(dp(6), dp(4), dp(5), dp(4))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(4) }
+                ).apply { bottomMargin = dp(3) }
             }
 
             val infoCol = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            infoCol.addView(makePanelText(entry.title, 12.5f, true, activeTheme.keyTextArgb))
-            if (entry.username.isNotEmpty()) {
-                infoCol.addView(makePanelText(entry.username, 10.5f, false, activeTheme.secondaryTextArgb))
-            }
-
-            if (entry.username.isNotEmpty()) {
-                val userBtn = createToolbarChip("المستخدم", highlighted = false) {
-                    performKeyHaptic(it)
-                    // حقن مباشر عبر InputConnection.commitText دون استخدام الحافظة
-                    currentInputConnection?.commitText(entry.username, 1)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(4)
                 }
-                row.addView(infoCol)
-                row.addView(userBtn)
-            } else {
-                row.addView(infoCol)
+            }
+            infoCol.addView(makePanelText("🔑 ${entry.title}", 11.5f, true, activeTheme.keyTextArgb))
+            if (entry.username.isNotEmpty()) {
+                infoCol.addView(makePanelText(entry.username, 9.5f, false, activeTheme.secondaryTextArgb))
+            }
+            row.addView(infoCol)
+
+            if (entry.username.isNotEmpty()) {
+                row.addView(makeMiniActionIcon("👤", highlighted = false) {
+                    currentInputConnection?.commitText(entry.username, 1)
+                })
+            }
+            row.addView(makeMiniActionIcon("🔑", highlighted = true) {
+                currentInputConnection?.commitText(entry.password, 1)
+            })
+            row.addView(makeMiniActionIcon("✏️", highlighted = false) {
+                editingPasswordEntry = entry
+                editingPasswordField = 0
+                zeroStringBuilder(pwEditTitle); pwEditTitle.append(entry.title)
+                zeroStringBuilder(pwEditUser); pwEditUser.append(entry.username)
+                zeroStringBuilder(pwEditPass); pwEditPass.append(entry.password)
+                rebuildKeyboardUi()
+            })
+            row.addView(makeMiniActionIcon("🗑️", highlighted = false) {
+                PasswordVaultRepository.deleteEntry(applicationContext, entry.id)
+                savedPasswords = PasswordVaultRepository.entries.value
+                buildInlinePanel()
+            })
+            listCol.addView(row)
+        }
+
+        filteredLocked.forEach { clip ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                background = roundedRect(activeTheme.keyBgArgb, dp(7).toFloat(), activeTheme.keyBorderArgb)
+                setPadding(dp(6), dp(4), dp(5), dp(4))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(3) }
             }
 
-            val passBtn = createToolbarChip("•••• كلمة المرور", highlighted = true) {
-                performKeyHaptic(it)
-                // حقن مباشر عبر InputConnection.commitText دون عرض كلمة المرور ودون الحافظة
-                currentInputConnection?.commitText(entry.password, 1)
+            val textView = TextView(this).apply {
+                text = "🔒 ${clip.content}"
+                setTextColor(activeTheme.keyTextArgb)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                typeface = resolveActiveTypeface()
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(4)
+                }
+                setOnClickListener {
+                    performKeyHaptic(it)
+                    currentInputConnection?.commitText(clip.content, 1)
+                    clearTransientInlineState()
+                    rebuildKeyboardUi()
+                }
             }
-            row.addView(passBtn)
-            listCol.addView(row)
+            card.addView(textView)
+
+            card.addView(makeMiniActionIcon("✏️", highlighted = false) {
+                viewingClip = clip
+                viewingClipEncryptedTab = true
+                zeroStringBuilder(inlineInputBuffer)
+                inlineInputBuffer.append(clip.content)
+                inlineCursorPos = inlineInputBuffer.length
+                rebuildKeyboardUi()
+            })
+            card.addView(makeMiniActionIcon("🔓", highlighted = false) {
+                if (PrivateClipboardRepository.moveClipBetweenTabs(applicationContext, clip.id, true)) {
+                    encryptedClips = PrivateClipboardRepository.encryptedClips.value
+                    plainClips = PrivateClipboardRepository.plainClips.value
+                }
+                buildInlinePanel()
+            })
+            card.addView(makeMiniActionIcon("🗑️", highlighted = false) {
+                PrivateClipboardRepository.deleteClip(applicationContext, clip.id, true)
+                encryptedClips = PrivateClipboardRepository.encryptedClips.value
+                buildInlinePanel()
+            })
+            listCol.addView(card)
         }
 
         scroll.addView(listCol)
@@ -2505,7 +2814,7 @@ class SecureKeyboardService : InputMethodService() {
     private fun createKeyButton(spec: KeySpec, isNumberRow: Boolean): View {
         val suppressPopups = inputFieldMode == InputFieldMode.PASSWORD ||
             panelMode == PanelMode.CRYPTO_SET_RAM_KEY ||
-            ((panelMode == PanelMode.PASSWORDS || panelMode == PanelMode.CLIPBOARD_ENCRYPTED) && !vaultLock.isVaultUnlocked)
+            (panelMode == PanelMode.PASSWORDS && !vaultLock.isVaultUnlocked)
 
         val bgArgb = when {
             spec.isAccent -> activeTheme.accentArgb
@@ -2704,8 +3013,13 @@ class SecureKeyboardService : InputMethodService() {
                         val dx = event.rawX - spaceLastCursorX
                         if (abs(dx) >= spaceCursorStepPx) {
                             val steps = (dx / spaceCursorStepPx).toInt()
-                            val keyCode = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-                            repeat(abs(steps)) { sendDownUpKeyEvents(keyCode) }
+                            if (viewingClip != null) {
+                                inlineCursorPos = (inlineCursorPos - steps).coerceIn(0, inlineInputBuffer.length)
+                                activeInlineEditorView?.let { renderInlineEditorText(it, inlineInputBuffer, inlineCursorPos, "اكتب لتعديل النص...") }
+                            } else {
+                                val keyCode = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                                repeat(abs(steps)) { sendDownUpKeyEvents(keyCode) }
+                            }
                             spaceLastCursorX += steps * spaceCursorStepPx
                         }
                     } else if (spec.action == KeyAction.SPACE && panelMode == PanelMode.NONE && !spaceSwiped && !spaceCursorMode) {
@@ -2944,7 +3258,7 @@ class SecureKeyboardService : InputMethodService() {
 
     private fun isWaitingForInlinePin(): Boolean {
         return panelMode == PanelMode.CRYPTO_SET_RAM_KEY ||
-            ((panelMode == PanelMode.PASSWORDS || panelMode == PanelMode.CLIPBOARD_ENCRYPTED) &&
+            (panelMode == PanelMode.PASSWORDS &&
                 !vaultLock.isVaultUnlocked && vaultLock.hasPinConfigured)
     }
 
@@ -2965,7 +3279,29 @@ class SecureKeyboardService : InputMethodService() {
                 buildInlinePanel()
             }
 
-            viewingClip != null || (panelMode == PanelMode.PASSWORDS && vaultLock.isVaultUnlocked) -> {
+            editingPasswordEntry != null -> {
+                val target = when (editingPasswordField) {
+                    0 -> pwEditTitle
+                    1 -> pwEditUser
+                    else -> pwEditPass
+                }
+                target.append(text)
+                buildInlinePanel()
+            }
+
+            viewingClip != null -> {
+                val pos = inlineCursorPos.coerceIn(0, inlineInputBuffer.length)
+                inlineInputBuffer.insert(pos, text)
+                inlineCursorPos = pos + text.length
+                val tv = activeInlineEditorView
+                if (tv != null) {
+                    renderInlineEditorText(tv, inlineInputBuffer, inlineCursorPos, "اكتب لتعديل النص...")
+                } else {
+                    buildInlinePanel()
+                }
+            }
+
+            panelMode == PanelMode.PASSWORDS && vaultLock.isVaultUnlocked && isSearchingVault -> {
                 inlineInputBuffer.append(text)
                 buildInlinePanel()
             }
@@ -3028,9 +3364,35 @@ class SecureKeyboardService : InputMethodService() {
                 }
             }
 
+            editingPasswordEntry != null -> {
+                val target = when (editingPasswordField) {
+                    0 -> pwEditTitle
+                    1 -> pwEditUser
+                    else -> pwEditPass
+                }
+                if (target.isNotEmpty()) {
+                    target.deleteCharAt(target.length - 1)
+                    buildInlinePanel()
+                }
+            }
+
+            viewingClip != null -> {
+                val pos = inlineCursorPos.coerceIn(0, inlineInputBuffer.length)
+                if (pos > 0) {
+                    inlineInputBuffer.deleteCharAt(pos - 1)
+                    inlineCursorPos = pos - 1
+                    val tv = activeInlineEditorView
+                    if (tv != null) {
+                        renderInlineEditorText(tv, inlineInputBuffer, inlineCursorPos, "اكتب لتعديل النص...")
+                    } else {
+                        buildInlinePanel()
+                    }
+                }
+            }
+
             panelMode == PanelMode.TRANSLATOR ||
                 (panelMode == PanelMode.CRYPTO_TOOL && decryptedPreviewText == null) ||
-                viewingClip != null || (panelMode == PanelMode.PASSWORDS && vaultLock.isVaultUnlocked) -> {
+                (panelMode == PanelMode.PASSWORDS && vaultLock.isVaultUnlocked && isSearchingVault) -> {
                 if (inlineInputBuffer.isNotEmpty()) {
                     inlineInputBuffer.deleteCharAt(inlineInputBuffer.length - 1)
                     buildInlinePanel()
@@ -3059,6 +3421,21 @@ class SecureKeyboardService : InputMethodService() {
                 val tr = if (q.isNotEmpty()) OfflineTranslatorEngine.translate(applicationContext, q) else null
                 if (tr != null) {
                     commitTranslatorResult(tr.target)
+                }
+            }
+            editingPasswordEntry != null -> {
+                editingPasswordField = (editingPasswordField + 1) % 3
+                buildInlinePanel()
+            }
+            viewingClip != null -> {
+                val pos = inlineCursorPos.coerceIn(0, inlineInputBuffer.length)
+                inlineInputBuffer.insert(pos, "\n")
+                inlineCursorPos = pos + 1
+                val tv = activeInlineEditorView
+                if (tv != null) {
+                    renderInlineEditorText(tv, inlineInputBuffer, inlineCursorPos, "اكتب لتعديل النص...")
+                } else {
+                    buildInlinePanel()
                 }
             }
             panelMode == PanelMode.CRYPTO_TOOL && inlineInputBuffer.isNotEmpty() -> runInlineEncrypt()

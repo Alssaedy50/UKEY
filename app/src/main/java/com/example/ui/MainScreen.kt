@@ -285,12 +285,17 @@ fun ShieldKeyboardMainScreen(
                     PasswordVaultBottomSheet(
                         lockState = vaultLock,
                         entries = passwordEntries,
+                        lockedClips = encryptedClips,
                         onSetupPin = { viewModel.setupVaultPin(it) },
                         onVerifyPin = { viewModel.unlockWithPin(it) },
                         onRequestBiometric = onRequestBiometric,
                         onLockNow = { viewModel.lockVaultNow() },
                         onSaveEntry = { t, u, p, id -> viewModel.savePasswordEntry(t, u, p, id) },
                         onDeleteEntry = { viewModel.deletePasswordEntry(it) },
+                        onSaveLockedClip = { viewModel.saveClipAsEncrypted(it) },
+                        onEditLockedClip = { id, txt -> viewModel.updateClipContent(id, txt, true) },
+                        onUnlockClipToClipboard = { id -> viewModel.moveClipBetweenTabs(id, true) },
+                        onDeleteLockedClip = { id -> viewModel.deleteClip(id, true) },
                         onDirectInsert = { value, hidden ->
                             viewModel.injectDirectIntoPlayground(value, hidden)
                         },
@@ -300,19 +305,13 @@ fun ShieldKeyboardMainScreen(
 
                 ActivePopup.PRIVATE_CLIPBOARD -> {
                     PrivateClipboardBottomSheet(
-                        lockState = vaultLock,
                         plainClips = plainClips,
-                        encryptedClips = encryptedClips,
                         systemClipboardPreview = viewModel.readCurrentSystemClipboard(),
-                        onSetupPin = { viewModel.setupVaultPin(it) },
-                        onVerifyPin = { viewModel.unlockWithPin(it) },
-                        onRequestBiometric = onRequestBiometric,
                         onSavePlain = { viewModel.saveClipAsPlain(it) },
-                        onSaveEncrypted = { viewModel.saveClipAsEncrypted(it) },
-                        onTogglePin = { id, enc -> viewModel.togglePinClip(id, enc) },
-                        onEditClip = { id, txt, enc -> viewModel.updateClipContent(id, txt, enc) },
-                        onMoveClip = { id, enc -> viewModel.moveClipBetweenTabs(id, enc) },
-                        onDeleteClip = { id, enc -> viewModel.deleteClip(id, enc) },
+                        onTogglePin = { id -> viewModel.togglePinClip(id, false) },
+                        onEditClip = { id, txt -> viewModel.updateClipContent(id, txt, false) },
+                        onLockClipToVault = { id -> viewModel.moveClipBetweenTabs(id, false) },
+                        onDeleteClip = { id -> viewModel.deleteClip(id, false) },
                         onInsertClip = { viewModel.injectDirectIntoPlayground(it, false) },
                         onDismiss = { viewModel.dismissPopup() }
                     )

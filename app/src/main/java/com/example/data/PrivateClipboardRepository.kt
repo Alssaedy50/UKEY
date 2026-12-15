@@ -53,7 +53,7 @@ object PrivateClipboardRepository {
             writePlainLocked(context, loadedPlain)
             _plainClips.value = sortClips(loadedPlain)
         }
-        loadEncryptedIfUnlocked(context, optionalAutoDeleteMinutes)
+        loadEncryptedIfUnlocked(context, 0)
     }
 
     fun loadEncryptedIfUnlocked(context: Context, optionalAutoDeleteMinutes: Int = 0) {
@@ -62,11 +62,8 @@ object PrivateClipboardRepository {
             return
         }
         synchronized(lock) {
-            val loadedEnc = pruneOptionalExpired(
-                readEncryptedLocked(context),
-                optionalAutoDeleteMinutes
-            )
-            writeEncryptedLocked(context, loadedEnc)
+            // النصوص المقفلة داخل الخزنة لا تُحذف تلقائياً أبداً
+            val loadedEnc = readEncryptedLocked(context)
             _encryptedClips.value = sortClips(loadedEnc)
         }
     }
@@ -217,7 +214,7 @@ object PrivateClipboardRepository {
                 encList.removeAll { it.id == clipId }
                 val plainList = readPlainLocked(context).toMutableList()
                 if (plainList.none { it.content == target.content }) {
-                    plainList.add(0, target.copy(isEncrypted = false))
+                    plainList.add(0, target.copy(isEncrypted = false, createdAtMillis = System.currentTimeMillis()))
                 }
                 if (writeEncryptedLocked(context, encList)) {
                     writePlainLocked(context, plainList)

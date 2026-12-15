@@ -147,6 +147,7 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
             ActivePopup.PASSWORD_VAULT -> {
                 VaultLockManager.refreshState(ctx)
                 PasswordVaultRepository.loadIfUnlocked(ctx)
+                PrivateClipboardRepository.loadEncryptedIfUnlocked(ctx, 0)
             }
 
             ActivePopup.PRIVATE_CLIPBOARD -> {
@@ -294,7 +295,7 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
 
     fun moveClipBetweenTabs(clipId: String, fromEncrypted: Boolean) {
         if (PrivateClipboardRepository.moveClipBetweenTabs(getApplication(), clipId, fromEncrypted)) {
-            _snackbarMessage.value = if (fromEncrypted) "تم نقل النص إلى الحافظة العامة" else "تم قفل النص ونقله إلى الحافظة المقفلة"
+            _snackbarMessage.value = if (fromEncrypted) "تم فك القفل ونقل النص إلى الحافظة" else "تم قفل النص ونقله إلى الخزنة"
         }
     }
 
