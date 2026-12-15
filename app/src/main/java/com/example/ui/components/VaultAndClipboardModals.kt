@@ -1,12 +1,6 @@
 package com.example.ui.components
 
 import android.view.WindowManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.platform.LocalContext
-import com.example.crypto.CryptoResult
-import com.example.crypto.VaultBackupManager
-import java.nio.charset.StandardCharsets
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -308,49 +302,6 @@ fun PasswordVaultBottomSheet(
     var newLockedText by remember { mutableStateOf("") }
     var editingLockedClipId by remember { mutableStateOf<String?>(null) }
     var editingLockedClipText by remember { mutableStateOf("") }
-    var showBackupPanel by remember { mutableStateOf(false) }
-    var backupPassInput by remember { mutableStateOf("") }
-    var backupStatusMsg by remember { mutableStateOf<String?>(null) }
-    val modalContext = LocalContext.current
-
-    val exportBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/plain")
-    ) { uri ->
-        if (uri != null) {
-            val res = VaultBackupManager.exportEncryptedBackup(modalContext, backupPassInput.toCharArray())
-            backupStatusMsg = when (res) {
-                is CryptoResult.Success -> {
-                    runCatching {
-                        modalContext.contentResolver.openOutputStream(uri)?.use { out ->
-                            out.write(res.output.toByteArray(StandardCharsets.UTF_8))
-                        }
-                        backupPassInput = ""
-                        "تم حفظ النسخة الاحتياطية المشفرة (.ukey) بنجاح"
-                    }.getOrElse { "تعذر كتابة ملف النسخة الاحتياطية" }
-                }
-                is CryptoResult.Failure -> res.reasonAr
-            }
-        }
-    }
-
-    val importBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            backupStatusMsg = runCatching {
-                val payload = modalContext.contentResolver.openInputStream(uri)?.use { inp ->
-                    inp.readBytes().toString(StandardCharsets.UTF_8)
-                }.orEmpty()
-                val res = VaultBackupManager.importEncryptedBackup(
-                    modalContext,
-                    payload,
-                    backupPassInput.toCharArray()
-                )
-                backupPassInput = ""
-                res.getOrElse { it.message ?: "تعذر فك تشفير النسخة الاحتياطية" }
-            }.getOrElse { "تعذر قراءة الملف المحدد" }
-        }
-    }
     var titleInput by remember { mutableStateOf("") }
     var userInput by remember { mutableStateOf("") }
     var passInput by remember { mutableStateOf("") }
@@ -450,70 +401,6 @@ fun PasswordVaultBottomSheet(
                             shape = SegmentedButtonDefaults.itemShape(1, 2)
                         ) {
                             Text("نصوص مقفلة (${lockedClips.size})")
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = { showBackupPanel = !showBackupPanel },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (showBackupPanel) "إخفاء النسخ الاحتياطي المشفر" else "نسخ احتياطي / استعادة مشفرة (.ukey)")
-                    }
-
-                    AnimatedVisibility(visible = showBackupPanel) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "تصدير أو استيراد كلمات المرور والنصوص المقفلة كملف مشفر بـ AES-256-GCM",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                OutlinedTextField(
-                                    value = backupPassInput,
-                                    onValueChange = { backupPassInput = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("كلمة مرور ملف النسخة الاحتياطية (6+ أحرف)") },
-                                    singleLine = true,
-                                    visualTransformation = PasswordVisualTransformation(),
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Button(
-                                        onClick = { exportBackupLauncher.launch("UKEY_Backup.ukey") },
-                                        enabled = backupPassInput.length >= 6,
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(12.dp)
-                                    ) {
-                                        Text("تصدير .ukey")
-                                    }
-                                    OutlinedButton(
-                                        onClick = { importBackupLauncher.launch(arrayOf("*/*")) },
-                                        enabled = backupPassInput.isNotEmpty(),
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(12.dp)
-                                    ) {
-                                        Text("استيراد .ukey")
-                                    }
-                                }
-                                backupStatusMsg?.let { msg ->
-                                    Text(
-                                        text = msg,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
                         }
                     }
 
