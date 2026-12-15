@@ -631,6 +631,16 @@ object OfflineSuggestionEngine {
             val normPrefix = normalize(cleanPrefix)
             if (normPrefix.isEmpty()) return results.toList()
 
+            // 0. أولوية تصحيح الهمزات والتاء المربوطة والياء عند تطابق الكلمة تطبيعياً (مثل المدرسه -> المدرسة)
+            if (results.size < limit && normPrefix !in blockedUserWords) {
+                baseNormToIndex[normPrefix]?.let { exactIdx ->
+                    val canonical = baseWords[exactIdx]
+                    if (canonical != cleanPrefix && cleanPrefix !in baseWordSet) {
+                        results.add(canonical)
+                    }
+                }
+            }
+
             // 1. تطابق سياقي (Trigram ثم Bigram) يبدأ بنفس البادئة
             if (triKey != null && results.size < limit) {
                 addRankedPrefixEntries(userTrigrams[triKey], normPrefix, results, limit, useRecency = true)
@@ -690,20 +700,25 @@ object OfflineSuggestionEngine {
                 }
             }
 
-            // 5. التصحيح الإملائي الذكي الموزون بمواقع الحروف (بدون لصق إجباري):
-            //    يُفعّل تلقائياً عندما لا تكمل البادئة 3 اقتراحات (مثلاً عند كتابة كلمة بها خطأ مثل «البحانات»)
+            // 5. فصل الكلمات الملتصقة بدون مسافة (مثل السلامعليكم -> السلام عليكم)
+            if (results.size < limit && normPrefix.length in 5..24 && normPrefix !in baseNormToIndex) {
+                findBestWordSplitLocked(normPrefix)?.let { splitPhrase ->
+                    results.add(splitPhrase)
+                }
+            }
+
+            // 6. التصحيح الإملائي الذكي الموزون بمواقع الحروف (مثل السللم -> السلام + اقتراحات أخرى قريبة)
             if (results.size < limit && normPrefix.length in 3..18) {
-                val fuzzyMatches = findKeyboardProximityCorrectionsLocked(
+                val fuzzyMatches = scoreKeyboardProximityCorrectionsLocked(
                     rawQuery = cleanPrefix,
                     normQuery = normPrefix,
                     normPrev1 = normPrev1,
                     triKey = triKey,
                     arabicLayoutId = arabicLayoutId,
-                    exclude = results,
-                    needed = limit - results.size
+                    exclude = results
                 )
-                for (w in fuzzyMatches) {
-                    results.add(w)
+                for (cand in fuzzyMatches) {
+                    results.add(cand.word)
                     if (results.size >= limit) break
                 }
             }
@@ -711,18 +726,96 @@ object OfflineSuggestionEngine {
         return results.toList()
     }
 
-    private data class ScoredCandidate(val word: String, val score: Double)
+    /**
+     * التصحيح التلقائي الذكي عند الضغط على المسافة:
+     * - لا يعدّل أبداً أي كلمة صحيحة موجودة في القاموس أو كلمات المستخدم المتعلّمة.
+     * - يصحح الهمزات والتاء المربوطة، ويفصل الكلمات الملتصقة، ويصحح الأخطاء الإملائية الواضحة (مثل السللم -> السلام).
+     */
+    fun autoCorrectWord(
+        context: Context,
+        word: String,
+        previousWord: String? = null,
+        previousWord2: String? = null,
+        arabicLayoutId: String = "gboard"
+    ): String? {
+        ensureLoaded(context)
+        val clean = word.trim()
+        if (clean.length !in 3..24) return null
+        if (clean.any { !it.isLetter() }) return null
+        val norm = normalize(clean)
+        if (norm.length < 3 || norm in blockedUserWords) return null
 
-    private fun findKeyboardProximityCorrectionsLocked(
+        synchronized(lock) {
+            if (clean in baseWordSet || clean in medicalWordSet || (userWordFreq[clean] ?: 0) >= 1) {
+                return null
+            }
+            // تصحيح تطبيع عربي مباشر (مثل المدرسه -> المدرسة، احمد -> أحمد)
+            baseNormToIndex[norm]?.let { exactIdx ->
+                val canonical = baseWords[exactIdx]
+                return if (canonical != clean && baseFreqs[exactIdx] >= 50) canonical else null
+            }
+
+            // فصل الكلمات الملتصقة عالية الثقة (مثل السلامعليكم -> السلام عليكم)
+            if (norm.length in 5..24) {
+                findBestWordSplitLocked(norm)?.let { return it }
+            }
+
+            if (norm.length > 18) return null
+            val normPrev1 = previousWord?.trim()?.takeIf { it.isNotEmpty() }?.let { normalize(it) }
+            val normPrev2 = previousWord2?.trim()?.takeIf { it.isNotEmpty() }?.let { normalize(it) }
+            val triKey = if (normPrev2 != null && normPrev1 != null) "$normPrev2|$normPrev1" else null
+
+            val candidates = scoreKeyboardProximityCorrectionsLocked(
+                rawQuery = clean,
+                normQuery = norm,
+                normPrev1 = normPrev1,
+                triKey = triKey,
+                arabicLayoutId = arabicLayoutId,
+                exclude = emptySet()
+            )
+            val top = candidates.firstOrNull() ?: return null
+            val maxAutoDist = if (norm.length <= 4) 0.90 else 1.25
+            return if (top.dist <= maxAutoDist && top.word != clean) top.word else null
+        }
+    }
+
+    private fun findBestWordSplitLocked(normQuery: String): String? {
+        val len = normQuery.length
+        if (len !in 5..24) return null
+        var bestScore = Double.NEGATIVE_INFINITY
+        var bestLeft = -1
+        var bestRight = -1
+        for (i in 2..(len - 2)) {
+            val leftNorm = normQuery.substring(0, i)
+            val rightNorm = normQuery.substring(i)
+            val idx1 = baseNormToIndex[leftNorm] ?: continue
+            val idx2 = baseNormToIndex[rightNorm] ?: continue
+            if (leftNorm in blockedUserWords || rightNorm in blockedUserWords) continue
+            val f1 = baseFreqs[idx1]
+            val f2 = baseFreqs[idx2]
+            val minF1 = if (i <= 3) 400 else 150
+            val minF2 = if (len - i <= 3) 400 else 150
+            if (f1 < minF1 || f2 < minF2) continue
+            val score = ln(f1.toDouble() + 1.0) + ln(f2.toDouble() + 1.0)
+            if (score > bestScore) {
+                bestScore = score
+                bestLeft = idx1
+                bestRight = idx2
+            }
+        }
+        return if (bestLeft >= 0 && bestRight >= 0) "${baseWords[bestLeft]} ${baseWords[bestRight]}" else null
+    }
+
+    private data class ScoredCandidate(val word: String, val score: Double, val dist: Double)
+
+    private fun scoreKeyboardProximityCorrectionsLocked(
         rawQuery: String,
         normQuery: String,
         normPrev1: String?,
         triKey: String?,
         arabicLayoutId: String,
-        exclude: Set<String>,
-        needed: Int
-    ): List<String> {
-        if (needed <= 0) return emptyList()
+        exclude: Set<String>
+    ): List<ScoredCandidate> {
         val isArabic = normQuery[0] in '\u0600'..'\u06FF'
         val coords = when {
             !isArabic -> englishQwertyCoords
@@ -786,7 +879,7 @@ object OfflineSuggestionEngine {
             val sameLengthBonus = if (normCand.length == qLen) 0.25 else 0.0
 
             val total = -(dist * 3.6) + freqScore + contextBoost + samePrefixBonus + sameLengthBonus
-            scored.add(ScoredCandidate(word, total))
+            scored.add(ScoredCandidate(word, total, dist))
         }
 
         // تقييم مرشحي القاموس العام
@@ -808,7 +901,7 @@ object OfflineSuggestionEngine {
         }
 
         scored.sortByDescending { it.score }
-        return scored.take(needed).map { it.word }
+        return scored
     }
 
     /**

@@ -156,6 +156,8 @@ class SecureKeyboardService : InputMethodService() {
     private var recentTranslation: TranslationResult? = null
     private var selectedTextTranslation: TranslationResult? = null
     private var lastSelectedTextQuery: String = ""
+    private data class AutoReplaceRecord(val original: String, val inserted: String)
+    private var lastAutoReplace: AutoReplaceRecord? = null
     private var translatorCursorWord: String? = null
     private var recentCopiedAtMs: Long = 0L
     private var lastSeenClipSignature: String = ""
@@ -417,6 +419,7 @@ class SecureKeyboardService : InputMethodService() {
             if (selectedTextTranslation != null) {
                 selectedTextTranslation = null
                 lastSelectedTextQuery = ""
+        lastAutoReplace = null
                 buildToolbar()
             }
             return
@@ -3374,26 +3377,51 @@ class SecureKeyboardService : InputMethodService() {
                     val endsWithToken = beforeSpace.isNotEmpty() && !beforeSpace.last().isWhitespace()
                     val ws = beforeSpace.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
                     val lastW = ws.lastOrNull()
-                    if (endsWithToken && lastW != null) {
+                    val p1 = if (ws.size >= 2) ws[ws.size - 2] else null
+                    val p2 = if (ws.size >= 3) ws[ws.size - 3] else null
+                    if (endsWithToken && lastW != null && ic != null) {
                         val expanded = OfflineSuggestionEngine.resolveShortcut(
                             applicationContext,
                             lastW,
                             settings.medicalPackEnabled
                         )
-                        if (expanded != null && ic != null) {
+                        if (expanded != null) {
+                            val inserted = "$expanded "
                             ic.deleteSurroundingText(lastW.length, 0)
-                            ic.commitText("$expanded ", 1)
+                            ic.commitText(inserted, 1)
+                            lastAutoReplace = AutoReplaceRecord(lastW, inserted)
                             updateSuggestionStrip()
                             return
                         }
+                        if (settings.suggestionsEnabled) {
+                            val corrected = OfflineSuggestionEngine.autoCorrectWord(
+                                context = applicationContext,
+                                word = lastW,
+                                previousWord = p1,
+                                previousWord2 = p2,
+                                arabicLayoutId = settings.arabicLayoutId
+                            )
+                            if (corrected != null && corrected != lastW) {
+                                val inserted = "$corrected "
+                                ic.deleteSurroundingText(lastW.length, 0)
+                                ic.commitText(inserted, 1)
+                                lastAutoReplace = AutoReplaceRecord(lastW, inserted)
+                                serviceScope.launch(Dispatchers.IO) {
+                                    OfflineSuggestionEngine.learnCommittedWord(applicationContext, corrected, p1, p2)
+                                }
+                                updateSuggestionStrip()
+                                return
+                            }
+                        }
                     }
+                    lastAutoReplace = null
                     if (settings.suggestionsEnabled && lastW != null) {
-                        val p1 = if (ws.size >= 2) ws[ws.size - 2] else null
-                        val p2 = if (ws.size >= 3) ws[ws.size - 3] else null
                         serviceScope.launch(Dispatchers.IO) {
                             OfflineSuggestionEngine.learnCommittedWord(applicationContext, lastW, p1, p2)
                         }
                     }
+                } else {
+                    lastAutoReplace = null
                 }
                 currentInputConnection?.commitText(out, 1)
                 updateSuggestionStrip()
@@ -3452,6 +3480,17 @@ class SecureKeyboardService : InputMethodService() {
 
             else -> {
                 val ic = currentInputConnection ?: return
+                val undoRec = lastAutoReplace
+                if (undoRec != null) {
+                    val tail = ic.getTextBeforeCursor(undoRec.inserted.length, 0)?.toString()
+                    lastAutoReplace = null
+                    if (tail == undoRec.inserted) {
+                        ic.deleteSurroundingText(undoRec.inserted.length, 0)
+                        ic.commitText(undoRec.original, 1)
+                        mainHandler.postDelayed({ updateSuggestionStrip() }, 30L)
+                        return
+                    }
+                }
                 val selected = ic.getSelectedText(0)
                 if (!selected.isNullOrEmpty()) {
                     ic.commitText("", 1)
@@ -3491,7 +3530,20 @@ class SecureKeyboardService : InputMethodService() {
             }
             panelMode == PanelMode.CRYPTO_TOOL && inlineInputBuffer.isNotEmpty() -> runInlineEncrypt()
             else -> {
+                lastAutoReplace = null
                 val ic = currentInputConnection ?: return
+                if (settings.suggestionsEnabled && inputFieldMode == InputFieldMode.TEXT) {
+                    val beforeEnter = ic.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+                    val ws = beforeEnter.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                    val lastW = ws.lastOrNull()
+                    if (lastW != null) {
+                        val p1 = if (ws.size >= 2) ws[ws.size - 2] else null
+                        val p2 = if (ws.size >= 3) ws[ws.size - 3] else null
+                        serviceScope.launch(Dispatchers.IO) {
+                            OfflineSuggestionEngine.learnCommittedWord(applicationContext, lastW, p1, p2)
+                        }
+                    }
+                }
                 if (currentImeAction != ImeActionType.ENTER) {
                     val handled = ic.performEditorAction(currentImeAction.editorActionId)
                     if (!handled) {
