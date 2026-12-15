@@ -120,12 +120,13 @@ fun InteractiveShieldKeyboard(
         )
     }
     var isShifted by remember { mutableStateOf(false) }
+    var numpadArabicDigits by remember { mutableStateOf(false) }
 
     val isPasswordField = inputFieldMode == InputFieldMode.PASSWORD
 
     val rows = remember(
         language, layer, isShifted, settings.showNumberRow, settings.arabicLayoutId,
-        settings.cornerHintMode, settings.showArabicDiacriticsKey, inputFieldMode, imeAction
+        settings.cornerHintMode, settings.showArabicDiacriticsKey, inputFieldMode, imeAction, numpadArabicDigits
     ) {
         KeyboardLayouts.getRows(
             language = language,
@@ -136,7 +137,8 @@ fun InteractiveShieldKeyboard(
             imeAction = imeAction,
             arabicLayoutPreset = ArabicLayoutPreset.fromId(settings.arabicLayoutId),
             cornerHintMode = settings.cornerHintMode,
-            showArabicDiacriticsKey = settings.showArabicDiacriticsKey
+            showArabicDiacriticsKey = settings.showArabicDiacriticsKey,
+            numpadArabicDigits = numpadArabicDigits
         )
     }
 
@@ -371,6 +373,10 @@ fun InteractiveShieldKeyboard(
                                                 KeyboardLayer.NUMPAD
                                             }
                                             isShifted = false
+                                        }
+
+                                        KeyAction.NUMPAD_DIGITS_TOGGLE -> {
+                                            numpadArabicDigits = !numpadArabicDigits
                                         }
                                     }
                                 },

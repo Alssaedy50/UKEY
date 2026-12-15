@@ -90,7 +90,8 @@ enum class KeyAction {
     EMOJI_TOGGLE,
     SYMBOLS_TOGGLE,
     SYMBOLS_MORE,
-    NUMPAD_TOGGLE
+    NUMPAD_TOGGLE,
+    NUMPAD_DIGITS_TOGGLE
 }
 
 data class KeySpec(
@@ -206,13 +207,15 @@ object KeyboardLayouts {
         arabicStyleMode: ArabicStyleMode = ArabicStyleMode.NORMAL,
         arabicLayoutPreset: ArabicLayoutPreset = ArabicLayoutPreset.GBOARD_STANDARD,
         cornerHintMode: String = "all",
-        showArabicDiacriticsKey: Boolean = false
+        showArabicDiacriticsKey: Boolean = false,
+        numpadArabicDigits: Boolean = false
     ): List<List<KeySpec>> {
         if (layer == KeyboardLayer.NUMPAD) {
             return numpadRows(
                 language = language,
                 isPhone = inputFieldMode == InputFieldMode.PHONE,
-                imeAction = imeAction
+                imeAction = imeAction,
+                useArabicDigits = numpadArabicDigits
             )
         }
 
@@ -250,47 +253,59 @@ object KeyboardLayouts {
     private fun numpadRows(
         language: KeyboardLanguage,
         isPhone: Boolean,
-        imeAction: ImeActionType
+        imeAction: ImeActionType,
+        useArabicDigits: Boolean = false
     ): List<List<KeySpec>> {
-        val ar = language == KeyboardLanguage.ARABIC && !isPhone
+        // الأرقام الإنجليزية (1..0) هي الافتراضية دائماً، مع زر تبديل فوري إلى الأرقام العربية (١..٠) عند الحاجة
+        val ar = useArabicDigits && !isPhone
         fun dKey(w: String, a: String) = if (ar) {
-            KeySpec(label = a, output = a, popupVariants = listOf(w), showCornerHint = false)
+            KeySpec(label = a, output = a, weight = 1.12f, popupVariants = listOf(w), showCornerHint = false)
         } else {
-            KeySpec(label = w, output = w, popupVariants = listOf(a), showCornerHint = false)
+            KeySpec(label = w, output = w, weight = 1.12f, popupVariants = listOf(a), showCornerHint = false)
         }
 
         val r1 = listOf(
+            KeySpec("+", weight = 0.86f, isActionStyle = true, popupVariants = listOf("=", "(", ")", "±"), showCornerHint = false),
             dKey("1", "١"),
             dKey("2", "٢"),
             dKey("3", "٣"),
-            KeySpec("-", isActionStyle = true)
+            KeySpec("#", weight = 0.94f, isActionStyle = true, popupVariants = listOf("%", "@", "$", "&"), showCornerHint = false)
         )
         val r2 = listOf(
+            KeySpec("-", weight = 0.86f, isActionStyle = true, popupVariants = listOf("_", "/", "\\"), showCornerHint = false),
             dKey("4", "٤"),
             dKey("5", "٥"),
             dKey("6", "٦"),
-            KeySpec(if (isPhone) "+" else ".", isActionStyle = true, popupVariants = listOf("،", ","), showCornerHint = false)
+            KeySpec(".", weight = 0.94f, isActionStyle = true, popupVariants = listOf(",", "،", "/", ":", ";"), showCornerHint = false)
         )
         val r3 = listOf(
+            KeySpec("*", weight = 0.86f, isActionStyle = true, popupVariants = listOf("×", "÷", "^"), showCornerHint = false),
             dKey("7", "٧"),
             dKey("8", "٨"),
             dKey("9", "٩"),
-            KeySpec("⌫", action = KeyAction.BACKSPACE, isActionStyle = true)
+            KeySpec("⌫", action = KeyAction.BACKSPACE, weight = 0.94f, isActionStyle = true)
         )
         val backToLettersLabel = if (language == KeyboardLanguage.ARABIC) "أ ب ج" else "ABC"
+        val digitToggleLabel = if (ar) "123" else "١٢٣"
         val r4 = listOf(
-            if (isPhone) KeySpec("*", isActionStyle = true)
-            else KeySpec(backToLettersLabel, action = KeyAction.NUMPAD_TOGGLE, isActionStyle = true),
+            KeySpec(backToLettersLabel, action = KeyAction.NUMPAD_TOGGLE, weight = 0.96f, isActionStyle = true),
+            if (isPhone) {
+                KeySpec("(", weight = 0.90f, isActionStyle = true, popupVariants = listOf(")", "،", ","), showCornerHint = false)
+            } else {
+                KeySpec(digitToggleLabel, action = KeyAction.NUMPAD_DIGITS_TOGGLE, weight = 0.90f, isActionStyle = true)
+            },
             dKey("0", "٠"),
             KeySpec(
-                label = if (isPhone) "#" else if (language == KeyboardLanguage.ARABIC) "مسافة" else "Space",
-                output = if (isPhone) "#" else " ",
+                label = if (language == KeyboardLanguage.ARABIC) "مسافة" else "Space",
+                output = " ",
+                weight = 1.0f,
                 isActionStyle = true
             ),
             KeySpec(
                 label = imeAction.labelAr,
                 output = "\n",
                 action = KeyAction.ENTER,
+                weight = 1.12f,
                 isAccent = true,
                 isActionStyle = true
             )

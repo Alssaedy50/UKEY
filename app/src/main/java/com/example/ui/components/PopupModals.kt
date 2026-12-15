@@ -1104,10 +1104,11 @@ fun SettingsPopupSheet(
                 // الخياران الاختياريان للحافظة الخاصة (بتحكم كامل للمستخدم)
                 SettingChipGroup(title = "مسح تلقائي اختياري لحافظة الكيبورد (غير المثبتة)") {
                     listOf(
-                        0 to "إيقاف (دائم)",
                         15 to "15 دقيقة",
+                        30 to "30 دقيقة",
                         60 to "ساعة",
-                        1440 to "24 ساعة"
+                        1440 to "24 ساعة",
+                        0 to "إيقاف (دائم)"
                     ).forEach { (mins, label) ->
                         FilterChip(
                             selected = settings.optionalClipboardAutoDeleteMinutes == mins,

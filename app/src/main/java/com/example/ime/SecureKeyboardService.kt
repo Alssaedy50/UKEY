@@ -145,7 +145,8 @@ class SecureKeyboardService : InputMethodService() {
     private var recentCopiedAtMs: Long = 0L
     private var lastSeenClipSignature: String = ""
     private var recentClipDismissed: Boolean = false
-    private val clipBannerTimeoutMs: Long = 90_000L
+    private var numpadArabicDigits: Boolean = false
+    private val clipBannerTimeoutMs: Long = 60_000L
     private val clipExpiryRunnable = Runnable {
         recentCopiedText = null
         recentTranslation = null
@@ -435,7 +436,7 @@ class SecureKeyboardService : InputMethodService() {
         recentClipDismissed = false
         if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
             serviceScope.launch(Dispatchers.IO) {
-                PrivateClipboardRepository.savePlainClip(applicationContext, text)
+                PrivateClipboardRepository.savePlainClip(applicationContext, text, settings.optionalClipboardAutoDeleteMinutes)
             }
         }
         mainHandler.removeCallbacks(clipExpiryRunnable)
@@ -1297,60 +1298,112 @@ class SecureKeyboardService : InputMethodService() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
 
+        val autoDeleteMins = settings.optionalClipboardAutoDeleteMinutes
+        val nowMs = System.currentTimeMillis()
+
+        fun makeMiniClipIcon(symbol: String, highlighted: Boolean, onClick: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = symbol
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                setTextColor(if (highlighted) activeTheme.onAccentArgb else activeTheme.keyTextArgb)
+                gravity = Gravity.CENTER
+                background = roundedRect(
+                    if (highlighted) activeTheme.accentArgb else activeTheme.actionKeyBgArgb,
+                    dp(6).toFloat(),
+                    if (highlighted) activeTheme.accentArgb else activeTheme.keyBorderArgb
+                )
+                layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+                    marginStart = dp(2)
+                }
+                setOnClickListener {
+                    performKeyHaptic(it)
+                    onClick()
+                }
+            }
+        }
+
         clips.forEach { clip ->
             val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = roundedRect(activeTheme.keyBgArgb, dp(10).toFloat(), activeTheme.keyBorderArgb)
-                setPadding(dp(8), dp(6), dp(8), dp(6))
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                background = roundedRect(activeTheme.keyBgArgb, dp(8).toFloat(), activeTheme.keyBorderArgb)
+                setPadding(dp(6), dp(4), dp(6), dp(4))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(5) }
+                ).apply { bottomMargin = dp(3) }
             }
 
-            // النص (الضغط عليه يلصقه فوراً)
-            val textView = TextView(this).apply {
-                text = clip.content
-                setTextColor(activeTheme.keyTextArgb)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-                typeface = resolveActiveTypeface()
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
+            // عمود النص المصغّر مع مؤشر الوقت المتبقي للنصوص غير المثبّتة (الضغط عليه يلصقه فوراً)
+            val textCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(4)
+                }
                 setOnClickListener {
                     performKeyHaptic(it)
                     currentInputConnection?.commitText(clip.content, 1)
+                    recentClipDismissed = true
+                    recentCopiedText = null
+                    recentTranslation = null
+                    mainHandler.removeCallbacks(clipExpiryRunnable)
                     clearTransientInlineState()
                     rebuildKeyboardUi()
                 }
             }
-            card.addView(textView)
 
-            // أزرار صغيرة بأيقونات فقط (عرض/تعديل • تثبيت • قفل/نقل • حذف)
+            val textView = TextView(this).apply {
+                text = clip.content
+                setTextColor(activeTheme.keyTextArgb)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                typeface = resolveActiveTypeface()
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            textCol.addView(textView)
+
+            if (!clip.isPinned && autoDeleteMins > 0 && clip.createdAtMillis > 0L) {
+                val expiresAt = clip.createdAtMillis + autoDeleteMins * 60_000L
+                val remMins = ((expiresAt - nowMs) / 60_000L).coerceAtLeast(1L)
+                val timerText = if (remMins >= 60L) "⏱ ${remMins / 60L}س" else "⏱ ${remMins}د"
+                val metaView = TextView(this).apply {
+                    text = timerText
+                    setTextColor(activeTheme.secondaryTextArgb)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
+                    typeface = resolveActiveTypeface()
+                }
+                textCol.addView(metaView)
+            }
+            card.addView(textCol)
+
+            // أزرار مصغّرة جداً في نفس السطر لتوفير أكبر مساحة ممكنة
             val actionsRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.END
+                gravity = Gravity.CENTER_VERTICAL
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(4) }
+                )
             }
 
-            actionsRow.addView(createToolbarChip("✏️", highlighted = false) {
+            actionsRow.addView(makeMiniClipIcon("✏️", highlighted = false) {
                 viewingClip = clip
                 viewingClipEncryptedTab = isEncTab
                 zeroStringBuilder(inlineInputBuffer)
                 inlineInputBuffer.append(clip.content)
                 rebuildKeyboardUi()
             })
-            actionsRow.addView(createToolbarChip("📌", highlighted = clip.isPinned) {
+            actionsRow.addView(makeMiniClipIcon("📌", highlighted = clip.isPinned) {
                 PrivateClipboardRepository.togglePin(applicationContext, clip.id, isEncTab)
                 buildInlinePanel()
             })
-            actionsRow.addView(createToolbarChip(if (isEncTab) "🔓" else "🔒", highlighted = false) {
+            actionsRow.addView(makeMiniClipIcon(if (isEncTab) "🔓" else "🔒", highlighted = false) {
                 PrivateClipboardRepository.moveClipBetweenTabs(applicationContext, clip.id, isEncTab)
                 buildInlinePanel()
             })
-            actionsRow.addView(createToolbarChip("🗑️", highlighted = false) {
+            actionsRow.addView(makeMiniClipIcon("🗑️", highlighted = false) {
                 PrivateClipboardRepository.deleteClip(applicationContext, clip.id, isEncTab)
                 buildInlinePanel()
             })
@@ -2391,7 +2444,8 @@ class SecureKeyboardService : InputMethodService() {
             arabicStyleMode = arabicStyleMode,
             arabicLayoutPreset = ArabicLayoutPreset.fromId(settings.arabicLayoutId),
             cornerHintMode = settings.cornerHintMode,
-            showArabicDiacriticsKey = settings.showArabicDiacriticsKey
+            showArabicDiacriticsKey = settings.showArabicDiacriticsKey,
+            numpadArabicDigits = numpadArabicDigits
         )
 
         val baseH = currentKeyHeightDp()
@@ -2796,7 +2850,8 @@ class SecureKeyboardService : InputMethodService() {
                     prefix = prefix,
                     previousWord = prevWord,
                     previousWord2 = prevWord2,
-                    limit = 3
+                    limit = 3,
+                    arabicLayoutId = settings.arabicLayoutId
                 )
                 prefix to list
             }
@@ -2877,6 +2932,11 @@ class SecureKeyboardService : InputMethodService() {
                 }
                 isShifted = false
                 isCapsLocked = false
+                buildKeyRows()
+            }
+
+            KeyAction.NUMPAD_DIGITS_TOGGLE -> {
+                numpadArabicDigits = !numpadArabicDigits
                 buildKeyRows()
             }
         }

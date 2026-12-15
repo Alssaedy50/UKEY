@@ -77,12 +77,16 @@ object PrivateClipboardRepository {
         }
     }
 
-    fun savePlainClip(context: Context, text: String): Boolean {
+    fun savePlainClip(context: Context, text: String, optionalAutoDeleteMinutes: Int = 60): Boolean {
         val clean = text.trim()
         if (clean.isEmpty() || !KeystoreCryptoBox.isDeviceUnlocked(context)) return false
         synchronized(lock) {
-            val list = readPlainLocked(context).toMutableList()
-            if (list.any { it.content == clean }) return true
+            val list = pruneOptionalExpired(readPlainLocked(context), optionalAutoDeleteMinutes).toMutableList()
+            if (list.any { it.content == clean }) {
+                writePlainLocked(context, list)
+                _plainClips.value = sortClips(list)
+                return true
+            }
             list.add(
                 0,
                 ClipboardClip(

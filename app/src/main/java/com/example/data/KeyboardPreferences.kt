@@ -34,7 +34,7 @@ data class KeyboardSettings(
     val keyHeightPreset: KeyHeightPreset = KeyHeightPreset.STANDARD,
     val screenShieldEnabled: Boolean = true,
     val defaultArmorMode: CipherArmorMode = CipherArmorMode.STANDARD,
-    val optionalClipboardAutoDeleteMinutes: Int = 0,
+    val optionalClipboardAutoDeleteMinutes: Int = 60,
     val clearSystemClipboardAfterEncryptedSave: Boolean = false,
     val soundEnabled: Boolean = false,
     val soundStyleId: String = "mechanical",
@@ -120,7 +120,7 @@ class KeyboardPreferencesRepository(context: Context) {
             defaultArmorMode = CipherArmorMode.entries.firstOrNull {
                 it.id == prefs[Keys.ARMOR_MODE]
             } ?: CipherArmorMode.STANDARD,
-            optionalClipboardAutoDeleteMinutes = prefs[Keys.OPTIONAL_CLIP_AUTO_DELETE_MIN] ?: 0,
+            optionalClipboardAutoDeleteMinutes = prefs[Keys.OPTIONAL_CLIP_AUTO_DELETE_MIN] ?: 60,
             clearSystemClipboardAfterEncryptedSave = prefs[Keys.CLEAR_SYS_CLIP_AFTER_ENC_SAVE] ?: false,
             soundEnabled = prefs[Keys.SOUND_ENABLED] ?: false,
             soundStyleId = prefs[Keys.SOUND_STYLE_ID] ?: "mechanical",

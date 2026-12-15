@@ -10,6 +10,11 @@ import java.nio.charset.StandardCharsets
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
+import java.util.zip.GZIPInputStream
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.min
 
 data class DictionaryStats(
     val baseWords: Int = 0,
@@ -28,25 +33,28 @@ data class PackImportResult(
 
 /**
  * محرك الذكاء الأوفلاين الموحّد لـ نُون (Noon):
- * - القاموس الأساسي (ukey_dict.txt) + الجمل الطبيعية (ukey_phrases.txt) + حزمة المصطلحات الطبية الاختيارية (noon_medical_pack.txt).
- * - دعم Trigram + Bigram + أولوية الأحدث (Recency) + تعلّم تلقائي مشفّر عبر Android Keystore.
- * - نظام اختصارات نصية تلقائية عند المسافة (مدمجة + طبية اختيارية + مخصصة من المستخدم).
- * - مستورد حزم موحّد (.txt UTF-8 أو لصق مباشر) بلا تكرار: السطر المحتوي على (=) اختصار، والسطور العادية تغذي القاموس، و(#) تعليق.
- * - حاسبة فورية داخل شريط الاقتراحات عند كتابة عملية حسابية تنتهي بـ (=).
+ * - القاموس الترددي المضغوط (noon_smart_dict.txt.gz: 45,000+ كلمة عربية و25,000 كلمة إنجليزية بالتكرار)
+ *   + القاموس الأساسي (ukey_dict.txt) + الجمل الطبيعية (ukey_phrases.txt) + الحزمة الطبية (noon_medical_pack.txt).
+ * - تصحيح إملائي ذكي بدون لصق إجباري: يعرض أقرب 3 كلمات مصححة حسب مواقع الحروف على لوحة المفاتيح
+ *   (SymSpell 1-delete index + Damerau-Levenshtein الموزونة مكانياً حسب إحداثيات الأزرار).
+ * - دعم Trigram + Bigram + أولوية الأحدث (Recency) + تعلّم مستمر مشفّر عبر Android Keystore.
+ * - نظام اختصارات نصية تلقائية عند المسافة + مستورد حزم موحّد + حاسبة فورية داخل شريط الاقتراحات.
  */
 object OfflineSuggestionEngine {
 
+    private const val ASSET_SMART_DICT_GZ = "noon_smart_dict.txt.gz"
     private const val ASSET_DICT = "ukey_dict.txt"
     private const val ASSET_PHRASES = "ukey_phrases.txt"
     private const val ASSET_MEDICAL_PACK = "noon_medical_pack.txt"
     private const val USER_FEED_FILE_V2 = "ukey_user_feed_v2.enc"
     private const val USER_FEED_FILE_V1 = "ukey_user_feed_v1.enc"
 
-    private const val MAX_USER_WORDS = 8000
-    private const val MAX_USER_BIGRAMS = 5000
-    private const val MAX_USER_TRIGRAMS = 5000
+    private const val MAX_USER_WORDS = 10000
+    private const val MAX_USER_BIGRAMS = 6000
+    private const val MAX_USER_TRIGRAMS = 6000
     private const val MAX_USER_SHORTCUTS = 500
-    private const val MIN_UNLISTED_WORD_FREQ = 3
+    private const val MIN_UNLISTED_WORD_FREQ = 2
+    private const val SYMSPELL_INDEX_LIMIT = 45000
 
     val PACK_CREATOR_PROMPT: String = """
 أنشئ لي حزمة مصطلحات واختصارات مخصصة للوحة مفاتيح «نُون» بصيغة نص عادي (UTF-8) جاهزة للحفظ كملف .txt أو للصق المباشر، وفق القواعد التالية بدقة:
@@ -68,6 +76,69 @@ object OfflineSuggestionEngine {
         "تمم" to "تم الاستلام، شكراً لك"
     )
 
+    // خرائط إحداثيات المفاتيح لحساب القرب المكاني عند الخطأ في النقر على حرف مجاور
+    private val arabicGboardCoords: Map<Char, Pair<Float, Float>> = buildCoordMap(
+        listOf(
+            "ضصثقفغعهخحج" to 0.0f,
+            "شسيبلاتنمكط" to 0.0f,
+            "ذدظزوةىرء" to 0.6f
+        ),
+        extras = mapOf(
+            'أ' to Pair(1f, 5f), 'إ' to Pair(1f, 5f), 'آ' to Pair(1f, 5f), 'ٱ' to Pair(1f, 5f),
+            'ئ' to Pair(1f, 2f), 'ؤ' to Pair(2f, 4.6f)
+        )
+    )
+
+    private val arabicSamsungCoords: Map<Char, Pair<Float, Float>> = buildCoordMap(
+        listOf(
+            "ضصثقفغعهخحج" to 0.0f,
+            "شسيبلاتنمكط" to 0.0f,
+            "ءرىةوزظذد" to 0.6f
+        ),
+        extras = mapOf(
+            'أ' to Pair(1f, 5f), 'إ' to Pair(1f, 5f), 'آ' to Pair(1f, 5f), 'ٱ' to Pair(1f, 5f),
+            'ئ' to Pair(1f, 2f), 'ؤ' to Pair(2f, 4.6f)
+        )
+    )
+
+    private val englishQwertyCoords: Map<Char, Pair<Float, Float>> = buildCoordMap(
+        listOf(
+            "qwertyuiop" to 0.0f,
+            "asdfghjkl" to 0.5f,
+            "zxcvbnm" to 1.4f
+        )
+    )
+
+    // أزواج الحروف المتشابهة رسماً أو نطقاً في العربية (تكلفة تصحيح منخفضة جداً)
+    private val arabicConfusablePairs: Set<Int> = buildSet {
+        val pairs = listOf(
+            'ض' to 'ص', 'ت' to 'ث', 'ت' to 'ن', 'ب' to 'ت', 'ب' to 'ي', 'ب' to 'ن',
+            'ج' to 'ح', 'ح' to 'خ', 'ج' to 'خ', 'د' to 'ذ', 'ر' to 'ز',
+            'س' to 'ش', 'ط' to 'ظ', 'ع' to 'غ', 'ف' to 'ق', 'ه' to 'ة', 'ي' to 'ى',
+            'ي' to 'ح', 'ي' to 'ت', 'ح' to 'ع'
+        )
+        for ((a, b) in pairs) {
+            add(charPairKey(a, b))
+            add(charPairKey(b, a))
+        }
+    }
+
+    private fun charPairKey(a: Char, b: Char): Int = (a.code shl 16) or b.code
+
+    private fun buildCoordMap(
+        rows: List<Pair<String, Float>>,
+        extras: Map<Char, Pair<Float, Float>> = emptyMap()
+    ): Map<Char, Pair<Float, Float>> {
+        val map = HashMap<Char, Pair<Float, Float>>(48)
+        rows.forEachIndexed { rIdx, (chars, xOffset) ->
+            chars.forEachIndexed { cIdx, ch ->
+                map[ch] = Pair(rIdx.toFloat(), cIdx.toFloat() + xOffset)
+            }
+        }
+        map.putAll(extras)
+        return map
+    }
+
     private val lock = Any()
     private var baseLoaded = false
     private var medicalLoaded = false
@@ -76,16 +147,19 @@ object OfflineSuggestionEngine {
     private var recencyClock: Long = 1L
     private var liveLearnDirtyCount = 0
 
-    private val baseWords = ArrayList<String>(5200)
-    private val baseNormalized = ArrayList<String>(5200)
-    private val baseWordSet = HashSet<String>(6200)
+    private val baseWords = ArrayList<String>(72000)
+    private val baseNormalized = ArrayList<String>(72000)
+    private val baseFreqs = ArrayList<Int>(72000)
+    private val baseWordSet = HashSet<String>(80000)
+    private val baseNormToIndex = HashMap<String, Int>(72000)
+    private val deleteIndex = HashMap<String, MutableList<Int>>(160000)
     private val baseBigrams = HashMap<String, LinkedHashMap<String, Int>>()
     private val baseTrigrams = HashMap<String, LinkedHashMap<String, Int>>()
     private var baseLinkCount = 0
 
-    private val medicalWords = ArrayList<String>(500)
-    private val medicalNormalized = ArrayList<String>(500)
-    private val medicalWordSet = HashSet<String>(600)
+    private val medicalWords = ArrayList<String>(900)
+    private val medicalNormalized = ArrayList<String>(900)
+    private val medicalWordSet = HashSet<String>(1000)
     private val medicalShortcuts = LinkedHashMap<String, String>()
 
     private val userWordFreq = LinkedHashMap<String, Int>()
@@ -98,6 +172,7 @@ object OfflineSuggestionEngine {
     fun ensureLoaded(context: Context) {
         synchronized(lock) {
             if (!baseLoaded) {
+                loadSmartDictionaryLocked(context)
                 loadBaseDictionaryLocked(context)
                 loadBasePhrasesLocked(context)
                 baseLoaded = true
@@ -120,15 +195,76 @@ object OfflineSuggestionEngine {
         }
     }
 
+    private fun registerBaseWordLocked(word: String, freq: Int, indexForFuzzy: Boolean) {
+        if (word.length < 2) return
+        if (!baseWordSet.add(word)) return
+        val norm = normalize(word)
+        if (norm.length < 2) return
+        val idx = baseWords.size
+        baseWords.add(word)
+        baseNormalized.add(norm)
+        baseFreqs.add(freq.coerceAtLeast(1))
+        val prevIdx = baseNormToIndex[norm]
+        if (prevIdx == null || freq > baseFreqs[prevIdx]) {
+            baseNormToIndex[norm] = idx
+        }
+        if (indexForFuzzy && norm.length in 3..18 && idx < SYMSPELL_INDEX_LIMIT) {
+            indexDeletesLocked(norm, idx)
+        }
+    }
+
+    private fun indexDeletesLocked(norm: String, wordIdx: Int) {
+        val len = norm.length
+        val sb = StringBuilder(len - 1)
+        for (i in 0 until len) {
+            sb.setLength(0)
+            sb.append(norm, 0, i)
+            sb.append(norm, i + 1, len)
+            val del = sb.toString()
+            val bucket = deleteIndex.getOrPut(del) { ArrayList(2) }
+            if (bucket.size < 14 && (bucket.isEmpty() || bucket.last() != wordIdx)) {
+                bucket.add(wordIdx)
+            }
+        }
+    }
+
+    private fun loadSmartDictionaryLocked(context: Context) {
+        runCatching {
+            context.assets.open(ASSET_SMART_DICT_GZ).use { raw ->
+                GZIPInputStream(raw).use { gz ->
+                    BufferedReader(InputStreamReader(gz, StandardCharsets.UTF_8)).useLines { lines ->
+                        var arIndexed = 0
+                        var enIndexed = 0
+                        lines.forEach { rawLine ->
+                            val tab = rawLine.indexOf('\t')
+                            if (tab <= 0) return@forEach
+                            val w = rawLine.substring(0, tab).trim()
+                            val f = rawLine.substring(tab + 1).trim().toIntOrNull() ?: 1
+                            val isAr = w.isNotEmpty() && w[0] in '\u0600'..'\u06FF'
+                            val shouldIndex = if (isAr) {
+                                arIndexed < 35000
+                            } else {
+                                enIndexed < 10000
+                            }
+                            if (shouldIndex) {
+                                if (isAr) arIndexed++ else enIndexed++
+                            }
+                            registerBaseWordLocked(w, f, indexForFuzzy = shouldIndex)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun loadBaseDictionaryLocked(context: Context) {
         runCatching {
             context.assets.open(ASSET_DICT).use { stream ->
                 BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).useLines { lines ->
                     lines.forEach { raw ->
                         val w = raw.trim()
-                        if (w.length >= 2 && baseWordSet.add(w)) {
-                            baseWords.add(w)
-                            baseNormalized.add(normalize(w))
+                        if (w.length >= 2) {
+                            registerBaseWordLocked(w, freq = 120, indexForFuzzy = true)
                         }
                     }
                 }
@@ -147,10 +283,7 @@ object OfflineSuggestionEngine {
                         var prev1: String? = null
                         for (tok in tokens) {
                             if (tok.length in 2..36 && !looksLikeSecret(tok)) {
-                                if (baseWordSet.add(tok)) {
-                                    baseWords.add(tok)
-                                    baseNormalized.add(normalize(tok))
-                                }
+                                registerBaseWordLocked(tok, freq = 400, indexForFuzzy = true)
                                 if (prev1 != null) {
                                     val np1 = normalize(prev1)
                                     val bMap = baseBigrams.getOrPut(np1) { LinkedHashMap() }
@@ -257,12 +390,6 @@ object OfflineSuggestionEngine {
         }
     }
 
-    /**
-     * مستورد الحزم الموحّد (.txt أو لصق مباشر):
-     * - يتجاهل الأسطر الفارغة والأسطر التي تبدأ بـ #
-     * - السطر المحتوي على (=) يُسجّل كاختصار تلقائي بدون تكرار
-     * - باقي الأسطر تغذي القاموس والروابط (Trigram + Bigram) بدون تكرار
-     */
     fun importPackText(context: Context, rawText: String): PackImportResult {
         if (!KeystoreCryptoBox.isDeviceUnlocked(context)) return PackImportResult(0, 0, 0)
         ensureLoaded(context)
@@ -341,7 +468,7 @@ object OfflineSuggestionEngine {
             if (p1 != null) recordUserBigramLocked(p1, clean)
             if (p2 != null && p1 != null) recordUserTrigramLocked(p2, p1, clean)
             liveLearnDirtyCount++
-            if (liveLearnDirtyCount >= 12) {
+            if (liveLearnDirtyCount >= 6) {
                 liveLearnDirtyCount = 0
                 saveUserFeedLocked(context)
             }
@@ -459,7 +586,7 @@ object OfflineSuggestionEngine {
         val norm = normalize(word)
         if (norm.isEmpty() || norm in blockedUserWords) return false
         if (!fromUserLayer) return true
-        if (norm in baseWordSet || norm in medicalWordSet) return true
+        if (norm in baseNormToIndex || word in medicalWordSet) return true
         return (userWordFreq[word] ?: 0) >= MIN_UNLISTED_WORD_FREQ
     }
 
@@ -468,7 +595,8 @@ object OfflineSuggestionEngine {
         prefix: String,
         previousWord: String?,
         previousWord2: String? = null,
-        limit: Int = 3
+        limit: Int = 3,
+        arabicLayoutId: String = "gboard"
     ): List<String> {
         ensureLoaded(context)
         val cleanPrefix = prefix.trim()
@@ -503,6 +631,7 @@ object OfflineSuggestionEngine {
             val normPrefix = normalize(cleanPrefix)
             if (normPrefix.isEmpty()) return results.toList()
 
+            // 1. تطابق سياقي (Trigram ثم Bigram) يبدأ بنفس البادئة
             if (triKey != null && results.size < limit) {
                 addRankedPrefixEntries(userTrigrams[triKey], normPrefix, results, limit, useRecency = true)
                 if (results.size < limit) {
@@ -516,6 +645,7 @@ object OfflineSuggestionEngine {
                 }
             }
 
+            // 2. كلمات المستخدم المتعلّمة
             if (results.size < limit) {
                 userWordFreq.entries
                     .asSequence()
@@ -532,6 +662,7 @@ object OfflineSuggestionEngine {
                     }
             }
 
+            // 3. الحزمة الطبية الاختيارية
             if (medicalEnabled && results.size < limit) {
                 for (i in medicalWords.indices) {
                     if (medicalNormalized[i].startsWith(normPrefix) && medicalNormalized[i] !in blockedUserWords) {
@@ -541,16 +672,219 @@ object OfflineSuggestionEngine {
                 }
             }
 
+            // 4. القاموس الترددي العام (مرتب مسبقاً من الأكثر شيوعاً إلى الأقل)
             if (results.size < limit) {
-                for (i in baseWords.indices) {
-                    if (baseNormalized[i].startsWith(normPrefix) && baseNormalized[i] !in blockedUserWords) {
-                        results.add(baseWords[i])
-                        if (results.size >= limit) break
+                // أولوية للمطابقة التامة
+                baseNormToIndex[normPrefix]?.let { exactIdx ->
+                    if (normPrefix !in blockedUserWords) {
+                        results.add(baseWords[exactIdx])
                     }
+                }
+                if (results.size < limit) {
+                    for (i in baseWords.indices) {
+                        if (baseNormalized[i].startsWith(normPrefix) && baseNormalized[i] !in blockedUserWords) {
+                            results.add(baseWords[i])
+                            if (results.size >= limit) break
+                        }
+                    }
+                }
+            }
+
+            // 5. التصحيح الإملائي الذكي الموزون بمواقع الحروف (بدون لصق إجباري):
+            //    يُفعّل تلقائياً عندما لا تكمل البادئة 3 اقتراحات (مثلاً عند كتابة كلمة بها خطأ مثل «البحانات»)
+            if (results.size < limit && normPrefix.length in 3..18) {
+                val fuzzyMatches = findKeyboardProximityCorrectionsLocked(
+                    rawQuery = cleanPrefix,
+                    normQuery = normPrefix,
+                    normPrev1 = normPrev1,
+                    triKey = triKey,
+                    arabicLayoutId = arabicLayoutId,
+                    exclude = results,
+                    needed = limit - results.size
+                )
+                for (w in fuzzyMatches) {
+                    results.add(w)
+                    if (results.size >= limit) break
                 }
             }
         }
         return results.toList()
+    }
+
+    private data class ScoredCandidate(val word: String, val score: Double)
+
+    private fun findKeyboardProximityCorrectionsLocked(
+        rawQuery: String,
+        normQuery: String,
+        normPrev1: String?,
+        triKey: String?,
+        arabicLayoutId: String,
+        exclude: Set<String>,
+        needed: Int
+    ): List<String> {
+        if (needed <= 0) return emptyList()
+        val isArabic = normQuery[0] in '\u0600'..'\u06FF'
+        val coords = when {
+            !isArabic -> englishQwertyCoords
+            arabicLayoutId == "samsung" -> arabicSamsungCoords
+            else -> arabicGboardCoords
+        }
+
+        val candidateIndices = LinkedHashSet<Int>(48)
+
+        // (أ) الكلمة بدون حذف تطابق حذفاً أحادياً لكلمة في القاموس (نقص حرف في الكتابة)
+        deleteIndex[normQuery]?.forEach { candidateIndices.add(it) }
+
+        // (ب) حذف حرف واحد من الكلمة المكتوبة:
+        //     - يطابق كلمة تامة في القاموس (حرف زائد في الكتابة)
+        //     - يطابق حذفاً أحادياً في القاموس (استبدال حرف خاطئ بحرف مجاور مثل البحانات -> البيانات)
+        val qLen = normQuery.length
+        val sb = StringBuilder(qLen - 1)
+        for (i in 0 until qLen) {
+            sb.setLength(0)
+            sb.append(normQuery, 0, i)
+            sb.append(normQuery, i + 1, qLen)
+            val del = sb.toString()
+            baseNormToIndex[del]?.let { candidateIndices.add(it) }
+            deleteIndex[del]?.forEach { candidateIndices.add(it) }
+        }
+
+        // (ج) تبديل حرفين متجاورين (Transposition مثل البيناات -> البيانات)
+        val chars = normQuery.toCharArray()
+        for (i in 0 until qLen - 1) {
+            val tmp = chars[i]
+            chars[i] = chars[i + 1]
+            chars[i + 1] = tmp
+            val swapped = String(chars)
+            baseNormToIndex[swapped]?.let { candidateIndices.add(it) }
+            chars[i + 1] = chars[i]
+            chars[i] = tmp
+        }
+
+        val scored = ArrayList<ScoredCandidate>(candidateIndices.size + 8)
+        val seenNorms = HashSet<String>(candidateIndices.size + 8)
+        val maxAllowedDist = if (qLen <= 4) 1.35 else 1.85
+
+        val userBg = normPrev1?.let { userBigrams[it] }
+        val baseBg = normPrev1?.let { baseBigrams[it] }
+        val userTg = triKey?.let { userTrigrams[it] }
+        val baseTg = triKey?.let { baseTrigrams[it] }
+
+        fun evaluateCandidate(word: String, normCand: String, baseFreq: Int, userFreq: Int) {
+            if (word in exclude || normCand in blockedUserWords || !seenNorms.add(normCand)) return
+            if (abs(normCand.length - qLen) > 2) return
+            val dist = weightedKeyboardDistance(rawQuery, word, normQuery, normCand, coords, isArabic)
+            if (dist > maxAllowedDist) return
+
+            val freqScore = ln((baseFreq + userFreq * 80 + 1).toDouble()) * 0.42
+            val contextBoost =
+                (if ((userTg?.get(word) ?: 0) > 0) 2.2 else 0.0) +
+                (if ((baseTg?.get(word) ?: 0) > 0) 1.4 else 0.0) +
+                (if ((userBg?.get(word) ?: 0) > 0) 1.2 else 0.0) +
+                (if ((baseBg?.get(word) ?: 0) > 0) 0.7 else 0.0)
+            val samePrefixBonus = if (normCand.firstOrNull() == normQuery.firstOrNull()) 0.35 else 0.0
+            val sameLengthBonus = if (normCand.length == qLen) 0.25 else 0.0
+
+            val total = -(dist * 3.6) + freqScore + contextBoost + samePrefixBonus + sameLengthBonus
+            scored.add(ScoredCandidate(word, total))
+        }
+
+        // تقييم مرشحي القاموس العام
+        for (idx in candidateIndices) {
+            val w = baseWords[idx]
+            val n = baseNormalized[idx]
+            val f = baseFreqs[idx]
+            val uf = userWordFreq[w] ?: 0
+            evaluateCandidate(w, n, f, uf)
+        }
+
+        // تقييم كلمات المستخدم المتعلمة (فحص سريع ضمن فرق طول <= 1)
+        for ((uw, uf) in userWordFreq) {
+            if (!isEligibleSuggestionLocked(uw, fromUserLayer = true)) continue
+            val un = normalize(uw)
+            if (abs(un.length - qLen) <= 1) {
+                evaluateCandidate(uw, un, 80, uf)
+            }
+        }
+
+        scored.sortByDescending { it.score }
+        return scored.take(needed).map { it.word }
+    }
+
+    /**
+     * مسافة Damerau-Levenshtein الموزونة بمواقع الحروف على لوحة المفاتيح:
+     * - استبدال حرف بحرف مجاور على الكيبورد يأخذ تكلفة منخفضة جداً (0.38)
+     * - الحروف المتشابهة في العربية تأخذ تكلفة منخفضة (0.45)
+     * - تبديل حرفين متجاورين يأخذ تكلفة (0.55)
+     * - الحذف/الإضافة تأخذ (0.85)
+     */
+    private fun weightedKeyboardDistance(
+        rawA: String,
+        rawB: String,
+        a: String,
+        b: String,
+        coords: Map<Char, Pair<Float, Float>>,
+        isArabic: Boolean
+    ): Double {
+        val m = a.length
+        val n = b.length
+        val dp = Array(m + 1) { DoubleArray(n + 1) }
+        for (i in 0..m) dp[i][0] = i * 0.85
+        for (j in 0..n) dp[0][j] = j * 0.85
+
+        for (i in 1..m) {
+            val ca = a[i - 1]
+            val rca = if (i - 1 < rawA.length) rawA[i - 1] else ca
+            for (j in 1..n) {
+                val cb = b[j - 1]
+                val rcb = if (j - 1 < rawB.length) rawB[j - 1] else cb
+                val subCost = if (ca == cb) {
+                    0.0
+                } else {
+                    substitutionCost(rca, rcb, ca, cb, coords, isArabic)
+                }
+
+                var best = min(
+                    dp[i - 1][j] + 0.85,          // حذف
+                    min(
+                        dp[i][j - 1] + 0.85,      // إضافة
+                        dp[i - 1][j - 1] + subCost // استبدال
+                    )
+                )
+                if (i > 1 && j > 1 && ca == b[j - 2] && a[i - 2] == cb) {
+                    best = min(best, dp[i - 2][j - 2] + 0.55) // تبديل حرفين متجاورين
+                }
+                dp[i][j] = best
+            }
+        }
+        return dp[m][n]
+    }
+
+    private fun substitutionCost(
+        rawA: Char,
+        rawB: Char,
+        normA: Char,
+        normB: Char,
+        coords: Map<Char, Pair<Float, Float>>,
+        isArabic: Boolean
+    ): Double {
+        val pa = coords[rawA] ?: coords[normA]
+        val pb = coords[rawB] ?: coords[normB]
+        val keyCost = if (pa != null && pb != null) {
+            val d = hypot((pa.first - pb.first).toDouble(), (pa.second - pb.second).toDouble())
+            when {
+                d <= 1.15 -> 0.35
+                d <= 1.55 -> 0.48
+                d <= 2.25 -> 0.72
+                else -> 1.0
+            }
+        } else {
+            1.0
+        }
+        if (isArabic && charPairKey(normA, normB) in arabicConfusablePairs) {
+            return min(keyCost, 0.45)
+        }
+        return keyCost
     }
 
     /**
@@ -609,38 +943,38 @@ object OfflineSuggestionEngine {
         private var pos = 0
 
         fun parse(): Double {
-            val v = parseExpression()
-            if (pos != s.length) throw IllegalArgumentException("Unexpected char")
+            val v = parseExpr()
+            if (pos != s.length) throw IllegalArgumentException("Unexpected trailing char")
             return v
         }
 
-        private fun parseExpression(): Double {
-            var x = parseTerm()
+        private fun parseExpr(): Double {
+            var v = parseTerm()
             while (pos < s.length) {
                 when (s[pos]) {
-                    '+' -> { pos++; x += parseTerm() }
-                    '-' -> { pos++; x -= parseTerm() }
-                    else -> return x
+                    '+' -> { pos++; v += parseTerm() }
+                    '-' -> { pos++; v -= parseTerm() }
+                    else -> break
                 }
             }
-            return x
+            return v
         }
 
         private fun parseTerm(): Double {
-            var x = parseFactor()
+            var v = parseFactor()
             while (pos < s.length) {
                 when (s[pos]) {
-                    '*' -> { pos++; x *= parseFactor() }
+                    '*' -> { pos++; v *= parseFactor() }
                     '/' -> {
                         pos++
                         val d = parseFactor()
-                        if (d == 0.0) throw ArithmeticException("Div0")
-                        x /= d
+                        if (d == 0.0) throw ArithmeticException("Division by zero")
+                        v /= d
                     }
-                    else -> return x
+                    else -> break
                 }
             }
-            return x
+            return v
         }
 
         private fun parseFactor(): Double {
@@ -648,14 +982,13 @@ object OfflineSuggestionEngine {
             if (pos < s.length && s[pos] == '-') { pos++; return -parseFactor() }
             if (pos < s.length && s[pos] == '(') {
                 pos++
-                val v = parseExpression()
-                if (pos >= s.length || s[pos] != ')') throw IllegalArgumentException("Unclosed paren")
-                pos++
+                val v = parseExpr()
+                if (pos < s.length && s[pos] == ')') pos++
                 return v
             }
             val start = pos
             while (pos < s.length && (s[pos] in '0'..'9' || s[pos] == '.')) pos++
-            if (start == pos) throw IllegalArgumentException("Number expected")
+            if (start == pos) throw IllegalArgumentException("Expected number")
             return s.substring(start, pos).toDouble()
         }
     }
@@ -691,7 +1024,6 @@ object OfflineSuggestionEngine {
     ) {
         if (map.isNullOrEmpty() || out.size >= limit) return
         val filtered = map.entries.filter { (w, _) -> normalize(w).startsWith(normPrefix) }
-        if (filtered.isEmpty()) return
         val sorted = if (useRecency) {
             filtered.sortedWith(
                 compareByDescending<Map.Entry<String, Int>> { it.value }
