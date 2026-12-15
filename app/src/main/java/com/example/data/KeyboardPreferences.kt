@@ -16,6 +16,7 @@ import com.example.keyboard.KeyboardThemes
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.json.JSONObject
 
 private val Context.deviceProtectedSettingsStore: DataStore<Preferences> by preferencesDataStore(
     name = "shield_keyboard_direct_boot_prefs"
@@ -263,6 +264,79 @@ class KeyboardPreferencesRepository(context: Context) {
             it[Keys.CUSTOM_ACCENT_HEX] = ""
             it[Keys.CORNER_HINT_MODE] = "all"
             it[Keys.SHOW_ARABIC_DIACRITICS_KEY] = false
+        }
+    }
+
+    suspend fun exportSettingsJson(): JSONObject {
+        val s = currentSettings()
+        return JSONObject().apply {
+            put("themeId", s.themeId)
+            put("defaultLanguage", s.defaultLanguage.id)
+            put("showNumberRow", s.showNumberRow)
+            put("keyPopupPreview", s.keyPopupPreview)
+            put("hapticFeedback", s.hapticFeedback)
+            put("keyHeightPreset", s.keyHeightPreset.id)
+            put("screenShieldEnabled", s.screenShieldEnabled)
+            put("defaultArmorMode", s.defaultArmorMode.id)
+            put("optionalClipboardAutoDeleteMinutes", s.optionalClipboardAutoDeleteMinutes)
+            put("clearSystemClipboardAfterEncryptedSave", s.clearSystemClipboardAfterEncryptedSave)
+            put("soundEnabled", s.soundEnabled)
+            put("soundStyleId", s.soundStyleId)
+            put("keyShapeId", s.keyShapeId)
+            put("medicalPackEnabled", s.medicalPackEnabled)
+            put("suggestionsEnabled", s.suggestionsEnabled)
+            put("translatorEnabled", s.translatorEnabled)
+            put("keyboardFontId", s.keyboardFontId)
+            put("customKeyHeightDp", s.customKeyHeightDp)
+            put("arabicLayoutId", s.arabicLayoutId)
+            put("keyHorizontalGapDp", s.keyHorizontalGapDp)
+            put("keyVerticalGapDp", s.keyVerticalGapDp)
+            put("keyCornerRadiusDp", s.keyCornerRadiusDp)
+            put("keyBorderWidthDp", s.keyBorderWidthDp)
+            put("keyFontSizeSp", s.keyFontSizeSp)
+            put("customAccentHex", s.customAccentHex)
+            put("cornerHintMode", s.cornerHintMode)
+            put("showArabicDiacriticsKey", s.showArabicDiacriticsKey)
+        }
+    }
+
+    suspend fun importSettingsJson(obj: JSONObject) {
+        safeContext.deviceProtectedSettingsStore.edit { prefs ->
+            if (obj.has("themeId")) prefs[Keys.THEME_ID] = obj.optString("themeId", KeyboardThemes.OBSIDIAN_EMERALD.id)
+            if (obj.has("defaultLanguage")) prefs[Keys.DEFAULT_LANG] = KeyboardLanguage.fromId(obj.optString("defaultLanguage")).id
+            if (obj.has("showNumberRow")) prefs[Keys.SHOW_NUMBER_ROW] = obj.optBoolean("showNumberRow", true)
+            if (obj.has("keyPopupPreview")) prefs[Keys.KEY_POPUP] = obj.optBoolean("keyPopupPreview", true)
+            if (obj.has("hapticFeedback")) prefs[Keys.HAPTIC] = obj.optBoolean("hapticFeedback", true)
+            if (obj.has("keyHeightPreset")) prefs[Keys.KEY_HEIGHT] = KeyHeightPreset.fromId(obj.optString("keyHeightPreset")).id
+            if (obj.has("screenShieldEnabled")) prefs[Keys.SCREEN_SHIELD] = obj.optBoolean("screenShieldEnabled", true)
+            if (obj.has("defaultArmorMode")) {
+                val modeId = obj.optString("defaultArmorMode", CipherArmorMode.STANDARD.id)
+                val valid = CipherArmorMode.entries.firstOrNull { it.id == modeId } ?: CipherArmorMode.STANDARD
+                prefs[Keys.ARMOR_MODE] = valid.id
+            }
+            if (obj.has("optionalClipboardAutoDeleteMinutes")) {
+                prefs[Keys.OPTIONAL_CLIP_AUTO_DELETE_MIN] = obj.optInt("optionalClipboardAutoDeleteMinutes", 60)
+            }
+            if (obj.has("clearSystemClipboardAfterEncryptedSave")) {
+                prefs[Keys.CLEAR_SYS_CLIP_AFTER_ENC_SAVE] = obj.optBoolean("clearSystemClipboardAfterEncryptedSave", false)
+            }
+            if (obj.has("soundEnabled")) prefs[Keys.SOUND_ENABLED] = obj.optBoolean("soundEnabled", false)
+            if (obj.has("soundStyleId")) prefs[Keys.SOUND_STYLE_ID] = obj.optString("soundStyleId", "mechanical")
+            if (obj.has("keyShapeId")) prefs[Keys.KEY_SHAPE_ID] = obj.optString("keyShapeId", "classic")
+            if (obj.has("medicalPackEnabled")) prefs[Keys.MEDICAL_PACK_ENABLED] = obj.optBoolean("medicalPackEnabled", false)
+            if (obj.has("suggestionsEnabled")) prefs[Keys.SUGGESTIONS_ENABLED] = obj.optBoolean("suggestionsEnabled", true)
+            if (obj.has("translatorEnabled")) prefs[Keys.TRANSLATOR_ENABLED] = obj.optBoolean("translatorEnabled", true)
+            if (obj.has("keyboardFontId")) prefs[Keys.KEYBOARD_FONT_ID] = obj.optString("keyboardFontId", "cairo")
+            if (obj.has("customKeyHeightDp")) prefs[Keys.CUSTOM_KEY_HEIGHT_DP] = obj.optInt("customKeyHeightDp", 0)
+            if (obj.has("arabicLayoutId")) prefs[Keys.ARABIC_LAYOUT_ID] = obj.optString("arabicLayoutId", "gboard")
+            if (obj.has("keyHorizontalGapDp")) prefs[Keys.KEY_H_GAP_DP] = obj.optInt("keyHorizontalGapDp", 2).coerceIn(0, 6)
+            if (obj.has("keyVerticalGapDp")) prefs[Keys.KEY_V_GAP_DP] = obj.optInt("keyVerticalGapDp", 2).coerceIn(0, 6)
+            if (obj.has("keyCornerRadiusDp")) prefs[Keys.KEY_CORNER_RADIUS_DP] = obj.optInt("keyCornerRadiusDp", -1).coerceIn(-1, 22)
+            if (obj.has("keyBorderWidthDp")) prefs[Keys.KEY_BORDER_WIDTH_DP] = obj.optInt("keyBorderWidthDp", 1).coerceIn(0, 3)
+            if (obj.has("keyFontSizeSp")) prefs[Keys.KEY_FONT_SIZE_SP] = obj.optInt("keyFontSizeSp", 19).coerceIn(15, 24)
+            if (obj.has("customAccentHex")) prefs[Keys.CUSTOM_ACCENT_HEX] = obj.optString("customAccentHex", "")
+            if (obj.has("cornerHintMode")) prefs[Keys.CORNER_HINT_MODE] = obj.optString("cornerHintMode", "all")
+            if (obj.has("showArabicDiacriticsKey")) prefs[Keys.SHOW_ARABIC_DIACRITICS_KEY] = obj.optBoolean("showArabicDiacriticsKey", false)
         }
     }
 }

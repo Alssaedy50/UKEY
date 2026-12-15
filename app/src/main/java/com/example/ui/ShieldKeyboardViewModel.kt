@@ -10,6 +10,7 @@ import com.example.crypto.ExpiryOption
 import com.example.crypto.KeyVaultManager
 import com.example.crypto.KeyVaultSnapshot
 import com.example.crypto.LocalCryptoEngine
+import com.example.crypto.VaultBackupManager
 import com.example.crypto.VolatileSessionVault
 import com.example.data.ClipboardClip
 import com.example.data.OfflineSuggestionEngine
@@ -88,6 +89,10 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
     val encryptedClips: StateFlow<List<ClipboardClip>> = PrivateClipboardRepository.encryptedClips
     private val _userShortcuts = MutableStateFlow<Map<String, String>>(emptyMap())
     val userShortcuts: StateFlow<Map<String, String>> = _userShortcuts.asStateFlow()
+    private val _disabledShortcuts = MutableStateFlow<Set<String>>(emptySet())
+    val disabledShortcuts: StateFlow<Set<String>> = _disabledShortcuts.asStateFlow()
+    private val _medicalShortcuts = MutableStateFlow<Map<String, String>>(emptyMap())
+    val medicalShortcuts: StateFlow<Map<String, String>> = _medicalShortcuts.asStateFlow()
     val keyVaultSnapshot: StateFlow<KeyVaultSnapshot> = KeyVaultManager.snapshot
 
     private val _auditReport = MutableStateFlow(
@@ -143,6 +148,7 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
         PrivateClipboardRepository.refreshAll(ctx, settings.value.optionalClipboardAutoDeleteMinutes)
         PasswordVaultRepository.loadIfUnlocked(ctx)
         _userShortcuts.value = OfflineSuggestionEngine.getAllUserShortcuts(ctx)
+        _disabledShortcuts.value = OfflineSuggestionEngine.getDisabledShortcuts(ctx)
     }
 
     fun openPopup(popup: ActivePopup, prefillFromPlayground: Boolean = false) {
@@ -175,6 +181,12 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
 
             ActivePopup.SHORTCUTS -> {
                 _userShortcuts.value = OfflineSuggestionEngine.getAllUserShortcuts(ctx)
+                _disabledShortcuts.value = OfflineSuggestionEngine.getDisabledShortcuts(ctx)
+                if (_medicalShortcuts.value.isEmpty()) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        _medicalShortcuts.value = OfflineSuggestionEngine.getMedicalShortcuts(ctx)
+                    }
+                }
             }
             ActivePopup.AUDIT -> refreshStatus()
             else -> Unit
@@ -312,6 +324,7 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
         val ctx = getApplication<Application>().applicationContext
         if (OfflineSuggestionEngine.saveUserShortcut(ctx, trigger, expansion, previousTrigger)) {
             _userShortcuts.value = OfflineSuggestionEngine.getAllUserShortcuts(ctx)
+            _disabledShortcuts.value = OfflineSuggestionEngine.getDisabledShortcuts(ctx)
             _snackbarMessage.value = if (previousTrigger != null) "تم تحديث الاختصار بنجاح" else "تمت إضافة الاختصار بنجاح"
         } else {
             _snackbarMessage.value = "تعذر حفظ الاختصار — تأكد من إدخال الاختصار والنص بدون مسافات في الاختصار"
@@ -322,7 +335,48 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
         val ctx = getApplication<Application>().applicationContext
         OfflineSuggestionEngine.deleteUserShortcut(ctx, trigger)
         _userShortcuts.value = OfflineSuggestionEngine.getAllUserShortcuts(ctx)
+        _disabledShortcuts.value = OfflineSuggestionEngine.getDisabledShortcuts(ctx)
         _snackbarMessage.value = "تم حذف الاختصار"
+    }
+
+    fun toggleBuiltInShortcutDisabled(trigger: String) {
+        val ctx = getApplication<Application>().applicationContext
+        val clean = trigger.trim()
+        val lower = clean.lowercase()
+        val currentlyDisabled = clean in _disabledShortcuts.value || lower in _disabledShortcuts.value
+        OfflineSuggestionEngine.setBuiltInShortcutDisabled(ctx, clean, !currentlyDisabled)
+        _disabledShortcuts.value = OfflineSuggestionEngine.getDisabledShortcuts(ctx)
+        _snackbarMessage.value = if (!currentlyDisabled) "تم تعطيل الاختصار المدمج" else "تم إعادة تفعيل الاختصار المدمج"
+    }
+
+    suspend fun exportKeyboardDataJson(): String = withContext(Dispatchers.IO) {
+        val ctx = getApplication<Application>().applicationContext
+        val settingsJson = prefsRepo.exportSettingsJson()
+        VaultBackupManager.exportKeyboardDataBackup(ctx, settingsJson)
+    }
+
+    suspend fun importKeyboardDataJson(rawJson: String): String = withContext(Dispatchers.IO) {
+        val ctx = getApplication<Application>().applicationContext
+        val result = VaultBackupManager.importKeyboardDataBackup(ctx, rawJson)
+        result.fold(
+            onSuccess = { (summary, settingsObj) ->
+                if (settingsObj != null) {
+                    prefsRepo.importSettingsJson(settingsObj)
+                    val refreshed = prefsRepo.currentSettings()
+                    OfflineSuggestionEngine.setMedicalPackEnabled(ctx, refreshed.medicalPackEnabled)
+                }
+                PrivateClipboardRepository.refreshAll(ctx, prefsRepo.currentSettings().optionalClipboardAutoDeleteMinutes)
+                _userShortcuts.value = OfflineSuggestionEngine.getAllUserShortcuts(ctx)
+                _disabledShortcuts.value = OfflineSuggestionEngine.getDisabledShortcuts(ctx)
+                _snackbarMessage.value = summary
+                summary
+            },
+            onFailure = { err ->
+                val msg = err.message ?: "تعذر استيراد ملف بيانات الكيبورد"
+                _snackbarMessage.value = msg
+                msg
+            }
+        )
     }
 
     // --- مساحة التجربة الحية ---

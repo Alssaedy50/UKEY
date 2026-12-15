@@ -107,6 +107,8 @@ fun ShieldKeyboardMainScreen(
     val plainClips by viewModel.plainClips.collectAsStateWithLifecycle()
     val encryptedClips by viewModel.encryptedClips.collectAsStateWithLifecycle()
     val userShortcuts by viewModel.userShortcuts.collectAsStateWithLifecycle()
+    val disabledShortcuts by viewModel.disabledShortcuts.collectAsStateWithLifecycle()
+    val medicalShortcuts by viewModel.medicalShortcuts.collectAsStateWithLifecycle()
     val keyVault by viewModel.keyVaultSnapshot.collectAsStateWithLifecycle()
     val activePopup by viewModel.activePopup.collectAsStateWithLifecycle()
     val playgroundLang by viewModel.playgroundLanguage.collectAsStateWithLifecycle()
@@ -412,7 +414,9 @@ fun ShieldKeyboardMainScreen(
                         onMedicalPackChange = { viewModel.updateMedicalPackEnabled(it) },
                         onSuggestionsChange = { viewModel.updateSuggestionsEnabled(it) },
                         onTranslatorChange = { viewModel.updateTranslatorEnabled(it) },
-                        onScreenShieldChange = { viewModel.updateScreenShield(it) }
+                        onScreenShieldChange = { viewModel.updateScreenShield(it) },
+                        onExportKeyboardData = { viewModel.exportKeyboardDataJson() },
+                        onImportKeyboardData = { viewModel.importKeyboardDataJson(it) }
                     )
                 }
 
@@ -420,10 +424,13 @@ fun ShieldKeyboardMainScreen(
                     ShortcutsManagerBottomSheet(
                         userShortcuts = userShortcuts,
                         defaultShortcuts = remember { OfflineSuggestionEngine.getDefaultShortcuts() },
+                        medicalShortcuts = medicalShortcuts,
+                        disabledShortcuts = disabledShortcuts,
                         onSaveShortcut = { trig, exp, oldTrig ->
                             viewModel.saveUserShortcut(trig, exp, oldTrig)
                         },
                         onDeleteShortcut = { trig -> viewModel.deleteUserShortcut(trig) },
+                        onToggleBuiltInDisabled = { trig -> viewModel.toggleBuiltInShortcutDisabled(trig) },
                         onDismiss = { viewModel.dismissPopup() }
                     )
                 }

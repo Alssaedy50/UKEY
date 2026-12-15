@@ -1079,8 +1079,11 @@ fun PrivateClipboardBottomSheet(
 fun ShortcutsManagerBottomSheet(
     userShortcuts: Map<String, String>,
     defaultShortcuts: Map<String, String>,
+    medicalShortcuts: Map<String, String>,
+    disabledShortcuts: Set<String>,
     onSaveShortcut: (trigger: String, expansion: String, previousTrigger: String?) -> Unit,
     onDeleteShortcut: (trigger: String) -> Unit,
+    onToggleBuiltInDisabled: (trigger: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1089,7 +1092,9 @@ fun ShortcutsManagerBottomSheet(
     var editingOriginalTrigger by remember { mutableStateOf<String?>(null) }
     var filterTab by remember { mutableStateOf(0) } // 0 = الكل, 1 = عربي, 2 = English
     var searchQuery by remember { mutableStateOf("") }
-    var showDefaults by remember { mutableStateOf(false) }
+    var showDefaults by remember { mutableStateOf(true) }
+    var showMedical by remember { mutableStateOf(false) }
+    var medicalLimit by remember { mutableStateOf(40) }
 
     fun isArabicText(t: String): Boolean = t.any { it in '\u0600'..'\u06FF' }
 
@@ -1204,16 +1209,17 @@ fun ShortcutsManagerBottomSheet(
                     }
                 }
 
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("بحث في جميع الاختصارات (المخصصة والمدمجة والطبية)...") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp)
+                )
+
                 if (allList.isNotEmpty()) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("بحث في اختصاراتك...") },
-                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
-                    )
 
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         SegmentedButton(
@@ -1307,35 +1313,195 @@ fun ShortcutsManagerBottomSheet(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+                val filteredDefaults = remember(defaultShortcuts, searchQuery) {
+                    val q = searchQuery.trim()
+                    defaultShortcuts.entries.filter { (k, v) ->
+                        q.isEmpty() || k.contains(q, ignoreCase = true) || v.contains(q, ignoreCase = true)
+                    }
+                }
+
                 OutlinedButton(
                     onClick = { showDefaults = !showDefaults },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(if (showDefaults) "إخفاء الاختصارات المدمجة" else "عرض الاختصارات المدمجة (${defaultShortcuts.size})")
+                    Text(
+                        if (showDefaults) "إخفاء الاختصارات المدمجة اليومية (${filteredDefaults.size})"
+                        else "عرض الاختصارات المدمجة اليومية (${filteredDefaults.size})"
+                    )
                 }
 
                 AnimatedVisibility(visible = showDefaults) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        defaultShortcuts.forEach { (trig, exp) ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        filteredDefaults.forEach { (trig, exp) ->
+                            val isDisabled = trig in disabledShortcuts || trig.lowercase() in disabledShortcuts
+                            val isOverridden = userShortcuts.containsKey(trig) || userShortcuts.containsKey(trig.lowercase())
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDisabled) 0.25f else 0.45f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                             ) {
-                                Text(
-                                    text = trig,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = exp,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = trig,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isDisabled) MaterialTheme.colorScheme.onSurfaceVariant
+                                        else MaterialTheme.colorScheme.primary
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = exp,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (isDisabled || isOverridden) {
+                                            Text(
+                                                text = if (isOverridden) "معدّل في اختصاراتك" else "معطّل",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isOverridden) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            editingOriginalTrigger = null
+                                            triggerInput = trig
+                                            expansionInput = userShortcuts[trig] ?: exp
+                                        },
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Edit,
+                                            contentDescription = "تعديل الاختصار المدمج",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onToggleBuiltInDisabled(trig) },
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isDisabled) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                            contentDescription = if (isDisabled) "تفعيل" else "تعطيل",
+                                            tint = if (isDisabled) MaterialTheme.colorScheme.error
+                                            else MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val filteredMedical = remember(medicalShortcuts, searchQuery) {
+                    val q = searchQuery.trim()
+                    medicalShortcuts.entries.filter { (k, v) ->
+                        q.isEmpty() || k.contains(q, ignoreCase = true) || v.contains(q, ignoreCase = true)
+                    }
+                }
+
+                if (medicalShortcuts.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = { showMedical = !showMedical },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            if (showMedical) "إخفاء الاختصارات الطبية المدمجة (${filteredMedical.size})"
+                            else "عرض الاختصارات الطبية المدمجة (${filteredMedical.size})"
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showMedical) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val visibleMedical = filteredMedical.take(medicalLimit)
+                            visibleMedical.forEach { (trig, exp) ->
+                                val isDisabled = trig in disabledShortcuts || trig.lowercase() in disabledShortcuts
+                                val isOverridden = userShortcuts.containsKey(trig) || userShortcuts.containsKey(trig.lowercase())
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDisabled) 0.25f else 0.45f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = trig,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (isDisabled) MaterialTheme.colorScheme.onSurfaceVariant
+                                            else MaterialTheme.colorScheme.primary
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = exp,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (isDisabled || isOverridden) {
+                                                Text(
+                                                    text = if (isOverridden) "معدّل في اختصاراتك" else "معطّل",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (isOverridden) MaterialTheme.colorScheme.primary
+                                                    else MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                editingOriginalTrigger = null
+                                                triggerInput = trig
+                                                expansionInput = userShortcuts[trig] ?: exp
+                                            },
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Edit,
+                                                contentDescription = "تعديل الاختصار الطبي",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onToggleBuiltInDisabled(trig) },
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isDisabled) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                                contentDescription = if (isDisabled) "تفعيل" else "تعطيل",
+                                                tint = if (isDisabled) MaterialTheme.colorScheme.error
+                                                else MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (filteredMedical.size > medicalLimit) {
+                                OutlinedButton(
+                                    onClick = { medicalLimit += 60 },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("عرض المزيد (${filteredMedical.size - medicalLimit} متبقي)")
+                                }
                             }
                         }
                     }

@@ -170,6 +170,7 @@ object OfflineSuggestionEngine {
     private val userTrigrams = LinkedHashMap<String, MutableMap<String, Int>>()
     private val userShortcuts = LinkedHashMap<String, String>()
     private val blockedUserWords = LinkedHashSet<String>()
+    private val disabledShortcuts = LinkedHashSet<String>()
 
     fun ensureLoaded(context: Context) {
         synchronized(lock) {
@@ -346,6 +347,35 @@ object OfflineSuggestionEngine {
 
     fun getDefaultShortcuts(): Map<String, String> = LinkedHashMap(defaultShortcuts)
 
+    fun getMedicalShortcuts(context: Context): Map<String, String> {
+        ensureLoaded(context)
+        return synchronized(lock) { LinkedHashMap(medicalShortcuts) }
+    }
+
+    fun getDisabledShortcuts(context: Context): Set<String> {
+        ensureLoaded(context)
+        syncUserFeedIfChanged(context)
+        return synchronized(lock) { LinkedHashSet(disabledShortcuts) }
+    }
+
+    fun setBuiltInShortcutDisabled(context: Context, trigger: String, disabled: Boolean) {
+        if (!KeystoreCryptoBox.isDeviceUnlocked(context)) return
+        val clean = trigger.trim()
+        if (clean.isEmpty()) return
+        val lower = clean.lowercase(Locale.ROOT)
+        ensureLoaded(context)
+        synchronized(lock) {
+            if (disabled) {
+                disabledShortcuts.add(clean)
+                disabledShortcuts.add(lower)
+            } else {
+                disabledShortcuts.remove(clean)
+                disabledShortcuts.remove(lower)
+            }
+            saveUserFeedLocked(context)
+        }
+    }
+
     fun getAllUserShortcuts(context: Context): Map<String, String> {
         ensureLoaded(context)
         syncUserFeedIfChanged(context)
@@ -371,6 +401,8 @@ object OfflineSuggestionEngine {
                 return false
             }
             userShortcuts[cleanTrig] = cleanExp
+            disabledShortcuts.remove(cleanTrig)
+            disabledShortcuts.remove(cleanTrig.lowercase(Locale.ROOT))
             saveUserFeedLocked(context)
             return true
         }
@@ -393,6 +425,7 @@ object OfflineSuggestionEngine {
             synchronized(lock) {
                 if (mod != lastUserFeedModifiedMs) {
                     userShortcuts.clear()
+                    disabledShortcuts.clear()
                     loadUserFeedLocked(context)
                     lastUserFeedModifiedMs = mod
                 }
@@ -409,12 +442,15 @@ object OfflineSuggestionEngine {
         synchronized(lock) {
             userShortcuts[clean]?.let { return it }
             userShortcuts[lower]?.let { return it }
-            if (isMedicalEnabled) {
-                medicalShortcuts[clean]?.let { return it }
-                medicalShortcuts[lower]?.let { return it }
+            val isDisabled = clean in disabledShortcuts || lower in disabledShortcuts
+            if (!isDisabled) {
+                if (isMedicalEnabled) {
+                    medicalShortcuts[clean]?.let { return it }
+                    medicalShortcuts[lower]?.let { return it }
+                }
+                defaultShortcuts[clean]?.let { return it }
+                defaultShortcuts[lower]?.let { return it }
             }
-            defaultShortcuts[clean]?.let { return it }
-            defaultShortcuts[lower]?.let { return it }
         }
         return null
     }
@@ -587,6 +623,7 @@ object OfflineSuggestionEngine {
             userTrigrams.clear()
             userShortcuts.clear()
             blockedUserWords.clear()
+            disabledShortcuts.clear()
             liveLearnDirtyCount = 0
             if (KeystoreCryptoBox.isDeviceUnlocked(context)) {
                 KeystoreCryptoBox.writeEncryptedText(context, USER_FEED_FILE_V2, "{}")
@@ -1291,10 +1328,18 @@ object OfflineSuggestionEngine {
                     if (b.isNotEmpty()) blockedUserWords.add(b)
                 }
             }
+
+            val disabledArr = root.optJSONArray("disabledShortcuts")
+            if (disabledArr != null) {
+                for (i in 0 until disabledArr.length()) {
+                    val d = disabledArr.optString(i, "")
+                    if (d.isNotEmpty()) disabledShortcuts.add(d)
+                }
+            }
         }
     }
 
-    private fun saveUserFeedLocked(context: Context) {
+    private fun buildUserFeedJsonLocked(): JSONObject {
         val root = JSONObject()
         root.put("clock", recencyClock)
 
@@ -1330,6 +1375,139 @@ object OfflineSuggestionEngine {
         blockedUserWords.forEach { blockedArr.put(it) }
         root.put("blocked", blockedArr)
 
+        val disabledArr = JSONArray()
+        disabledShortcuts.forEach { disabledArr.put(it) }
+        root.put("disabledShortcuts", disabledArr)
+
+        return root
+    }
+
+    fun exportUserFeedJson(context: Context): JSONObject {
+        ensureLoaded(context)
+        syncUserFeedIfChanged(context)
+        return synchronized(lock) { buildUserFeedJsonLocked() }
+    }
+
+    fun importUserFeedJson(context: Context, root: JSONObject): Triple<Int, Int, Int> {
+        if (!KeystoreCryptoBox.isDeviceUnlocked(context)) return Triple(0, 0, 0)
+        ensureLoaded(context)
+        syncUserFeedIfChanged(context)
+        var wordsAdded = 0
+        var shortcutsAdded = 0
+        var disabledAdded = 0
+
+        synchronized(lock) {
+            val importedClock = root.optLong("clock", 1L)
+            if (importedClock > recencyClock) recencyClock = importedClock
+
+            val wordsObj = root.optJSONObject("words")
+            if (wordsObj != null) {
+                val keys = wordsObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = wordsObj.optInt(k, 1).coerceAtLeast(1)
+                    val cur = userWordFreq[k]
+                    if (cur == null) {
+                        if (userWordFreq.size < MAX_USER_WORDS) {
+                            userWordFreq[k] = v
+                            wordsAdded++
+                        }
+                    } else if (v > cur) {
+                        userWordFreq[k] = v
+                    }
+                }
+            }
+
+            val recObj = root.optJSONObject("recency")
+            if (recObj != null) {
+                val keys = recObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = recObj.optLong(k, 1L)
+                    if (v > (userWordRecency[k] ?: 0L)) userWordRecency[k] = v
+                }
+            }
+
+            val bgObj = root.optJSONObject("bigrams")
+            if (bgObj != null) {
+                val keys = bgObj.keys()
+                while (keys.hasNext()) {
+                    val prev = keys.next()
+                    val inner = bgObj.optJSONObject(prev) ?: continue
+                    val target = userBigrams[prev] ?: if (userBigrams.size < MAX_USER_BIGRAMS) {
+                        LinkedHashMap<String, Int>().also { userBigrams[prev] = it }
+                    } else {
+                        continue
+                    }
+                    val ik = inner.keys()
+                    while (ik.hasNext()) {
+                        val nw = ik.next()
+                        val c = inner.optInt(nw, 1).coerceAtLeast(1)
+                        target[nw] = maxOf(target[nw] ?: 0, c)
+                    }
+                }
+            }
+
+            val tgObj = root.optJSONObject("trigrams")
+            if (tgObj != null) {
+                val keys = tgObj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val inner = tgObj.optJSONObject(key) ?: continue
+                    val target = userTrigrams[key] ?: if (userTrigrams.size < MAX_USER_TRIGRAMS) {
+                        LinkedHashMap<String, Int>().also { userTrigrams[key] = it }
+                    } else {
+                        continue
+                    }
+                    val ik = inner.keys()
+                    while (ik.hasNext()) {
+                        val nw = ik.next()
+                        val c = inner.optInt(nw, 1).coerceAtLeast(1)
+                        target[nw] = maxOf(target[nw] ?: 0, c)
+                    }
+                }
+            }
+
+            val scObj = root.optJSONObject("shortcuts")
+            if (scObj != null) {
+                val keys = scObj.keys()
+                while (keys.hasNext()) {
+                    val trig = keys.next().trim()
+                    val exp = scObj.optString(trig, "").trim()
+                    if (trig.isNotEmpty() && exp.isNotEmpty()) {
+                        if (userShortcuts.containsKey(trig) || userShortcuts.size < MAX_USER_SHORTCUTS) {
+                            if (userShortcuts[trig] != exp) shortcutsAdded++
+                            userShortcuts[trig] = exp
+                        }
+                    }
+                }
+            }
+
+            val blockedArr = root.optJSONArray("blocked")
+            if (blockedArr != null) {
+                for (i in 0 until blockedArr.length()) {
+                    val b = blockedArr.optString(i, "").trim()
+                    if (b.isNotEmpty()) blockedUserWords.add(b)
+                }
+            }
+
+            val disabledArr = root.optJSONArray("disabledShortcuts")
+            if (disabledArr != null) {
+                for (i in 0 until disabledArr.length()) {
+                    val d = disabledArr.optString(i, "").trim()
+                    if (d.isNotEmpty() && disabledShortcuts.add(d)) {
+                        disabledAdded++
+                    }
+                }
+            }
+
+            saveUserFeedLocked(context)
+        }
+        return Triple(wordsAdded, shortcutsAdded, disabledAdded)
+    }
+
+    private fun saveUserFeedLocked(context: Context) {
+        val root = buildUserFeedJsonLocked()
         KeystoreCryptoBox.writeEncryptedText(context, USER_FEED_FILE_V2, root.toString())
         val f = File(context.filesDir, USER_FEED_FILE_V2)
         if (f.exists()) lastUserFeedModifiedMs = f.lastModified()

@@ -1,6 +1,11 @@
 package com.example.ui.components
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.rememberCoroutineScope
+import java.nio.charset.StandardCharsets
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1002,9 +1007,45 @@ fun SettingsPopupSheet(
     onMedicalPackChange: (Boolean) -> Unit,
     onSuggestionsChange: (Boolean) -> Unit,
     onTranslatorChange: (Boolean) -> Unit,
-    onScreenShieldChange: (Boolean) -> Unit
+    onScreenShieldChange: (Boolean) -> Unit,
+    onExportKeyboardData: suspend () -> String,
+    onImportKeyboardData: suspend (String) -> String
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val modalContext = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var keyboardBackupStatus by remember { mutableStateOf<String?>(null) }
+
+    val exportKeyboardDataLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                keyboardBackupStatus = runCatching {
+                    val json = onExportKeyboardData()
+                    modalContext.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(StandardCharsets.UTF_8))
+                    }
+                    "تم تصدير بيانات الكيبورد بنجاح (Noon_Keyboard_Data.json)"
+                }.getOrElse { "تعذر حفظ ملف بيانات الكيبورد" }
+            }
+        }
+    }
+
+    val importKeyboardDataLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                keyboardBackupStatus = runCatching {
+                    val raw = modalContext.contentResolver.openInputStream(uri)?.use { inp ->
+                        inp.readBytes().toString(StandardCharsets.UTF_8)
+                    }.orEmpty()
+                    onImportKeyboardData(raw)
+                }.getOrElse { "تعذر قراءة ملف النسخة الاحتياطية" }
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1028,6 +1069,63 @@ fun SettingsPopupSheet(
                     subtitle = "تحكم كامل بالمظهر والحافظة الخاصة دون أي حذف إجباري",
                     onClose = onDismiss
                 )
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "النسخ الاحتياطي ونقل بيانات الكيبورد",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "تصدير واستيراد القاموس المتعلّم، الاختصارات، الحافظة العادية، وجميع إعدادات وتصميم اللوحة عند إلغاء التثبيت أو تغيير الهاتف.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { exportKeyboardDataLauncher.launch("Noon_Keyboard_Data.json") },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("تصدير البيانات", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    importKeyboardDataLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("استيراد نسخة", maxLines = 1)
+                            }
+                        }
+                        if (!keyboardBackupStatus.isNullOrBlank()) {
+                            Text(
+                                text = keyboardBackupStatus!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Text(
+                            text = "لتصدير كلمات المرور والنصوص المقفلة مع كامل البيانات بشكل مشفّر (.ukey)، استخدم زر النسخ الاحتياطي داخل الخزنة.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
 
                 SettingChipGroup(title = "لغة بدء الكتابة") {
                     KeyboardLanguage.entries.forEach { lang ->
