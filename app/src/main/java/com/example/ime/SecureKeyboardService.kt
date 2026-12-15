@@ -154,6 +154,8 @@ class SecureKeyboardService : InputMethodService() {
     private var clipboardManager: ClipboardManager? = null
     private var recentCopiedText: String? = null
     private var recentTranslation: TranslationResult? = null
+    private var selectedTextTranslation: TranslationResult? = null
+    private var lastSelectedTextQuery: String = ""
     private var translatorCursorWord: String? = null
     private var recentCopiedAtMs: Long = 0L
     private var lastSeenClipSignature: String = ""
@@ -402,6 +404,48 @@ class SecureKeyboardService : InputMethodService() {
         rebuildKeyboardUi()
     }
 
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (!settings.translatorEnabled || panelMode != PanelMode.NONE || inputFieldMode == InputFieldMode.PASSWORD) {
+            if (selectedTextTranslation != null) {
+                selectedTextTranslation = null
+                lastSelectedTextQuery = ""
+                buildToolbar()
+            }
+            return
+        }
+        if (newSelStart != newSelEnd) {
+            val sel = runCatching {
+                currentInputConnection?.getSelectedText(0)?.toString()?.trim().orEmpty()
+            }.getOrDefault("")
+            if (sel.isNotEmpty() && sel.length <= 60) {
+                if (sel != lastSelectedTextQuery) {
+                    lastSelectedTextQuery = sel
+                    val tr = OfflineTranslatorEngine.translate(applicationContext, sel)
+                    if (tr != selectedTextTranslation) {
+                        selectedTextTranslation = tr
+                        buildToolbar()
+                    }
+                }
+            } else if (selectedTextTranslation != null) {
+                selectedTextTranslation = null
+                lastSelectedTextQuery = ""
+                buildToolbar()
+            }
+        } else if (selectedTextTranslation != null || lastSelectedTextQuery.isNotEmpty()) {
+            selectedTextTranslation = null
+            lastSelectedTextQuery = ""
+            buildToolbar()
+        }
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         dismissPopups()
@@ -510,6 +554,8 @@ class SecureKeyboardService : InputMethodService() {
         isSearchingVault = false
         isTypingCryptoDraft = false
         translatorCursorWord = null
+        selectedTextTranslation = null
+        lastSelectedTextQuery = ""
         viewingClip = null
         viewingClipEncryptedTab = false
         inlineCursorPos = 0
@@ -559,8 +605,8 @@ class SecureKeyboardService : InputMethodService() {
         toolbar.visibility = View.VISIBLE
 
         // وضع الترجمة الفورية الحصري عند نسخ كلمة: يُخفي بقية الأزرار مؤقتاً لعرض الكلمة وترجمتها كاملة بدون قصّ
-        val activeTr = if (hasActiveRecentClip() && panelMode == PanelMode.NONE && settings.translatorEnabled) {
-            recentTranslation
+        val activeTr = if (panelMode == PanelMode.NONE && settings.translatorEnabled) {
+            selectedTextTranslation ?: if (hasActiveRecentClip()) recentTranslation else null
         } else {
             null
         }
@@ -586,6 +632,8 @@ class SecureKeyboardService : InputMethodService() {
                 setOnClickListener {
                     performKeyHaptic(it)
                     currentInputConnection?.commitText(activeTr.target, 1)
+                    selectedTextTranslation = null
+                    lastSelectedTextQuery = ""
                     recentClipDismissed = true
                     recentCopiedText = null
                     recentTranslation = null
@@ -621,6 +669,8 @@ class SecureKeyboardService : InputMethodService() {
             val insertBtn = createToolbarChip("إدراج", highlighted = true) {
                 performKeyHaptic(it)
                 currentInputConnection?.commitText(activeTr.target, 1)
+                selectedTextTranslation = null
+                lastSelectedTextQuery = ""
                 recentClipDismissed = true
                 recentCopiedText = null
                 recentTranslation = null
@@ -629,6 +679,7 @@ class SecureKeyboardService : InputMethodService() {
             }
             val dismissBtn = createToolbarChip("✕", highlighted = false) {
                 performKeyHaptic(it)
+                selectedTextTranslation = null
                 recentClipDismissed = true
                 recentCopiedText = null
                 recentTranslation = null
