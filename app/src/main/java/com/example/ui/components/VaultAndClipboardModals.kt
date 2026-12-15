@@ -1072,3 +1072,275 @@ fun PrivateClipboardBottomSheet(
         }
     }
 }
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ShortcutsManagerBottomSheet(
+    userShortcuts: Map<String, String>,
+    defaultShortcuts: Map<String, String>,
+    onSaveShortcut: (trigger: String, expansion: String, previousTrigger: String?) -> Unit,
+    onDeleteShortcut: (trigger: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var triggerInput by remember { mutableStateOf("") }
+    var expansionInput by remember { mutableStateOf("") }
+    var editingOriginalTrigger by remember { mutableStateOf<String?>(null) }
+    var filterTab by remember { mutableStateOf(0) } // 0 = الكل, 1 = عربي, 2 = English
+    var searchQuery by remember { mutableStateOf("") }
+    var showDefaults by remember { mutableStateOf(false) }
+
+    fun isArabicText(t: String): Boolean = t.any { it in '\u0600'..'\u06FF' }
+
+    val allList = remember(userShortcuts) { userShortcuts.entries.toList() }
+    val arCount = remember(allList) { allList.count { isArabicText(it.key) || isArabicText(it.value) } }
+    val enCount = remember(allList) { allList.count { !isArabicText(it.key) && !isArabicText(it.value) } }
+
+    val filteredList = remember(allList, filterTab, searchQuery) {
+        val q = searchQuery.trim()
+        allList.filter { (k, v) ->
+            val langOk = when (filterTab) {
+                1 -> isArabicText(k) || isArabicText(v)
+                2 -> !isArabicText(k) && !isArabicText(v)
+                else -> true
+            }
+            val qOk = q.isEmpty() || k.contains(q, ignoreCase = true) || v.contains(q, ignoreCase = true)
+            langOk && qOk
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ModalSheetHeader(
+                    icon = Icons.Rounded.AutoFixHigh,
+                    title = "الاختصارات النصية (عربي / إنجليزي)",
+                    subtitle = "اكتب الاختصار ليظهر في الاقتراحات أو يتوسّع تلقائياً عند المسافة",
+                    onClose = onDismiss
+                )
+
+                // نموذج إضافة أو تعديل اختصار
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (editingOriginalTrigger != null) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outline
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = triggerInput,
+                            onValueChange = { triggerInput = it.replace(" ", "") },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("الاختصار (مثال: سس أو addr)") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        OutlinedTextField(
+                            value = expansionInput,
+                            onValueChange = { expansionInput = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("الجملة أو النص الكامل (عربي أو إنجليزي)") },
+                            minLines = 2,
+                            maxLines = 4,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    val t = triggerInput.trim()
+                                    val e = expansionInput.trim()
+                                    if (t.isNotEmpty() && e.isNotEmpty()) {
+                                        onSaveShortcut(t, e, editingOriginalTrigger)
+                                        triggerInput = ""
+                                        expansionInput = ""
+                                        editingOriginalTrigger = null
+                                    }
+                                },
+                                enabled = triggerInput.isNotBlank() && expansionInput.isNotBlank(),
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(if (editingOriginalTrigger != null) "حفظ التعديل" else "إضافة اختصار")
+                            }
+                            if (editingOriginalTrigger != null) {
+                                OutlinedButton(
+                                    onClick = {
+                                        editingOriginalTrigger = null
+                                        triggerInput = ""
+                                        expansionInput = ""
+                                    },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("إلغاء")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (allList.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("بحث في اختصاراتك...") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = filterTab == 0,
+                            onClick = { filterTab = 0 },
+                            shape = SegmentedButtonDefaults.itemShape(0, 3)
+                        ) { Text("الكل (${allList.size})") }
+                        SegmentedButton(
+                            selected = filterTab == 1,
+                            onClick = { filterTab = 1 },
+                            shape = SegmentedButtonDefaults.itemShape(1, 3)
+                        ) { Text("عربي ($arCount)") }
+                        SegmentedButton(
+                            selected = filterTab == 2,
+                            onClick = { filterTab = 2 },
+                            shape = SegmentedButtonDefaults.itemShape(2, 3)
+                        ) { Text("EN ($enCount)") }
+                    }
+                }
+
+                if (filteredList.isEmpty()) {
+                    Text(
+                        text = if (allList.isEmpty()) "لم تضف اختصارات مخصصة بعد — أضف اختصاراً عربياً أو إنجليزياً من الأعلى."
+                        else "لا توجد اختصارات مطابقة للبحث.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                } else {
+                    filteredList.forEach { (trig, exp) ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Text(
+                                        text = trig,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Text(
+                                    text = exp,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        editingOriginalTrigger = trig
+                                        triggerInput = trig
+                                        expansionInput = exp
+                                    },
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "تعديل",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDeleteShortcut(trig) },
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = "حذف",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                OutlinedButton(
+                    onClick = { showDefaults = !showDefaults },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(if (showDefaults) "إخفاء الاختصارات المدمجة" else "عرض الاختصارات المدمجة (${defaultShortcuts.size})")
+                }
+
+                AnimatedVisibility(visible = showDefaults) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        defaultShortcuts.forEach { (trig, exp) ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = trig,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = exp,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

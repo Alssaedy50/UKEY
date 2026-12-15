@@ -47,6 +47,7 @@ enum class ActivePopup {
     CRYPTO_WORKBENCH,
     THEMES,
     SETTINGS,
+    SHORTCUTS,
     AUDIT
 }
 
@@ -85,6 +86,8 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
     val passwordEntries: StateFlow<List<PasswordEntry>> = PasswordVaultRepository.entries
     val plainClips: StateFlow<List<ClipboardClip>> = PrivateClipboardRepository.plainClips
     val encryptedClips: StateFlow<List<ClipboardClip>> = PrivateClipboardRepository.encryptedClips
+    private val _userShortcuts = MutableStateFlow<Map<String, String>>(emptyMap())
+    val userShortcuts: StateFlow<Map<String, String>> = _userShortcuts.asStateFlow()
     val keyVaultSnapshot: StateFlow<KeyVaultSnapshot> = KeyVaultManager.snapshot
 
     private val _auditReport = MutableStateFlow(
@@ -139,6 +142,7 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
         KeyVaultManager.refresh(ctx)
         PrivateClipboardRepository.refreshAll(ctx, settings.value.optionalClipboardAutoDeleteMinutes)
         PasswordVaultRepository.loadIfUnlocked(ctx)
+        _userShortcuts.value = OfflineSuggestionEngine.getAllUserShortcuts(ctx)
     }
 
     fun openPopup(popup: ActivePopup, prefillFromPlayground: Boolean = false) {
@@ -169,6 +173,9 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
                 }
             }
 
+            ActivePopup.SHORTCUTS -> {
+                _userShortcuts.value = OfflineSuggestionEngine.getAllUserShortcuts(ctx)
+            }
             ActivePopup.AUDIT -> refreshStatus()
             else -> Unit
         }
@@ -297,6 +304,25 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
         if (PrivateClipboardRepository.moveClipBetweenTabs(getApplication(), clipId, fromEncrypted)) {
             _snackbarMessage.value = if (fromEncrypted) "تم فك القفل ونقل النص إلى الحافظة" else "تم قفل النص ونقله إلى الخزنة"
         }
+    }
+
+    // --- الاختصارات النصية (عربي / إنجليزي) ---
+
+    fun saveUserShortcut(trigger: String, expansion: String, previousTrigger: String? = null) {
+        val ctx = getApplication<Application>().applicationContext
+        if (OfflineSuggestionEngine.saveUserShortcut(ctx, trigger, expansion, previousTrigger)) {
+            _userShortcuts.value = OfflineSuggestionEngine.getAllUserShortcuts(ctx)
+            _snackbarMessage.value = if (previousTrigger != null) "تم تحديث الاختصار بنجاح" else "تمت إضافة الاختصار بنجاح"
+        } else {
+            _snackbarMessage.value = "تعذر حفظ الاختصار — تأكد من إدخال الاختصار والنص بدون مسافات في الاختصار"
+        }
+    }
+
+    fun deleteUserShortcut(trigger: String) {
+        val ctx = getApplication<Application>().applicationContext
+        OfflineSuggestionEngine.deleteUserShortcut(ctx, trigger)
+        _userShortcuts.value = OfflineSuggestionEngine.getAllUserShortcuts(ctx)
+        _snackbarMessage.value = "تم حذف الاختصار"
     }
 
     // --- مساحة التجربة الحية ---

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -86,7 +87,9 @@ import com.example.ui.components.InteractiveShieldKeyboard
 import com.example.ui.components.OfflineAuditPopupCard
 import com.example.ui.components.PasswordVaultBottomSheet
 import com.example.ui.components.PrivateClipboardBottomSheet
+import com.example.data.OfflineSuggestionEngine
 import com.example.ui.components.SettingsPopupSheet
+import com.example.ui.components.ShortcutsManagerBottomSheet
 import com.example.ui.components.ThemesPopupSheet
 
 @Composable
@@ -103,6 +106,7 @@ fun ShieldKeyboardMainScreen(
     val passwordEntries by viewModel.passwordEntries.collectAsStateWithLifecycle()
     val plainClips by viewModel.plainClips.collectAsStateWithLifecycle()
     val encryptedClips by viewModel.encryptedClips.collectAsStateWithLifecycle()
+    val userShortcuts by viewModel.userShortcuts.collectAsStateWithLifecycle()
     val keyVault by viewModel.keyVaultSnapshot.collectAsStateWithLifecycle()
     val activePopup by viewModel.activePopup.collectAsStateWithLifecycle()
     val playgroundLang by viewModel.playgroundLanguage.collectAsStateWithLifecycle()
@@ -235,16 +239,31 @@ fun ShieldKeyboardMainScreen(
                             )
                         }
 
-                        PopupHubCard(
-                            title = "استوديو التصميم والمقاسات",
-                            subtitle = "الأحجام، الفراغات، 9 أشكال، 22 ثيماً، الحواف، والترتيب",
-                            badge = "${activeTheme.nameAr} • ${com.example.keyboard.KeyShapeStyle.fromId(settings.keyShapeId).labelAr}",
-                            icon = Icons.Rounded.Palette,
-                            isHighlighted = true,
-                            testTag = "hub_design_studio_card",
-                            onClick = { viewModel.openPopup(ActivePopup.THEMES) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            PopupHubCard(
+                                title = "استوديو التصميم",
+                                subtitle = "الأحجام، الأشكال، الثيمات، والترتيب",
+                                badge = activeTheme.nameAr,
+                                icon = Icons.Rounded.Palette,
+                                isHighlighted = true,
+                                testTag = "hub_design_studio_card",
+                                onClick = { viewModel.openPopup(ActivePopup.THEMES) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            PopupHubCard(
+                                title = "الاختصارات النصية",
+                                subtitle = "إضافة اختصارات عربية وإنجليزية",
+                                badge = "${userShortcuts.size} مخصّص",
+                                icon = Icons.Rounded.AutoFixHigh,
+                                isHighlighted = false,
+                                testTag = "hub_shortcuts_card",
+                                onClick = { viewModel.openPopup(ActivePopup.SHORTCUTS) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
 
                     // 4. مساحة التجربة الحية (تدعم النقر لفتح كيبورد النظام الفعلي أو التجربة المباشرة بالأسفل)
@@ -394,6 +413,18 @@ fun ShieldKeyboardMainScreen(
                         onSuggestionsChange = { viewModel.updateSuggestionsEnabled(it) },
                         onTranslatorChange = { viewModel.updateTranslatorEnabled(it) },
                         onScreenShieldChange = { viewModel.updateScreenShield(it) }
+                    )
+                }
+
+                ActivePopup.SHORTCUTS -> {
+                    ShortcutsManagerBottomSheet(
+                        userShortcuts = userShortcuts,
+                        defaultShortcuts = remember { OfflineSuggestionEngine.getDefaultShortcuts() },
+                        onSaveShortcut = { trig, exp, oldTrig ->
+                            viewModel.saveUserShortcut(trig, exp, oldTrig)
+                        },
+                        onDeleteShortcut = { trig -> viewModel.deleteUserShortcut(trig) },
+                        onDismiss = { viewModel.dismissPopup() }
                     )
                 }
 

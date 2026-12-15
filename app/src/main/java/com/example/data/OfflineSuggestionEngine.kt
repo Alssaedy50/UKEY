@@ -5,6 +5,7 @@ import com.example.crypto.KeystoreCryptoBox
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.File
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 import java.text.DecimalFormat
@@ -146,6 +147,7 @@ object OfflineSuggestionEngine {
     private var userFeedLoaded = false
     private var recencyClock: Long = 1L
     private var liveLearnDirtyCount = 0
+    private var lastUserFeedModifiedMs: Long = 0L
 
     private val baseWords = ArrayList<String>(72000)
     private val baseNormalized = ArrayList<String>(72000)
@@ -342,9 +344,36 @@ object OfflineSuggestionEngine {
 
     fun getUserFeedWordCount(): Int = synchronized(lock) { userWordFreq.size }
 
+    fun getDefaultShortcuts(): Map<String, String> = LinkedHashMap(defaultShortcuts)
+
     fun getAllUserShortcuts(context: Context): Map<String, String> {
         ensureLoaded(context)
+        syncUserFeedIfChanged(context)
         return synchronized(lock) { LinkedHashMap(userShortcuts) }
+    }
+
+    fun saveUserShortcut(
+        context: Context,
+        trigger: String,
+        expansion: String,
+        previousTrigger: String? = null
+    ): Boolean {
+        if (!KeystoreCryptoBox.isDeviceUnlocked(context)) return false
+        val cleanTrig = trigger.trim().replace(Regex("\\s+"), "")
+        val cleanExp = expansion.trim()
+        if (cleanTrig.isEmpty() || cleanTrig.length > 20 || cleanExp.isEmpty()) return false
+        ensureLoaded(context)
+        synchronized(lock) {
+            if (!previousTrigger.isNullOrBlank() && previousTrigger != cleanTrig) {
+                userShortcuts.remove(previousTrigger)
+            }
+            if (!userShortcuts.containsKey(cleanTrig) && userShortcuts.size >= MAX_USER_SHORTCUTS) {
+                return false
+            }
+            userShortcuts[cleanTrig] = cleanExp
+            saveUserFeedLocked(context)
+            return true
+        }
     }
 
     fun deleteUserShortcut(context: Context, trigger: String) {
@@ -356,8 +385,24 @@ object OfflineSuggestionEngine {
         }
     }
 
+    private fun syncUserFeedIfChanged(context: Context) {
+        if (!KeystoreCryptoBox.isDeviceUnlocked(context)) return
+        val f = File(context.filesDir, USER_FEED_FILE_V2)
+        val mod = if (f.exists()) f.lastModified() else 0L
+        if (mod > 0L && mod != lastUserFeedModifiedMs) {
+            synchronized(lock) {
+                if (mod != lastUserFeedModifiedMs) {
+                    userShortcuts.clear()
+                    loadUserFeedLocked(context)
+                    lastUserFeedModifiedMs = mod
+                }
+            }
+        }
+    }
+
     fun resolveShortcut(context: Context, token: String, isMedicalEnabled: Boolean = medicalEnabled): String? {
         ensureLoaded(context)
+        syncUserFeedIfChanged(context)
         val clean = token.trim()
         if (clean.isEmpty() || clean.length > 20) return null
         val lower = clean.lowercase(Locale.ROOT)
@@ -1286,5 +1331,7 @@ object OfflineSuggestionEngine {
         root.put("blocked", blockedArr)
 
         KeystoreCryptoBox.writeEncryptedText(context, USER_FEED_FILE_V2, root.toString())
+        val f = File(context.filesDir, USER_FEED_FILE_V2)
+        if (f.exists()) lastUserFeedModifiedMs = f.lastModified()
     }
 }
