@@ -11,31 +11,62 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * مدير النسخ الاحتياطي والاستعادة لبيانات كيبورد نُون:
- * 1. نسخة بيانات الكيبورد (Noon_Keyboard_Data.json): القاموس المتعلّم، الاختصارات المخصصة والمدمجة المعطّلة،
- *    الحافظة العادية، وجميع إعدادات وتصميم اللوحة (بدون الحاجة لرمز الخزنة).
- * 2. النسخة الشاملة المشفرة (.ukey): تشمل كلمات المرور والنصوص المقفلة بالإضافة إلى كامل بيانات الكيبورد
- *    مشفّرة عبر AES-256-GCM + PBKDF2-HMAC-SHA256 أوفلاين 100%.
+ * مدير النسخة الاحتياطية الشاملة المشفّرة بالكامل لـ نُون (.ukey).
+ * تشمل نسخة واحدة محمية بتشفير AES-256-GCM + PBKDF2-HMAC-SHA256 (أوفلاين 100%):
+ * - كلمات المرور والنصوص المقفلة في الخزنة
+ * - القاموس المتعلّم، الاختصارات المخصصة، وحالة الاختصارات المدمجة
+ * - الحافظة العادية (مع النصوص المثبتة)
+ * - جميع إعدادات وتصميم ومقاسات وألوان الكيبورد
  */
 object VaultBackupManager {
 
     private const val BACKUP_SCHEMA_V1 = "ukey_backup_v1"
     private const val BACKUP_SCHEMA_V2 = "ukey_backup_v2"
-    private const val KEYBOARD_DATA_SCHEMA_V1 = "noon_keyboard_data_v1"
 
-    fun exportKeyboardDataBackup(
+    fun exportEncryptedBackup(
         context: Context,
+        passphraseChars: CharArray,
         settingsJson: JSONObject? = null
-    ): String {
+    ): CryptoResult {
+        if (!KeystoreCryptoBox.isDeviceUnlocked(context)) {
+            passphraseChars.fill('\u0000')
+            return CryptoResult.Failure("افتح قفل الجهاز أولاً قبل التصدير")
+        }
+        val lockState = VaultLockManager.state.value
+        if (lockState.hasPinConfigured && !lockState.isVaultUnlocked) {
+            passphraseChars.fill('\u0000')
+            return CryptoResult.Failure("افتح قفل الخزنة أولاً لتضمين كلمات المرور والنصوص المقفلة في النسخة الشاملة")
+        }
+        if (passphraseChars.size < 6) {
+            passphraseChars.fill('\u0000')
+            return CryptoResult.Failure("يرجى إدخال كلمة مرور قوية للنسخة المشفّرة (6 أحرف على الأقل)")
+        }
+
+        if (lockState.isVaultUnlocked) {
+            PasswordVaultRepository.loadIfUnlocked(context)
+        }
         PrivateClipboardRepository.refreshAll(context, 0)
         val resolvedSettings = settingsJson ?: runCatching {
             runBlocking { KeyboardPreferencesRepository(context).exportSettingsJson() }
         }.getOrNull()
 
         val root = JSONObject().apply {
-            put("schema", KEYBOARD_DATA_SCHEMA_V1)
+            put("schema", BACKUP_SCHEMA_V2)
             put("exportedAt", System.currentTimeMillis())
-            put("userFeed", OfflineSuggestionEngine.exportUserFeedJson(context))
+
+            val pwArr = JSONArray()
+            if (lockState.isVaultUnlocked) {
+                PasswordVaultRepository.entries.value.forEach { e ->
+                    pwArr.put(
+                        JSONObject().apply {
+                            put("title", e.title)
+                            put("user", e.username)
+                            put("pass", e.password)
+                        }
+                    )
+                }
+            }
+            put("passwords", pwArr)
 
             val plainArr = JSONArray()
             PrivateClipboardRepository.plainClips.value.forEach { c ->
@@ -48,34 +79,84 @@ object VaultBackupManager {
             }
             put("plainClips", plainArr)
 
+            val encArr = JSONArray()
+            if (lockState.isVaultUnlocked) {
+                PrivateClipboardRepository.encryptedClips.value.forEach { c ->
+                    encArr.put(c.content)
+                }
+            }
+            put("encryptedClips", encArr)
+
+            put("userFeed", OfflineSuggestionEngine.exportUserFeedJson(context))
             if (resolvedSettings != null) {
                 put("settings", resolvedSettings)
             }
         }
-        return root.toString(2)
+
+        return LocalCryptoEngine.encrypt(
+            plainText = root.toString(),
+            passphraseChars = passphraseChars,
+            armorMode = CipherArmorMode.STANDARD,
+            expiryOption = ExpiryOption.NONE
+        )
     }
 
-    fun importKeyboardDataBackup(
+    fun importEncryptedBackup(
         context: Context,
-        rawJson: String
-    ): Result<Pair<String, JSONObject?>> {
+        encryptedPayload: String,
+        passphraseChars: CharArray
+    ): Result<String> {
+        if (!KeystoreCryptoBox.isDeviceUnlocked(context)) {
+            passphraseChars.fill('\u0000')
+            return Result.failure(IllegalStateException("افتح قفل الجهاز أولاً قبل الاستيراد"))
+        }
+        if (passphraseChars.isEmpty()) {
+            return Result.failure(IllegalArgumentException("يرجى إدخال كلمة مرور النسخة المشفّرة"))
+        }
+
+        val decrypted = LocalCryptoEngine.decrypt(encryptedPayload.trim(), passphraseChars)
+        if (decrypted is CryptoResult.Failure) {
+            return Result.failure(IllegalArgumentException(decrypted.reasonAr))
+        }
+
+        val jsonText = (decrypted as CryptoResult.Success).output
         return runCatching {
-            val trimmed = rawJson.trim()
-            if (trimmed.isEmpty()) {
-                throw IllegalArgumentException("الملف فارغ")
-            }
-            val root = JSONObject(trimmed)
-            if (root.optString("schema") != KEYBOARD_DATA_SCHEMA_V1) {
-                throw IllegalArgumentException("تنسيق ملف بيانات الكيبورد غير مدعوم (تأكد من اختيار ملف Noon_Keyboard_Data.json)")
+            val root = JSONObject(jsonText)
+            val schema = root.optString("schema")
+            if (schema != BACKUP_SCHEMA_V1 && schema != BACKUP_SCHEMA_V2) {
+                throw IllegalArgumentException("تنسيق ملف النسخة الاحتياطية غير مدعوم")
             }
 
-            var wordsAdded = 0
-            var shortcutsAdded = 0
-            val feedObj = root.optJSONObject("userFeed")
-            if (feedObj != null) {
-                val (w, sc, _) = OfflineSuggestionEngine.importUserFeedJson(context, feedObj)
-                wordsAdded = w
-                shortcutsAdded = sc
+            val pwArr = root.optJSONArray("passwords") ?: JSONArray()
+            val encArr = root.optJSONArray("encryptedClips") ?: JSONArray()
+            val hasVaultSecrets = pwArr.length() > 0 || encArr.length() > 0
+            val lockState = VaultLockManager.state.value
+            if (hasVaultSecrets && !lockState.isVaultUnlocked) {
+                val msg = if (lockState.hasPinConfigured) {
+                    "تحتوي هذه النسخة على كلمات مرور أو نصوص مقفلة — افتح قفل الخزنة أولاً ثم أعد الاستيراد"
+                } else {
+                    "تحتوي هذه النسخة على بيانات الخزنة — أنشئ رمز PIN وافتح الخزنة أولاً ثم أعد الاستيراد"
+                }
+                throw IllegalStateException(msg)
+            }
+
+            var restoredPasswords = 0
+            if (lockState.isVaultUnlocked && pwArr.length() > 0) {
+                PasswordVaultRepository.loadIfUnlocked(context)
+                val existingPasswords = PasswordVaultRepository.entries.value
+                for (i in 0 until pwArr.length()) {
+                    val o = pwArr.getJSONObject(i)
+                    val t = o.optString("title", "").trim()
+                    val u = o.optString("user", "").trim()
+                    val p = o.optString("pass", "")
+                    if (t.isNotEmpty() && p.isNotEmpty()) {
+                        val exists = existingPasswords.any { it.title == t && it.username == u && it.password == p }
+                        if (!exists) {
+                            PasswordVaultRepository.saveEntry(context, t, u, p)
+                            restoredPasswords++
+                        }
+                    }
+                }
             }
 
             PrivateClipboardRepository.refreshAll(context, 0)
@@ -102,144 +183,19 @@ object VaultBackupManager {
                 }
             }
 
-            val settingsObj = root.optJSONObject("settings")
-            val settingsPart = if (settingsObj != null) " وإعدادات التصميم" else ""
-            val summary = "تمت استعادة $wordsAdded كلمة متعلّمة و$shortcutsAdded اختصاراً و$restoredClips نصاً من الحافظة$settingsPart"
-            summary to settingsObj
-        }
-    }
-
-    fun exportEncryptedBackup(
-        context: Context,
-        passphraseChars: CharArray,
-        settingsJson: JSONObject? = null
-    ): CryptoResult {
-        if (!VaultLockManager.state.value.isVaultUnlocked || !KeystoreCryptoBox.isDeviceUnlocked(context)) {
-            passphraseChars.fill('\u0000')
-            return CryptoResult.Failure("افتح قفل الخزنة أولاً قبل التصدير")
-        }
-        if (passphraseChars.size < 6) {
-            passphraseChars.fill('\u0000')
-            return CryptoResult.Failure("يرجى إدخال كلمة مرور للنسخة الاحتياطية (6 أحرف على الأقل)")
-        }
-
-        PasswordVaultRepository.loadIfUnlocked(context)
-        PrivateClipboardRepository.refreshAll(context, 0)
-        val resolvedSettings = settingsJson ?: runCatching {
-            runBlocking { KeyboardPreferencesRepository(context).exportSettingsJson() }
-        }.getOrNull()
-
-        val root = JSONObject().apply {
-            put("schema", BACKUP_SCHEMA_V2)
-            put("exportedAt", System.currentTimeMillis())
-
-            val pwArr = JSONArray()
-            PasswordVaultRepository.entries.value.forEach { e ->
-                pwArr.put(
-                    JSONObject().apply {
-                        put("title", e.title)
-                        put("user", e.username)
-                        put("pass", e.password)
+            if (lockState.isVaultUnlocked && encArr.length() > 0) {
+                val existingEnc = PrivateClipboardRepository.encryptedClips.value.map { it.content }.toHashSet()
+                for (i in 0 until encArr.length()) {
+                    val txt = encArr.optString(i, "").trim()
+                    if (txt.isNotEmpty() && txt !in existingEnc) {
+                        PrivateClipboardRepository.saveEncryptedClip(
+                            context = context,
+                            text = txt,
+                            clearSystemClipboardAfterSave = false
+                        )
+                        existingEnc.add(txt)
+                        restoredClips++
                     }
-                )
-            }
-            put("passwords", pwArr)
-
-            val plainArr = JSONArray()
-            PrivateClipboardRepository.plainClips.value.forEach { c ->
-                plainArr.put(c.content)
-            }
-            put("plainClips", plainArr)
-
-            val encArr = JSONArray()
-            PrivateClipboardRepository.encryptedClips.value.forEach { c ->
-                encArr.put(c.content)
-            }
-            put("encryptedClips", encArr)
-
-            put("userFeed", OfflineSuggestionEngine.exportUserFeedJson(context))
-            if (resolvedSettings != null) {
-                put("settings", resolvedSettings)
-            }
-        }
-
-        return LocalCryptoEngine.encrypt(
-            plainText = root.toString(),
-            passphraseChars = passphraseChars,
-            armorMode = CipherArmorMode.STANDARD,
-            expiryOption = ExpiryOption.NONE
-        )
-    }
-
-    fun importEncryptedBackup(
-        context: Context,
-        encryptedPayload: String,
-        passphraseChars: CharArray
-    ): Result<String> {
-        if (!VaultLockManager.state.value.isVaultUnlocked || !KeystoreCryptoBox.isDeviceUnlocked(context)) {
-            passphraseChars.fill('\u0000')
-            return Result.failure(IllegalStateException("افتح قفل الخزنة أولاً قبل الاستيراد"))
-        }
-        if (passphraseChars.isEmpty()) {
-            return Result.failure(IllegalArgumentException("يرجى إدخال كلمة مرور النسخة الاحتياطية"))
-        }
-
-        val decrypted = LocalCryptoEngine.decrypt(encryptedPayload.trim(), passphraseChars)
-        if (decrypted is CryptoResult.Failure) {
-            return Result.failure(IllegalArgumentException(decrypted.reasonAr))
-        }
-
-        val jsonText = (decrypted as CryptoResult.Success).output
-        return runCatching {
-            val root = JSONObject(jsonText)
-            val schema = root.optString("schema")
-            if (schema != BACKUP_SCHEMA_V1 && schema != BACKUP_SCHEMA_V2) {
-                throw IllegalArgumentException("تنسيق ملف النسخة الاحتياطية غير مدعوم")
-            }
-
-            PasswordVaultRepository.loadIfUnlocked(context)
-            val existingPasswords = PasswordVaultRepository.entries.value
-            var restoredPasswords = 0
-            val pwArr = root.optJSONArray("passwords") ?: JSONArray()
-            for (i in 0 until pwArr.length()) {
-                val o = pwArr.getJSONObject(i)
-                val t = o.optString("title", "").trim()
-                val u = o.optString("user", "").trim()
-                val p = o.optString("pass", "")
-                if (t.isNotEmpty() && p.isNotEmpty()) {
-                    val exists = existingPasswords.any { it.title == t && it.username == u && it.password == p }
-                    if (!exists) {
-                        PasswordVaultRepository.saveEntry(context, t, u, p)
-                        restoredPasswords++
-                    }
-                }
-            }
-
-            PrivateClipboardRepository.refreshAll(context, 0)
-            val existingPlain = PrivateClipboardRepository.plainClips.value.map { it.content }.toHashSet()
-            var restoredClips = 0
-            val plainArr = root.optJSONArray("plainClips") ?: JSONArray()
-            for (i in 0 until plainArr.length()) {
-                val txt = plainArr.optString(i, "").trim()
-                if (txt.isNotEmpty() && txt !in existingPlain) {
-                    PrivateClipboardRepository.savePlainClip(context, txt)
-                    existingPlain.add(txt)
-                    restoredClips++
-                }
-            }
-
-            val existingEnc = PrivateClipboardRepository.encryptedClips.value.map { it.content }.toHashSet()
-            val encArr = root.optJSONArray("encryptedClips") ?: JSONArray()
-            for (i in 0 until encArr.length()) {
-                val txt = encArr.optString(i, "").trim()
-                if (txt.isNotEmpty() && txt !in existingEnc) {
-                    PrivateClipboardRepository.saveEncryptedClip(
-                        context = context,
-                        text = txt,
-                        clearSystemClipboardAfterSave = false
-                    )
-                    existingEnc.add(txt)
-                    restoredClips++
                 }
             }
 
@@ -254,10 +210,12 @@ object VaultBackupManager {
                 runCatching {
                     runBlocking { KeyboardPreferencesRepository(context).importSettingsJson(settingsObj) }
                 }
-                extraSummary += " وإعدادات الكيبورد"
+                extraSummary += " وإعدادات التصميم"
             }
 
-            PasswordVaultRepository.loadIfUnlocked(context)
+            if (lockState.isVaultUnlocked) {
+                PasswordVaultRepository.loadIfUnlocked(context)
+            }
             PrivateClipboardRepository.refreshAll(context, 0)
             "تمت استعادة $restoredPasswords كلمة مرور و$restoredClips نصاً$extraSummary بنجاح"
         }

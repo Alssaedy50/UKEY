@@ -349,30 +349,28 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
         _snackbarMessage.value = if (!currentlyDisabled) "تم تعطيل الاختصار المدمج" else "تم إعادة تفعيل الاختصار المدمج"
     }
 
-    suspend fun exportKeyboardDataJson(): String = withContext(Dispatchers.IO) {
+    suspend fun exportFullEncryptedBackup(passphrase: String): CryptoResult = withContext(Dispatchers.IO) {
         val ctx = getApplication<Application>().applicationContext
         val settingsJson = prefsRepo.exportSettingsJson()
-        VaultBackupManager.exportKeyboardDataBackup(ctx, settingsJson)
+        VaultBackupManager.exportEncryptedBackup(ctx, passphrase.toCharArray(), settingsJson)
     }
 
-    suspend fun importKeyboardDataJson(rawJson: String): String = withContext(Dispatchers.IO) {
+    suspend fun importFullEncryptedBackup(encryptedPayload: String, passphrase: String): String = withContext(Dispatchers.IO) {
         val ctx = getApplication<Application>().applicationContext
-        val result = VaultBackupManager.importKeyboardDataBackup(ctx, rawJson)
+        val result = VaultBackupManager.importEncryptedBackup(ctx, encryptedPayload, passphrase.toCharArray())
         result.fold(
-            onSuccess = { (summary, settingsObj) ->
-                if (settingsObj != null) {
-                    prefsRepo.importSettingsJson(settingsObj)
-                    val refreshed = prefsRepo.currentSettings()
-                    OfflineSuggestionEngine.setMedicalPackEnabled(ctx, refreshed.medicalPackEnabled)
-                }
-                PrivateClipboardRepository.refreshAll(ctx, prefsRepo.currentSettings().optionalClipboardAutoDeleteMinutes)
+            onSuccess = { summary ->
+                val refreshed = prefsRepo.currentSettings()
+                OfflineSuggestionEngine.setMedicalPackEnabled(ctx, refreshed.medicalPackEnabled)
+                PrivateClipboardRepository.refreshAll(ctx, refreshed.optionalClipboardAutoDeleteMinutes)
+                PasswordVaultRepository.loadIfUnlocked(ctx)
                 _userShortcuts.value = OfflineSuggestionEngine.getAllUserShortcuts(ctx)
                 _disabledShortcuts.value = OfflineSuggestionEngine.getDisabledShortcuts(ctx)
                 _snackbarMessage.value = summary
                 summary
             },
             onFailure = { err ->
-                val msg = err.message ?: "تعذر استيراد ملف بيانات الكيبورد"
+                val msg = err.message ?: "تعذر فك تشفير واستيراد النسخة الاحتياطية"
                 _snackbarMessage.value = msg
                 msg
             }

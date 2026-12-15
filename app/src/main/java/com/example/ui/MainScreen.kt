@@ -415,8 +415,8 @@ fun ShieldKeyboardMainScreen(
                         onSuggestionsChange = { viewModel.updateSuggestionsEnabled(it) },
                         onTranslatorChange = { viewModel.updateTranslatorEnabled(it) },
                         onScreenShieldChange = { viewModel.updateScreenShield(it) },
-                        onExportKeyboardData = { viewModel.exportKeyboardDataJson() },
-                        onImportKeyboardData = { viewModel.importKeyboardDataJson(it) }
+                        onExportFullBackup = { pass -> viewModel.exportFullEncryptedBackup(pass) },
+                        onImportFullBackup = { payload, pass -> viewModel.importFullEncryptedBackup(payload, pass) }
                     )
                 }
 

@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.crypto.CipherArmorMode
+import com.example.crypto.CryptoResult
 import com.example.crypto.ExpiryOption
 import com.example.crypto.KeyVaultSnapshot
 import com.example.crypto.LocalCryptoEngine
@@ -1008,41 +1009,51 @@ fun SettingsPopupSheet(
     onSuggestionsChange: (Boolean) -> Unit,
     onTranslatorChange: (Boolean) -> Unit,
     onScreenShieldChange: (Boolean) -> Unit,
-    onExportKeyboardData: suspend () -> String,
-    onImportKeyboardData: suspend (String) -> String
+    onExportFullBackup: suspend (passphrase: String) -> CryptoResult,
+    onImportFullBackup: suspend (encryptedPayload: String, passphrase: String) -> String
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val modalContext = LocalContext.current
     val scope = rememberCoroutineScope()
+    var backupPassInput by remember { mutableStateOf("") }
+    var showBackupPass by remember { mutableStateOf(false) }
     var keyboardBackupStatus by remember { mutableStateOf<String?>(null) }
 
-    val exportKeyboardDataLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
+    val exportFullBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
     ) { uri ->
         if (uri != null) {
+            val passSnapshot = backupPassInput
             scope.launch {
-                keyboardBackupStatus = runCatching {
-                    val json = onExportKeyboardData()
-                    modalContext.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(json.toByteArray(StandardCharsets.UTF_8))
-                    }
-                    "تم تصدير بيانات الكيبورد بنجاح (Noon_Keyboard_Data.json)"
-                }.getOrElse { "تعذر حفظ ملف بيانات الكيبورد" }
+                val res = onExportFullBackup(passSnapshot)
+                keyboardBackupStatus = when (res) {
+                    is CryptoResult.Success -> runCatching {
+                        modalContext.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(res.output.toByteArray(StandardCharsets.UTF_8))
+                        }
+                        backupPassInput = ""
+                        "تم حفظ النسخة الشاملة المشفّرة (Noon_Full_Backup.ukey) بنجاح"
+                    }.getOrElse { "تعذر حفظ ملف النسخة المشفّرة" }
+                    is CryptoResult.Failure -> res.reasonAr
+                }
             }
         }
     }
 
-    val importKeyboardDataLauncher = rememberLauncherForActivityResult(
+    val importFullBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
+            val passSnapshot = backupPassInput
             scope.launch {
                 keyboardBackupStatus = runCatching {
                     val raw = modalContext.contentResolver.openInputStream(uri)?.use { inp ->
                         inp.readBytes().toString(StandardCharsets.UTF_8)
                     }.orEmpty()
-                    onImportKeyboardData(raw)
-                }.getOrElse { "تعذر قراءة ملف النسخة الاحتياطية" }
+                    val msg = onImportFullBackup(raw, passSnapshot)
+                    backupPassInput = ""
+                    msg
+                }.getOrElse { "تعذر قراءة ملف النسخة المشفّرة" }
             }
         }
     }
@@ -1082,29 +1093,56 @@ fun SettingsPopupSheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "النسخ الاحتياطي ونقل بيانات الكيبورد",
+                            text = "النسخة الاحتياطية الشاملة المشفّرة (.ukey)",
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "تصدير واستيراد القاموس المتعلّم، الاختصارات، الحافظة العادية، وجميع إعدادات وتصميم اللوحة عند إلغاء التثبيت أو تغيير الهاتف.",
+                            text = "نسخة واحدة مشفّرة بالكامل (AES-256) تجمع كل بياناتك: كلمات المرور، النصوص المقفلة، القاموس المتعلّم، الاختصارات، الحافظة، وإعدادات التصميم لنقلها لأي هاتف أو بعد إعادة التثبيت.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = backupPassInput,
+                            onValueChange = { backupPassInput = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("كلمة مرور تشفير/فك تشفير النسخة (6 أحرف+)") },
+                            singleLine = true,
+                            visualTransformation = if (showBackupPass) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                IconButton(onClick = { showBackupPass = !showBackupPass }) {
+                                    Icon(
+                                        imageVector = if (showBackupPass) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (showBackupPass) "إخفاء" else "إظهار"
+                                    )
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp)
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
-                                onClick = { exportKeyboardDataLauncher.launch("Noon_Keyboard_Data.json") },
+                                onClick = {
+                                    if (backupPassInput.length < 6) {
+                                        keyboardBackupStatus = "أدخل كلمة مرور قوية (6 أحرف على الأقل) أولاً"
+                                    } else {
+                                        exportFullBackupLauncher.launch("Noon_Full_Backup.ukey")
+                                    }
+                                },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("تصدير البيانات", maxLines = 1)
+                                Text("تصدير مشفّر", maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = {
-                                    importKeyboardDataLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                    if (backupPassInput.isEmpty()) {
+                                        keyboardBackupStatus = "أدخل كلمة مرور النسخة أولاً قبل الاستيراد"
+                                    } else {
+                                        importFullBackupLauncher.launch(arrayOf("*/*"))
+                                    }
                                 },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp)
@@ -1119,11 +1157,6 @@ fun SettingsPopupSheet(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        Text(
-                            text = "لتصدير كلمات المرور والنصوص المقفلة مع كامل البيانات بشكل مشفّر (.ukey)، استخدم زر النسخ الاحتياطي داخل الخزنة.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
 
