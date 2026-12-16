@@ -529,6 +529,21 @@ object OfflineSuggestionEngine {
         return res.wordsAdded to res.linksAdded
     }
 
+    fun acceptUserWord(context: Context, word: String) {
+        if (!KeystoreCryptoBox.isDeviceUnlocked(context)) return
+        val clean = word.trim()
+        if (clean.length !in 2..36 || looksLikeSecret(clean)) return
+        ensureLoaded(context)
+        synchronized(lock) {
+            blockedUserWords.remove(clean)
+            blockedUserWords.remove(normalize(clean))
+            recordUserWordLocked(clean)
+            recordUserWordLocked(clean)
+            liveLearnDirtyCount = 0
+            saveUserFeedLocked(context)
+        }
+    }
+
     fun learnCommittedWord(
         context: Context,
         word: String,
@@ -633,11 +648,15 @@ object OfflineSuggestionEngine {
     }
 
     fun forgetWord(context: Context, word: String) {
-        val normTarget = normalize(word.trim())
+        val rawTrim = word.trim()
+        val normTarget = normalize(rawTrim)
         if (normTarget.isEmpty()) return
         ensureLoaded(context)
         synchronized(lock) {
             blockedUserWords.add(normTarget)
+            if (rawTrim.isNotEmpty()) blockedUserWords.add(rawTrim)
+            userWordFreq.remove(rawTrim)
+            userWordRecency.remove(rawTrim)
             val freqIter = userWordFreq.entries.iterator()
             while (freqIter.hasNext()) {
                 if (normalize(freqIter.next().key) == normTarget) freqIter.remove()
@@ -666,7 +685,7 @@ object OfflineSuggestionEngine {
 
     private fun isEligibleSuggestionLocked(word: String, fromUserLayer: Boolean): Boolean {
         val norm = normalize(word)
-        if (norm.isEmpty() || norm in blockedUserWords) return false
+        if (norm.isEmpty() || norm in blockedUserWords || word in blockedUserWords) return false
         if (!fromUserLayer) return true
         if (norm in baseNormToIndex || word in medicalWordSet) return true
         return (userWordFreq[word] ?: 0) >= MIN_UNLISTED_WORD_FREQ
@@ -813,6 +832,32 @@ object OfflineSuggestionEngine {
      * - لا يعدّل أبداً أي كلمة صحيحة موجودة في القاموس أو كلمات المستخدم المتعلّمة.
      * - يصحح الهمزات والتاء المربوطة، ويفصل الكلمات الملتصقة، ويصحح الأخطاء الإملائية الواضحة (مثل السللم -> السلام).
      */
+    private val arabicPrefixes = listOf("وال", "فال", "بال", "كال", "لل", "ال", "و", "ف", "ب", "ل", "ك", "س")
+    private val arabicSuffixes = listOf("هما", "كما", "تها", "تهم", "تن", "تم", "نا", "ها", "هم", "هن", "كم", "ني", "ين", "ون", "ان", "ات", "ية", "ه", "ة", "ك", "ي")
+
+    private fun isValidMorphologicalArabicWordLocked(norm: String): Boolean {
+        if (norm.length < 4 || norm[0] !in '؀'..'ۿ') return false
+        if (norm in baseNormToIndex) return true
+        for (pre in arabicPrefixes) {
+            if (norm.startsWith(pre) && norm.length - pre.length >= 3) {
+                val stem = norm.substring(pre.length)
+                if (stem in baseNormToIndex) return true
+                for (suf in arabicSuffixes) {
+                    if (stem.endsWith(suf) && stem.length - suf.length >= 3) {
+                        if (stem.substring(0, stem.length - suf.length) in baseNormToIndex) return true
+                    }
+                }
+            }
+        }
+        for (suf in arabicSuffixes) {
+            if (norm.endsWith(suf) && norm.length - suf.length >= 3) {
+                val stem = norm.substring(0, norm.length - suf.length)
+                if (stem in baseNormToIndex) return true
+            }
+        }
+        return false
+    }
+
     fun autoCorrectWord(
         context: Context,
         word: String,
@@ -825,16 +870,23 @@ object OfflineSuggestionEngine {
         if (clean.length !in 3..24) return null
         if (clean.any { !it.isLetter() }) return null
         val norm = normalize(clean)
-        if (norm.length < 3 || norm in blockedUserWords) return null
+        if (norm.length < 3 || norm in blockedUserWords || clean in blockedUserWords) return null
 
         synchronized(lock) {
+            // لا نعدّل أبداً أي كلمة صحيحة أو موجودة في القاموس أو المعجم الطبي أو متعلّمة من المستخدم
             if (clean in baseWordSet || clean in medicalWordSet || (userWordFreq[clean] ?: 0) >= 1) {
                 return null
             }
-            // تصحيح تطبيع عربي مباشر (مثل المدرسه -> المدرسة، احمد -> أحمد)
+            // تصحيح تطبيع عربي مباشر للهمزات والتاء المربوطة فقط (مثل المدرسه -> المدرسة)
             baseNormToIndex[norm]?.let { exactIdx ->
                 val canonical = baseWords[exactIdx]
-                return if (canonical != clean && baseFreqs[exactIdx] >= 50) canonical else null
+                if (canonical in blockedUserWords || normalize(canonical) in blockedUserWords) return null
+                return if (canonical != clean && baseFreqs[exactIdx] >= 250) canonical else null
+            }
+
+            // إذا كانت الكلمة العربية صيغة صحيحة بسابقة/لاحقة (مثل باعتبار، ومسافة، مسافات) لا نستبدلها أبداً
+            if (isValidMorphologicalArabicWordLocked(norm)) {
+                return null
             }
 
             // فصل الكلمات الملتصقة عالية الثقة (مثل السلامعليكم -> السلام عليكم)
@@ -847,17 +899,25 @@ object OfflineSuggestionEngine {
             val normPrev2 = previousWord2?.trim()?.takeIf { it.isNotEmpty() }?.let { normalize(it) }
             val triKey = if (normPrev2 != null && normPrev1 != null) "$normPrev2|$normPrev1" else null
 
+            // التصحيح التلقائي يعتمد فقط على القاموس الرسمي عالي الشيوع (لا يستبدل بكلمات خاطئة متعلّمة)
             val candidates = scoreKeyboardProximityCorrectionsLocked(
                 rawQuery = clean,
                 normQuery = norm,
                 normPrev1 = normPrev1,
                 triKey = triKey,
                 arabicLayoutId = arabicLayoutId,
-                exclude = emptySet()
+                exclude = emptySet(),
+                includeUserWords = false
             )
             val top = candidates.firstOrNull() ?: return null
-            val maxAutoDist = if (norm.length <= 4) 0.90 else 1.25
-            return if (top.dist <= maxAutoDist && top.word != clean) top.word else null
+            if (top.word == clean || top.word in blockedUserWords || normalize(top.word) in blockedUserWords) return null
+            val topIdx = baseNormToIndex[normalize(top.word)] ?: return null
+            val topFreq = baseFreqs[topIdx]
+            // عتبة صارمة جداً: تصحيح تلقائي فقط للأخطاء الواضحة (مثل السللم -> السلام) دون مساس بالكلمات الصحيحة
+            val isVeryHighConfidence =
+                (top.dist <= 0.58 && topFreq >= 300) ||
+                (top.dist <= 0.85 && topFreq >= 1500 && norm.length >= 5)
+            return if (isVeryHighConfidence) top.word else null
         }
     }
 
@@ -896,7 +956,8 @@ object OfflineSuggestionEngine {
         normPrev1: String?,
         triKey: String?,
         arabicLayoutId: String,
-        exclude: Set<String>
+        exclude: Set<String>,
+        includeUserWords: Boolean = true
     ): List<ScoredCandidate> {
         val isArabic = normQuery[0] in '\u0600'..'\u06FF'
         val coords = when {
@@ -946,7 +1007,7 @@ object OfflineSuggestionEngine {
         val baseTg = triKey?.let { baseTrigrams[it] }
 
         fun evaluateCandidate(word: String, normCand: String, baseFreq: Int, userFreq: Int) {
-            if (word in exclude || normCand in blockedUserWords || !seenNorms.add(normCand)) return
+            if (word in exclude || word in blockedUserWords || normCand in blockedUserWords || !seenNorms.add(normCand)) return
             if (abs(normCand.length - qLen) > 2) return
             val dist = weightedKeyboardDistance(rawQuery, word, normQuery, normCand, coords, isArabic)
             if (dist > maxAllowedDist) return
@@ -973,8 +1034,8 @@ object OfflineSuggestionEngine {
             evaluateCandidate(w, n, f, uf)
         }
 
-        // تقييم كلمات المستخدم المتعلمة (فحص سريع ضمن فرق طول <= 1)
-        for ((uw, uf) in userWordFreq) {
+        // تقييم كلمات المستخدم المتعلمة في شريط الاقتراحات فقط (وليس للاستبدال الإجباري)
+        if (includeUserWords) for ((uw, uf) in userWordFreq) {
             if (!isEligibleSuggestionLocked(uw, fromUserLayer = true)) continue
             val un = normalize(uw)
             if (abs(un.length - qLen) <= 1) {

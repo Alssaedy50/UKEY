@@ -158,6 +158,9 @@ class SecureKeyboardService : InputMethodService() {
     private var lastSelectedTextQuery: String = ""
     private data class AutoReplaceRecord(val original: String, val inserted: String)
     private var lastAutoReplace: AutoReplaceRecord? = null
+    private val sessionProtectedWords = HashSet<String>()
+    private var inlineSuggestionNotice: String? = null
+    private var suggestionNoticeJob: Job? = null
     private var translatorCursorWord: String? = null
     private var recentCopiedAtMs: Long = 0L
     private var lastSeenClipSignature: String = ""
@@ -724,6 +727,27 @@ class SecureKeyboardService : InputMethodService() {
             return
         }
 
+        val noticeText = inlineSuggestionNotice
+        if (noticeText != null && panelMode == PanelMode.NONE) {
+            val noticeTv = TextView(this).apply {
+                text = noticeText
+                typeface = resolveActiveTypeface()
+                setTextColor(activeTheme.accentArgb)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                setOnClickListener {
+                    inlineSuggestionNotice = null
+                    suggestionNoticeJob?.cancel()
+                    buildToolbar()
+                }
+            }
+            toolbar.addView(noticeTv)
+            return
+        }
+
         val showInlineSuggestions = settings.suggestionsEnabled &&
             panelMode == PanelMode.NONE &&
             inputFieldMode == InputFieldMode.TEXT &&
@@ -746,6 +770,44 @@ class SecureKeyboardService : InputMethodService() {
             }
             toolbar.addView(backToTools)
 
+            val typedPrefix = currentSuggestionPrefix
+            val showLiteralChip = typedPrefix.length >= 2 &&
+                currentSuggestions.none { it == typedPrefix }
+
+            if (showLiteralChip) {
+                val literalTv = TextView(this).apply {
+                    text = "«$typedPrefix»"
+                    typeface = resolveActiveTypeface()
+                    setTextColor(activeTheme.secondaryTextArgb)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    setPadding(dp(6), 0, dp(6), 0)
+                    setBackgroundColor(Color.TRANSPARENT)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.9f)
+                    setOnClickListener {
+                        performKeyHaptic(it)
+                        playKeyClickSound(KeyAction.SPACE)
+                        val ic = currentInputConnection ?: return@setOnClickListener
+                        sessionProtectedWords.add(typedPrefix)
+                        ic.commitText(" ", 1)
+                        serviceScope.launch(Dispatchers.IO) {
+                            OfflineSuggestionEngine.acceptUserWord(applicationContext, typedPrefix)
+                        }
+                        updateSuggestionStrip()
+                    }
+                }
+                toolbar.addView(literalTv)
+                val sep = View(this).apply {
+                    setBackgroundColor(activeTheme.keyBorderArgb)
+                    layoutParams = LinearLayout.LayoutParams(dp(1), dp(18)).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                }
+                toolbar.addView(sep)
+            }
+
             currentSuggestions.forEachIndexed { idx, word ->
                 if (idx > 0) {
                     val divider = View(this).apply {
@@ -764,6 +826,8 @@ class SecureKeyboardService : InputMethodService() {
                     gravity = Gravity.CENTER
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
+                    isClickable = true
+                    isLongClickable = true
                     setBackgroundColor(Color.TRANSPARENT)
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                     setOnClickListener {
@@ -778,9 +842,17 @@ class SecureKeyboardService : InputMethodService() {
                     }
                     setOnLongClickListener {
                         performKeyHaptic(it)
+                        currentSuggestions = currentSuggestions.filterNot { item -> item == word }
                         OfflineSuggestionEngine.forgetWord(applicationContext, word)
-                        updateSuggestionStrip()
-                        Toast.makeText(applicationContext, "تم حذف «$word» من الاقتراحات", Toast.LENGTH_SHORT).show()
+                        inlineSuggestionNotice = "🗑 تم حذف «$word» من الاقتراحات نهائياً"
+                        buildToolbar()
+                        suggestionNoticeJob?.cancel()
+                        suggestionNoticeJob = serviceScope.launch {
+                            delay(2000L)
+                            inlineSuggestionNotice = null
+                            updateSuggestionStrip()
+                            buildToolbar()
+                        }
                         true
                     }
                 }
@@ -3393,7 +3465,7 @@ class SecureKeyboardService : InputMethodService() {
                             updateSuggestionStrip()
                             return
                         }
-                        if (settings.suggestionsEnabled) {
+                        if (settings.suggestionsEnabled && lastW !in sessionProtectedWords) {
                             val corrected = OfflineSuggestionEngine.autoCorrectWord(
                                 context = applicationContext,
                                 word = lastW,
@@ -3487,6 +3559,10 @@ class SecureKeyboardService : InputMethodService() {
                     if (tail == undoRec.inserted) {
                         ic.deleteSurroundingText(undoRec.inserted.length, 0)
                         ic.commitText(undoRec.original, 1)
+                        sessionProtectedWords.add(undoRec.original)
+                        serviceScope.launch(Dispatchers.IO) {
+                            OfflineSuggestionEngine.acceptUserWord(applicationContext, undoRec.original)
+                        }
                         mainHandler.postDelayed({ updateSuggestionStrip() }, 30L)
                         return
                     }
