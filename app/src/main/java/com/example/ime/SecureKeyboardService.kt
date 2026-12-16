@@ -160,6 +160,7 @@ class SecureKeyboardService : InputMethodService() {
     private var lastAutoReplace: AutoReplaceRecord? = null
     private var pendingOpenVaultAfterBiometric: Boolean = false
     private var pendingOpenVaultTimestampMs: Long = 0L
+    private var vaultReopenGuardUntilMs: Long = 0L
     private val sessionProtectedWords = HashSet<String>()
     private var inlineSuggestionNotice: String? = null
     private var suggestionNoticeJob: Job? = null
@@ -239,13 +240,29 @@ class SecureKeyboardService : InputMethodService() {
             VaultLockManager.state.collectLatest { lockState ->
                 vaultLock = lockState
                 if (lockState.isVaultUnlocked) {
-                    PasswordVaultRepository.loadIfUnlocked(applicationContext)
-                    PrivateClipboardRepository.loadEncryptedIfUnlocked(applicationContext, 0)
+                    withContext(Dispatchers.IO) {
+                        runCatching { PasswordVaultRepository.loadIfUnlocked(applicationContext) }
+                        runCatching { PrivateClipboardRepository.loadEncryptedIfUnlocked(applicationContext, 0) }
+                    }
                     if (pendingOpenVaultAfterBiometric &&
-                        System.currentTimeMillis() - pendingOpenVaultTimestampMs <= 20_000L
+                        System.currentTimeMillis() - pendingOpenVaultTimestampMs <= 60_000L
                     ) {
-                        pendingOpenVaultAfterBiometric = false
+                        vaultReopenGuardUntilMs = System.currentTimeMillis() + 5_000L
                         panelMode = PanelMode.PASSWORDS
+                        mainHandler.postDelayed({
+                            if (vaultLock.isVaultUnlocked && System.currentTimeMillis() <= vaultReopenGuardUntilMs) {
+                                panelMode = PanelMode.PASSWORDS
+                                runCatching { requestShowSelf(0) }
+                                rebuildKeyboardUi()
+                            }
+                        }, 180L)
+                        mainHandler.postDelayed({
+                            if (vaultLock.isVaultUnlocked && !isInputViewShown && System.currentTimeMillis() <= vaultReopenGuardUntilMs) {
+                                panelMode = PanelMode.PASSWORDS
+                                runCatching { requestShowSelf(0) }
+                                rebuildKeyboardUi()
+                            }
+                        }, 450L)
                     }
                 }
                 rebuildKeyboardUi()
@@ -364,12 +381,12 @@ class SecureKeyboardService : InputMethodService() {
         dismissPopups()
         VaultLockManager.refreshState(applicationContext)
         if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
-            KeyVaultManager.refresh(applicationContext)
-            PrivateClipboardRepository.refreshAll(
-                applicationContext,
-                settings.optionalClipboardAutoDeleteMinutes
-            )
-            PasswordVaultRepository.loadIfUnlocked(applicationContext)
+            val autoDelMins = settings.optionalClipboardAutoDeleteMinutes
+            serviceScope.launch(Dispatchers.IO) {
+                runCatching { KeyVaultManager.refresh(applicationContext) }
+                runCatching { PrivateClipboardRepository.refreshAll(applicationContext, autoDelMins) }
+                runCatching { PasswordVaultRepository.loadIfUnlocked(applicationContext) }
+            }
         }
 
         inputFieldMode = detectInputFieldMode(info)
@@ -399,18 +416,22 @@ class SecureKeyboardService : InputMethodService() {
             }
         }
 
-        val shouldReopenVault = pendingOpenVaultAfterBiometric &&
-            (System.currentTimeMillis() - pendingOpenVaultTimestampMs <= 20_000L)
-        if (!restarting) {
+        val nowMs = System.currentTimeMillis()
+        val shouldReopenVault = (pendingOpenVaultAfterBiometric && (nowMs - pendingOpenVaultTimestampMs <= 60_000L)) ||
+            (nowMs <= vaultReopenGuardUntilMs)
+        if (!restarting && !shouldReopenVault) {
             clearTransientInlineState()
         }
         if (shouldReopenVault) {
             pendingOpenVaultAfterBiometric = false
+            vaultReopenGuardUntilMs = nowMs + 1_500L
             VaultLockManager.refreshState(applicationContext)
             vaultLock = VaultLockManager.state.value
             if (vaultLock.isVaultUnlocked) {
-                PasswordVaultRepository.loadIfUnlocked(applicationContext)
-                PrivateClipboardRepository.loadEncryptedIfUnlocked(applicationContext, 0)
+                serviceScope.launch(Dispatchers.IO) {
+                    runCatching { PasswordVaultRepository.loadIfUnlocked(applicationContext) }
+                    runCatching { PrivateClipboardRepository.loadEncryptedIfUnlocked(applicationContext, 0) }
+                }
             }
             panelMode = PanelMode.PASSWORDS
         }
@@ -475,7 +496,12 @@ class SecureKeyboardService : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         dismissPopups()
-        clearTransientInlineState()
+        val nowMs = System.currentTimeMillis()
+        val keepingVaultForBiometric = (pendingOpenVaultAfterBiometric && (nowMs - pendingOpenVaultTimestampMs <= 60_000L)) ||
+            (nowMs <= vaultReopenGuardUntilMs)
+        if (!keepingVaultForBiometric) {
+            clearTransientInlineState()
+        }
         serviceScope.launch(Dispatchers.IO) {
             OfflineSuggestionEngine.flushPendingLearning(applicationContext)
         }
@@ -623,11 +649,6 @@ class SecureKeyboardService : InputMethodService() {
         toolbar.removeAllViews()
         toolbar.setBackgroundColor(activeTheme.toolbarBgArgb)
 
-        // عند فتح لوحة المترجم المدمجة نخفي الشريط العلوي بالكامل لمنع الازدحام
-        if (panelMode == PanelMode.TRANSLATOR) {
-            toolbar.visibility = View.GONE
-            return
-        }
         toolbar.visibility = View.VISIBLE
 
         // وضع الترجمة الفورية الحصري عند نسخ كلمة: يُخفي بقية الأزرار مؤقتاً لعرض الكلمة وترجمتها كاملة بدون قصّ
@@ -935,18 +956,21 @@ class SecureKeyboardService : InputMethodService() {
             performKeyHaptic(it)
             if (panelMode == PanelMode.CLIPBOARD_PLAIN) {
                 clearTransientInlineState()
+                rebuildKeyboardUi()
             } else {
                 clearTransientInlineState()
-                if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
-                    captureRecentClipboard(fromListener = false)
-                    PrivateClipboardRepository.refreshAll(
-                        applicationContext,
-                        settings.optionalClipboardAutoDeleteMinutes
-                    )
-                }
                 panelMode = PanelMode.CLIPBOARD_PLAIN
+                rebuildKeyboardUi()
+                if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
+                    val autoDelMins = settings.optionalClipboardAutoDeleteMinutes
+                    serviceScope.launch(Dispatchers.IO) {
+                        runCatching {
+                            PrivateClipboardRepository.refreshAll(applicationContext, autoDelMins)
+                        }
+                    }
+                    runCatching { captureRecentClipboard(fromListener = false) }
+                }
             }
-            rebuildKeyboardUi()
         }
 
         val themeBtn = createIconToolbarChip(
@@ -1674,7 +1698,7 @@ class SecureKeyboardService : InputMethodService() {
         val autoDeleteMins = settings.optionalClipboardAutoDeleteMinutes
         val nowMs = System.currentTimeMillis()
 
-        plainClips.forEach { clip ->
+        plainClips.take(60).forEach { clip ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1749,23 +1773,38 @@ class SecureKeyboardService : InputMethodService() {
             })
             actionsRow.addView(makeMiniActionIcon("📌", highlighted = clip.isPinned) {
                 clipboardToastMsg = null
-                PrivateClipboardRepository.togglePin(applicationContext, clip.id, false)
-                plainClips = PrivateClipboardRepository.plainClips.value
-                buildInlinePanel()
+                serviceScope.launch(Dispatchers.IO) {
+                    runCatching { PrivateClipboardRepository.togglePin(applicationContext, clip.id, false) }
+                    withContext(Dispatchers.Main) {
+                        plainClips = PrivateClipboardRepository.plainClips.value
+                        if (panelMode == PanelMode.CLIPBOARD_PLAIN) buildInlinePanel()
+                    }
+                }
             })
             actionsRow.addView(makeMiniActionIcon("🔒", highlighted = false) {
-                if (PrivateClipboardRepository.moveClipBetweenTabs(applicationContext, clip.id, false)) {
-                    plainClips = PrivateClipboardRepository.plainClips.value
-                    encryptedClips = PrivateClipboardRepository.encryptedClips.value
-                    clipboardToastMsg = "تم نقل النص إلى الخزنة 🔒"
+                serviceScope.launch(Dispatchers.IO) {
+                    val moved = runCatching {
+                        PrivateClipboardRepository.moveClipBetweenTabs(applicationContext, clip.id, false)
+                    }.getOrDefault(false)
+                    withContext(Dispatchers.Main) {
+                        if (moved) {
+                            plainClips = PrivateClipboardRepository.plainClips.value
+                            encryptedClips = PrivateClipboardRepository.encryptedClips.value
+                            clipboardToastMsg = "تم نقل النص إلى الخزنة 🔒"
+                        }
+                        if (panelMode == PanelMode.CLIPBOARD_PLAIN) buildInlinePanel()
+                    }
                 }
-                buildInlinePanel()
             })
             actionsRow.addView(makeMiniActionIcon("🗑️", highlighted = false) {
                 clipboardToastMsg = null
-                PrivateClipboardRepository.deleteClip(applicationContext, clip.id, false)
-                plainClips = PrivateClipboardRepository.plainClips.value
-                buildInlinePanel()
+                serviceScope.launch(Dispatchers.IO) {
+                    runCatching { PrivateClipboardRepository.deleteClip(applicationContext, clip.id, false) }
+                    withContext(Dispatchers.Main) {
+                        plainClips = PrivateClipboardRepository.plainClips.value
+                        if (panelMode == PanelMode.CLIPBOARD_PLAIN) buildInlinePanel()
+                    }
+                }
             })
             card.addView(actionsRow)
             listCol.addView(card)
@@ -2469,23 +2508,33 @@ class SecureKeyboardService : InputMethodService() {
         val arabicText = if (isArabicActive) query else (result?.target ?: "")
         val englishText = if (!isArabicActive) query else (result?.target ?: "")
 
-        // صف واحد يحتوي على مربعين فقط: العربية (يمين) و English (يسار) + زر إغلاق صغير
-        val boxesRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        val displayArabic = if (!isArabicActive && result != null && !result.fullForm.isNullOrBlank()) {
+            "${arabicText}  (${result.fullForm})"
+        } else {
+            arabicText
+        }
+        val displayEnglish = if (isArabicActive && result != null && !result.fullForm.isNullOrBlank()) {
+            "${englishText}  (${result.fullForm})"
+        } else {
+            englishText
+        }
+
+        // مربعان عريضان بعرض الشاشة بالكامل واحد فوق الآخر (بدون أزرار جانبية أو سفلية)
+        val boxesCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
 
-        fun createLangBox(
+        fun createStackedLangBox(
             title: String,
             content: String,
             placeholder: String,
             isInputBox: Boolean,
             isRtlText: Boolean,
+            addBottomGap: Boolean,
             onBoxTap: (() -> Unit)?
         ): LinearLayout {
             val hasContent = content.isNotEmpty()
@@ -2501,9 +2550,12 @@ class SecureKeyboardService : InputMethodService() {
                 orientation = LinearLayout.VERTICAL
                 layoutDirection = if (isRtlText) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
                 background = roundedRect(activeTheme.keyBgArgb, dp(10).toFloat(), borderColor)
-                setPadding(dp(9), dp(5), dp(9), dp(6))
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(5)
+                setPadding(dp(11), dp(5), dp(11), dp(6))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (addBottomGap) bottomMargin = dp(5)
                 }
                 addView(
                     TextView(this@SecureKeyboardService).apply {
@@ -2518,11 +2570,11 @@ class SecureKeyboardService : InputMethodService() {
                     TextView(this@SecureKeyboardService).apply {
                         text = if (hasContent) content else placeholder
                         setTextColor(textColor)
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (hasContent) 13.5f else 11.5f)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (hasContent) 14f else 11.5f)
                         setTypeface(resolveActiveTypeface(), if (hasContent) Typeface.BOLD else Typeface.NORMAL)
-                        maxLines = 3
+                        maxLines = 4
                         ellipsize = TextUtils.TruncateAt.END
-                        minHeight = dp(34)
+                        minHeight = dp(24)
                         gravity = Gravity.CENTER_VERTICAL
                     }
                 )
@@ -2535,111 +2587,50 @@ class SecureKeyboardService : InputMethodService() {
             }
         }
 
-        val arabicBox = createLangBox(
+        val pasteFromClipboardAction: () -> Unit = {
+            val pasted = runCatching {
+                clipboardManager?.primaryClip?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)?.coerceToText(this)?.toString()?.trim()
+            }.getOrNull()
+            if (!pasted.isNullOrBlank()) {
+                translatorCursorWord = null
+                zeroStringBuilder(inlineInputBuffer)
+                inlineInputBuffer.append(pasted.take(240))
+                buildInlinePanel()
+            }
+        }
+
+        val arabicBox = createStackedLangBox(
             title = "العربية",
-            content = arabicText,
+            content = displayArabic,
             placeholder = if (isArabicActive) "اكتب هنا..." else if (query.isNotEmpty()) "لا توجد ترجمة" else "الترجمة العربية",
             isInputBox = isArabicActive,
             isRtlText = true,
-            onBoxTap = if (!isArabicActive && result != null) {
-                { commitTranslatorResult(result.target) }
-            } else null
+            addBottomGap = true,
+            onBoxTap = when {
+                !isArabicActive && result != null -> ({ commitTranslatorResult(result.target) })
+                isArabicActive && query.isEmpty() -> pasteFromClipboardAction
+                else -> null
+            }
         )
 
-        val englishBox = createLangBox(
+        val englishBox = createStackedLangBox(
             title = "English",
-            content = englishText,
+            content = displayEnglish,
             placeholder = if (!isArabicActive) "Type here..." else if (query.isNotEmpty()) "No match" else "Translation",
             isInputBox = !isArabicActive,
             isRtlText = false,
-            onBoxTap = if (isArabicActive && result != null) {
-                { commitTranslatorResult(result.target) }
-            } else null
+            addBottomGap = false,
+            onBoxTap = when {
+                isArabicActive && result != null -> ({ commitTranslatorResult(result.target) })
+                !isArabicActive && query.isEmpty() -> pasteFromClipboardAction
+                else -> null
+            }
         )
 
-        val sideControls = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-        sideControls.addView(makeMiniActionIcon("✕", highlighted = false) {
-            clearTransientInlineState()
-            rebuildKeyboardUi()
-        })
-        if (query.isNotEmpty()) {
-            sideControls.addView(makeMiniActionIcon("⌫", highlighted = false) {
-                translatorCursorWord = null
-                zeroStringBuilder(inlineInputBuffer)
-                buildInlinePanel()
-            }.apply {
-                (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(4)
-            })
-        }
-
-        boxesRow.addView(arabicBox)
-        boxesRow.addView(englishBox)
-        boxesRow.addView(sideControls)
-        panel.addView(boxesRow)
-
-        if (result != null) {
-            val footerRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutDirection = View.LAYOUT_DIRECTION_RTL
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(5) }
-            }
-            val fullForm = result.fullForm
-            if (!fullForm.isNullOrBlank()) {
-                footerRow.addView(
-                    TextView(this).apply {
-                        text = "🩺 $fullForm"
-                        setTextColor(activeTheme.secondaryTextArgb)
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                        maxLines = 1
-                        ellipsize = TextUtils.TruncateAt.END
-                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                            marginEnd = dp(6)
-                        }
-                    }
-                )
-            } else {
-                footerRow.addView(
-                    View(this).apply {
-                        layoutParams = LinearLayout.LayoutParams(0, dp(1), 1f)
-                    }
-                )
-            }
-            footerRow.addView(createToolbarChip("✓ إدراج", highlighted = true) {
-                performKeyHaptic(it)
-                commitTranslatorResult(result.target)
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    dp(28)
-                ).apply { marginEnd = dp(4) }
-            })
-            footerRow.addView(createToolbarChip("📋 نسخ", highlighted = false) {
-                performKeyHaptic(it)
-                lastSeenClipSignature = "${result.target.length}:${result.target.hashCode()}"
-                runCatching {
-                    clipboardManager?.setPrimaryClip(ClipData.newPlainText("Noon Translation", result.target))
-                }
-                clearTransientInlineState()
-                rebuildKeyboardUi()
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    dp(28)
-                )
-            })
-            panel.addView(footerRow)
-        }
+        boxesCol.addView(arabicBox)
+        boxesCol.addView(englishBox)
+        panel.addView(boxesCol)
     }
 
     private fun buildThemeSettingsPanel(panel: LinearLayout) {
@@ -3202,7 +3193,7 @@ class SecureKeyboardService : InputMethodService() {
                             }
                             spaceLastCursorX += steps * spaceCursorStepPx
                         }
-                    } else if (spec.action == KeyAction.SPACE && panelMode == PanelMode.NONE && !spaceSwiped && !spaceCursorMode) {
+                    } else if (spec.action == KeyAction.SPACE && (panelMode == PanelMode.NONE || panelMode == PanelMode.TRANSLATOR) && !spaceSwiped && !spaceCursorMode) {
                         val deltaX = event.rawX - spaceDownX
                         if (abs(deltaX) >= spaceSwipeStepPx) {
                             mainHandler.removeCallbacks(longPressRunnable)
@@ -3214,6 +3205,10 @@ class SecureKeyboardService : InputMethodService() {
                             currentLayer = KeyboardLayer.LETTERS
                             isShifted = false
                             isCapsLocked = false
+                            if (panelMode == PanelMode.TRANSLATOR) {
+                                translatorCursorWord = null
+                                zeroStringBuilder(inlineInputBuffer)
+                            }
                             rebuildKeyboardUi()
                         }
                     }
@@ -3385,6 +3380,11 @@ class SecureKeyboardService : InputMethodService() {
                 currentLayer = KeyboardLayer.LETTERS
                 isShifted = false
                 isCapsLocked = false
+                if (panelMode == PanelMode.TRANSLATOR) {
+                    translatorCursorWord = null
+                    zeroStringBuilder(inlineInputBuffer)
+                    buildInlinePanel()
+                }
                 buildKeyRows()
             }
 

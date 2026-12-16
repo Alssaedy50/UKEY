@@ -17,9 +17,15 @@ class BiometricUnlockActivity : FragmentActivity() {
 
         VaultLockManager.authenticateWithBiometric(
             activity = this,
-            onSuccess = { finish() },
-            onError = { finish() },
-            onCancel = { finish() }
+            onSuccess = { finishSilently() },
+            onError = { finishSilently() },
+            onCancel = { finishSilently() }
         )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun finishSilently() {
+        finish()
+        overridePendingTransition(0, 0)
     }
 }
