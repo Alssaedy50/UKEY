@@ -46,6 +46,7 @@ object OfflineSuggestionEngine {
     private const val ASSET_SMART_DICT_GZ = "noon_smart_dict.txt.gz"
     private const val ASSET_DICT = "ukey_dict.txt"
     private const val ASSET_PHRASES = "ukey_phrases.txt"
+    private const val ASSET_ARABIC_PHRASES_GZ = "noon_arabic_phrases_pack.txt.gz"
     private const val ASSET_MEDICAL_PACK = "noon_medical_pack.txt"
     private const val USER_FEED_FILE_V2 = "ukey_user_feed_v2.enc"
     private const val USER_FEED_FILE_V1 = "ukey_user_feed_v1.enc"
@@ -275,38 +276,55 @@ object OfflineSuggestionEngine {
         }
     }
 
+    private fun ingestPhraseLineLocked(line: String, weight: Int, registerWords: Boolean) {
+        val tokens = tokenize(line)
+        if (tokens.size < 2) return
+        var prev2: String? = null
+        var prev1: String? = null
+        for (tok in tokens) {
+            if (tok.length in 2..36 && !looksLikeSecret(tok)) {
+                if (registerWords) {
+                    registerBaseWordLocked(tok, freq = 400, indexForFuzzy = true)
+                }
+                if (prev1 != null) {
+                    val np1 = normalize(prev1)
+                    val bMap = baseBigrams.getOrPut(np1) { LinkedHashMap() }
+                    val prevCnt = bMap[tok]
+                    if (prevCnt == null) baseLinkCount++
+                    bMap[tok] = (prevCnt ?: 0) + weight
+                }
+                if (prev2 != null && prev1 != null) {
+                    val triKey = "${normalize(prev2)}|${normalize(prev1)}"
+                    val tMap = baseTrigrams.getOrPut(triKey) { LinkedHashMap() }
+                    val prevCnt = tMap[tok]
+                    if (prevCnt == null) baseLinkCount++
+                    tMap[tok] = (prevCnt ?: 0) + weight
+                }
+                prev2 = prev1
+                prev1 = tok
+            } else {
+                prev2 = null
+                prev1 = null
+            }
+        }
+    }
+
     private fun loadBasePhrasesLocked(context: Context) {
         runCatching {
             context.assets.open(ASSET_PHRASES).use { stream ->
                 BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).useLines { lines ->
                     lines.forEach { line ->
-                        val tokens = tokenize(line)
-                        if (tokens.size < 2) return@forEach
-                        var prev2: String? = null
-                        var prev1: String? = null
-                        for (tok in tokens) {
-                            if (tok.length in 2..36 && !looksLikeSecret(tok)) {
-                                registerBaseWordLocked(tok, freq = 400, indexForFuzzy = true)
-                                if (prev1 != null) {
-                                    val np1 = normalize(prev1)
-                                    val bMap = baseBigrams.getOrPut(np1) { LinkedHashMap() }
-                                    val prevCnt = bMap[tok]
-                                    if (prevCnt == null) baseLinkCount++
-                                    bMap[tok] = (prevCnt ?: 0) + 1
-                                }
-                                if (prev2 != null && prev1 != null) {
-                                    val triKey = "${normalize(prev2)}|${normalize(prev1)}"
-                                    val tMap = baseTrigrams.getOrPut(triKey) { LinkedHashMap() }
-                                    val prevCnt = tMap[tok]
-                                    if (prevCnt == null) baseLinkCount++
-                                    tMap[tok] = (prevCnt ?: 0) + 1
-                                }
-                                prev2 = prev1
-                                prev1 = tok
-                            } else {
-                                prev2 = null
-                                prev1 = null
-                            }
+                        ingestPhraseLineLocked(line, weight = 4, registerWords = true)
+                    }
+                }
+            }
+        }
+        runCatching {
+            context.assets.open(ASSET_ARABIC_PHRASES_GZ).use { raw ->
+                GZIPInputStream(raw).use { gz ->
+                    BufferedReader(InputStreamReader(gz, StandardCharsets.UTF_8)).useLines { lines ->
+                        lines.forEach { line ->
+                            ingestPhraseLineLocked(line, weight = 1, registerWords = false)
                         }
                     }
                 }
