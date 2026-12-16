@@ -46,11 +46,11 @@ object PrivateClipboardRepository {
             return
         }
         synchronized(lock) {
-            val loadedPlain = pruneOptionalExpired(
-                readPlainLocked(context),
-                optionalAutoDeleteMinutes
-            )
-            writePlainLocked(context, loadedPlain)
+            val rawPlain = readPlainLocked(context)
+            val loadedPlain = pruneOptionalExpired(rawPlain, optionalAutoDeleteMinutes)
+            if (loadedPlain.size != rawPlain.size) {
+                writePlainLocked(context, loadedPlain)
+            }
             _plainClips.value = sortClips(loadedPlain)
         }
         loadEncryptedIfUnlocked(context, 0)

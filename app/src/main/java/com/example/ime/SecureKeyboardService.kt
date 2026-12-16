@@ -147,6 +147,7 @@ class SecureKeyboardService : InputMethodService() {
     private val pwEditUser = StringBuilder()
     private val pwEditPass = StringBuilder()
     private var clipboardToastMsg: String? = null
+    private var clipboardDisplayLimit: Int = 25
     private var isSearchingVault: Boolean = false
     private var isTypingCryptoDraft: Boolean = false
     private var leftMenuPopup: PopupWindow? = null
@@ -278,8 +279,9 @@ class SecureKeyboardService : InputMethodService() {
 
         serviceScope.launch {
             PrivateClipboardRepository.plainClips.collectLatest { list ->
+                val changed = list != plainClips
                 plainClips = list
-                if (panelMode == PanelMode.CLIPBOARD_PLAIN) buildInlinePanel()
+                if (changed && panelMode == PanelMode.CLIPBOARD_PLAIN) buildInlinePanel()
             }
         }
 
@@ -539,7 +541,7 @@ class SecureKeyboardService : InputMethodService() {
             if (!isFreshCopy) return
         }
         recentCopiedText = text
-        recentTranslation = if (settings.translatorEnabled) {
+        recentTranslation = if (settings.translatorEnabled && text.length <= 160) {
             OfflineTranslatorEngine.translate(applicationContext, text)
         } else {
             null
@@ -769,7 +771,7 @@ class SecureKeyboardService : InputMethodService() {
         }
 
         val noticeText = inlineSuggestionNotice
-        if (noticeText != null && panelMode == PanelMode.NONE) {
+        if (noticeText != null && (panelMode == PanelMode.NONE || panelMode == PanelMode.TRANSLATOR)) {
             val noticeTv = TextView(this).apply {
                 text = noticeText
                 typeface = resolveActiveTypeface()
@@ -790,7 +792,7 @@ class SecureKeyboardService : InputMethodService() {
         }
 
         val showInlineSuggestions = settings.suggestionsEnabled &&
-            panelMode == PanelMode.NONE &&
+            (panelMode == PanelMode.NONE || panelMode == PanelMode.TRANSLATOR) &&
             inputFieldMode == InputFieldMode.TEXT &&
             (currentLanguage != KeyboardLanguage.ARABIC || arabicStyleMode == ArabicStyleMode.NORMAL) &&
             currentSuggestions.isNotEmpty() &&
@@ -830,9 +832,14 @@ class SecureKeyboardService : InputMethodService() {
                     setOnClickListener {
                         performKeyHaptic(it)
                         playKeyClickSound(KeyAction.SPACE)
-                        val ic = currentInputConnection ?: return@setOnClickListener
                         sessionProtectedWords.add(typedPrefix)
-                        ic.commitText(" ", 1)
+                        if (panelMode == PanelMode.TRANSLATOR) {
+                            inlineInputBuffer.append(" ")
+                            buildInlinePanel()
+                        } else {
+                            val ic = currentInputConnection ?: return@setOnClickListener
+                            ic.commitText(" ", 1)
+                        }
                         serviceScope.launch(Dispatchers.IO) {
                             OfflineSuggestionEngine.acceptUserWord(applicationContext, typedPrefix)
                         }
@@ -874,11 +881,20 @@ class SecureKeyboardService : InputMethodService() {
                     setOnClickListener {
                         performKeyHaptic(it)
                         playKeyClickSound(KeyAction.SPACE)
-                        val ic = currentInputConnection ?: return@setOnClickListener
-                        if (currentSuggestionPrefix.isNotEmpty()) {
-                            ic.deleteSurroundingText(currentSuggestionPrefix.length, 0)
+                        if (panelMode == PanelMode.TRANSLATOR) {
+                            val prefLen = currentSuggestionPrefix.length
+                            if (prefLen > 0 && inlineInputBuffer.length >= prefLen) {
+                                inlineInputBuffer.delete(inlineInputBuffer.length - prefLen, inlineInputBuffer.length)
+                            }
+                            inlineInputBuffer.append("$word ")
+                            buildInlinePanel()
+                        } else {
+                            val ic = currentInputConnection ?: return@setOnClickListener
+                            if (currentSuggestionPrefix.isNotEmpty()) {
+                                ic.deleteSurroundingText(currentSuggestionPrefix.length, 0)
+                            }
+                            ic.commitText("$word ", 1)
                         }
-                        ic.commitText("$word ", 1)
                         updateSuggestionStrip()
                     }
                     setOnLongClickListener {
@@ -959,6 +975,7 @@ class SecureKeyboardService : InputMethodService() {
                 rebuildKeyboardUi()
             } else {
                 clearTransientInlineState()
+                clipboardDisplayLimit = 25
                 panelMode = PanelMode.CLIPBOARD_PLAIN
                 rebuildKeyboardUi()
                 if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
@@ -968,7 +985,6 @@ class SecureKeyboardService : InputMethodService() {
                             PrivateClipboardRepository.refreshAll(applicationContext, autoDelMins)
                         }
                     }
-                    runCatching { captureRecentClipboard(fromListener = false) }
                 }
             }
         }
@@ -1698,7 +1714,8 @@ class SecureKeyboardService : InputMethodService() {
         val autoDeleteMins = settings.optionalClipboardAutoDeleteMinutes
         val nowMs = System.currentTimeMillis()
 
-        plainClips.take(60).forEach { clip ->
+        val visibleClips = plainClips.take(clipboardDisplayLimit)
+        visibleClips.forEach { clip ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1729,8 +1746,13 @@ class SecureKeyboardService : InputMethodService() {
                 }
             }
 
+            val previewText = if (clip.content.length > 140) {
+                clip.content.substring(0, 140).replace('\n', ' ').trimEnd() + "…"
+            } else {
+                clip.content.replace('\n', ' ')
+            }
             val textView = TextView(this).apply {
-                text = clip.content
+                text = previewText
                 setTextColor(activeTheme.keyTextArgb)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 typeface = resolveActiveTypeface()
@@ -1808,6 +1830,20 @@ class SecureKeyboardService : InputMethodService() {
             })
             card.addView(actionsRow)
             listCol.addView(card)
+        }
+        if (plainClips.size > visibleClips.size) {
+            val remaining = plainClips.size - visibleClips.size
+            val moreBtn = createToolbarChip("عرض المزيد (+$remaining)", highlighted = false) {
+                performKeyHaptic(it)
+                clipboardDisplayLimit += 25
+                buildInlinePanel()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(32)
+                ).apply { topMargin = dp(4) }
+            }
+            listCol.addView(moreBtn)
         }
         scroll.addView(listCol)
         panel.addView(scroll)
@@ -3299,7 +3335,11 @@ class SecureKeyboardService : InputMethodService() {
 
     private fun updateSuggestionStrip() {
         suggestionJob?.cancel()
-        val before = currentInputConnection?.getTextBeforeCursor(44, 0)?.toString().orEmpty()
+        val before = if (panelMode == PanelMode.TRANSLATOR) {
+            inlineInputBuffer.toString().takeLast(44)
+        } else {
+            currentInputConnection?.getTextBeforeCursor(44, 0)?.toString().orEmpty()
+        }
         val mathVal = if (panelMode == PanelMode.NONE && inputFieldMode != InputFieldMode.PASSWORD) {
             OfflineSuggestionEngine.evaluateInlineMath(before)
         } else null
@@ -3310,7 +3350,7 @@ class SecureKeyboardService : InputMethodService() {
         if (mathVal != null) return
 
         val allow = settings.suggestionsEnabled &&
-            panelMode == PanelMode.NONE &&
+            (panelMode == PanelMode.NONE || panelMode == PanelMode.TRANSLATOR) &&
             inputFieldMode == InputFieldMode.TEXT &&
             (currentLanguage != KeyboardLanguage.ARABIC || arabicStyleMode == ArabicStyleMode.NORMAL)
         if (!allow) {
@@ -3452,6 +3492,7 @@ class SecureKeyboardService : InputMethodService() {
             panelMode == PanelMode.TRANSLATOR -> {
                 inlineInputBuffer.append(text)
                 buildInlinePanel()
+                updateSuggestionStrip()
             }
 
             panelMode == PanelMode.CRYPTO_TOOL && decryptedPreviewText == null -> {
@@ -3601,6 +3642,9 @@ class SecureKeyboardService : InputMethodService() {
                 if (inlineInputBuffer.isNotEmpty()) {
                     inlineInputBuffer.deleteCharAt(inlineInputBuffer.length - 1)
                     buildInlinePanel()
+                    if (panelMode == PanelMode.TRANSLATOR) {
+                        updateSuggestionStrip()
+                    }
                 }
             }
 
