@@ -1,11 +1,6 @@
 package com.example.ui.components
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.runtime.rememberCoroutineScope
-import java.nio.charset.StandardCharsets
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -89,7 +84,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.crypto.CipherArmorMode
-import com.example.crypto.CryptoResult
 import com.example.crypto.ExpiryOption
 import com.example.crypto.KeyVaultSnapshot
 import com.example.crypto.LocalCryptoEngine
@@ -1009,54 +1003,14 @@ fun SettingsPopupSheet(
     onSuggestionsChange: (Boolean) -> Unit,
     onTranslatorChange: (Boolean) -> Unit,
     onScreenShieldChange: (Boolean) -> Unit,
-    onExportFullBackup: suspend (passphrase: String) -> CryptoResult,
-    onImportFullBackup: suspend (encryptedPayload: String, passphrase: String) -> String
+    backupStatusMessage: String?,
+    isBackupBusy: Boolean,
+    onExportFullBackup: (passphrase: String) -> Unit,
+    onImportFullBackup: (passphrase: String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val modalContext = LocalContext.current
-    val scope = rememberCoroutineScope()
     var backupPassInput by remember { mutableStateOf("") }
     var showBackupPass by remember { mutableStateOf(false) }
-    var keyboardBackupStatus by remember { mutableStateOf<String?>(null) }
-
-    val exportFullBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/plain")
-    ) { uri ->
-        if (uri != null) {
-            val passSnapshot = backupPassInput
-            scope.launch {
-                val res = onExportFullBackup(passSnapshot)
-                keyboardBackupStatus = when (res) {
-                    is CryptoResult.Success -> runCatching {
-                        modalContext.contentResolver.openOutputStream(uri)?.use { out ->
-                            out.write(res.output.toByteArray(StandardCharsets.UTF_8))
-                        }
-                        backupPassInput = ""
-                        "تم حفظ النسخة الشاملة المشفّرة (Noon_Full_Backup.ukey) بنجاح"
-                    }.getOrElse { "تعذر حفظ ملف النسخة المشفّرة" }
-                    is CryptoResult.Failure -> res.reasonAr
-                }
-            }
-        }
-    }
-
-    val importFullBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            val passSnapshot = backupPassInput
-            scope.launch {
-                keyboardBackupStatus = runCatching {
-                    val raw = modalContext.contentResolver.openInputStream(uri)?.use { inp ->
-                        inp.readBytes().toString(StandardCharsets.UTF_8)
-                    }.orEmpty()
-                    val msg = onImportFullBackup(raw, passSnapshot)
-                    backupPassInput = ""
-                    msg
-                }.getOrElse { "تعذر قراءة ملف النسخة المشفّرة" }
-            }
-        }
-    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1125,12 +1079,11 @@ fun SettingsPopupSheet(
                         ) {
                             Button(
                                 onClick = {
-                                    if (backupPassInput.length < 6) {
-                                        keyboardBackupStatus = "أدخل كلمة مرور قوية (6 أحرف على الأقل) أولاً"
-                                    } else {
-                                        exportFullBackupLauncher.launch("Noon_Full_Backup.ukey")
-                                    }
+                                    val pass = backupPassInput
+                                    onExportFullBackup(pass)
+                                    if (pass.length >= 6) backupPassInput = ""
                                 },
+                                enabled = !isBackupBusy,
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
@@ -1138,21 +1091,23 @@ fun SettingsPopupSheet(
                             }
                             OutlinedButton(
                                 onClick = {
-                                    if (backupPassInput.isEmpty()) {
-                                        keyboardBackupStatus = "أدخل كلمة مرور النسخة أولاً قبل الاستيراد"
-                                    } else {
-                                        importFullBackupLauncher.launch(arrayOf("*/*"))
-                                    }
+                                    val pass = backupPassInput
+                                    onImportFullBackup(pass)
+                                    if (pass.isNotEmpty()) backupPassInput = ""
                                 },
+                                enabled = !isBackupBusy,
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text("استيراد نسخة", maxLines = 1)
                             }
                         }
-                        if (!keyboardBackupStatus.isNullOrBlank()) {
+                        if (isBackupBusy) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                        if (!backupStatusMessage.isNullOrBlank()) {
                             Text(
-                                text = keyboardBackupStatus!!,
+                                text = backupStatusMessage,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary
                             )

@@ -1,7 +1,13 @@
 package com.example.crypto
 
+import android.content.ContentValues
 import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import com.example.data.KeyboardPreferencesRepository
+import java.io.File
+import java.nio.charset.StandardCharsets
 import com.example.data.OfflineSuggestionEngine
 import com.example.data.PasswordVaultRepository
 import com.example.data.PrivateClipboardRepository
@@ -42,6 +48,7 @@ object VaultBackupManager {
             return CryptoResult.Failure("يرجى إدخال كلمة مرور قوية للنسخة المشفّرة (6 أحرف على الأقل)")
         }
 
+        return try {
         if (lockState.isVaultUnlocked) {
             PasswordVaultRepository.loadIfUnlocked(context)
         }
@@ -93,12 +100,46 @@ object VaultBackupManager {
             }
         }
 
-        return LocalCryptoEngine.encrypt(
+        LocalCryptoEngine.encrypt(
             plainText = root.toString(),
             passphraseChars = passphraseChars,
             armorMode = CipherArmorMode.STANDARD,
             expiryOption = ExpiryOption.NONE
         )
+        } catch (t: Throwable) {
+            passphraseChars.fill('\u0000')
+            CryptoResult.Failure("تعذر تجهيز النسخة المشفّرة: ${t.localizedMessage ?: "خطأ غير متوقع"}")
+        }
+    }
+
+    fun saveBackupDirectlyToDownloads(
+        context: Context,
+        encryptedPayload: String,
+        fileName: String = "Noon_Full_Backup.ukey"
+    ): Result<String> = runCatching {
+        val bytes = encryptedPayload.toByteArray(StandardCharsets.UTF_8)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            }
+            val resolver = context.contentResolver
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("تعذر إنشاء الملف في مجلد التنزيلات")
+            resolver.openOutputStream(uri)?.use { out ->
+                out.write(bytes)
+                out.flush()
+            } ?: throw IllegalStateException("تعذر الكتابة إلى مجلد التنزيلات")
+            "Downloads/$fileName"
+        } else {
+            @Suppress("DEPRECATION")
+            val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            if (!dir.exists()) dir.mkdirs()
+            val outFile = File(dir, fileName)
+            outFile.writeBytes(bytes)
+            outFile.absolutePath
+        }
     }
 
     fun importEncryptedBackup(

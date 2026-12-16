@@ -1,6 +1,8 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -118,6 +120,20 @@ fun ShieldKeyboardMainScreen(
     val inlineDecryptSeconds by viewModel.inlineDecryptSecondsLeft.collectAsStateWithLifecycle()
     val cryptoState by viewModel.cryptoState.collectAsStateWithLifecycle()
     val snackbarMsg by viewModel.snackbarMessage.collectAsStateWithLifecycle()
+    val backupStatusMsg by viewModel.backupStatusMessage.collectAsStateWithLifecycle()
+    val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*")
+    ) { uri ->
+        viewModel.writePendingBackupToUri(uri)
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        viewModel.importBackupFromUri(uri)
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -415,8 +431,26 @@ fun ShieldKeyboardMainScreen(
                         onSuggestionsChange = { viewModel.updateSuggestionsEnabled(it) },
                         onTranslatorChange = { viewModel.updateTranslatorEnabled(it) },
                         onScreenShieldChange = { viewModel.updateScreenShield(it) },
-                        onExportFullBackup = { pass -> viewModel.exportFullEncryptedBackup(pass) },
-                        onImportFullBackup = { payload, pass -> viewModel.importFullEncryptedBackup(payload, pass) }
+                        backupStatusMessage = backupStatusMsg,
+                        isBackupBusy = isBackupBusy,
+                        onExportFullBackup = { pass ->
+                            viewModel.prepareFullEncryptedBackup(pass) {
+                                runCatching {
+                                    exportBackupLauncher.launch("Noon_Full_Backup.ukey")
+                                }.onFailure {
+                                    viewModel.savePendingBackupDirectlyToDownloads()
+                                }
+                            }
+                        },
+                        onImportFullBackup = { pass ->
+                            viewModel.prepareFullEncryptedImport(pass) {
+                                runCatching {
+                                    importBackupLauncher.launch(arrayOf("*/*"))
+                                }.onFailure {
+                                    viewModel.reportBackupPickerError("تعذر فتح مدير الملفات على هذا الجهاز")
+                                }
+                            }
+                        }
                     )
                 }
 

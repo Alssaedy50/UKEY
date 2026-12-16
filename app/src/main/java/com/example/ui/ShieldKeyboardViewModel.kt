@@ -126,6 +126,18 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
+    private val _backupStatusMessage = MutableStateFlow<String?>(null)
+    val backupStatusMessage: StateFlow<String?> = _backupStatusMessage.asStateFlow()
+
+    private val _isBackupBusy = MutableStateFlow(false)
+    val isBackupBusy: StateFlow<Boolean> = _isBackupBusy.asStateFlow()
+
+    @Volatile
+    private var pendingExportPayload: String? = null
+
+    @Volatile
+    private var pendingImportPassphrase: String? = null
+
     init {
         val ctx = application.applicationContext
         runCatching {
@@ -349,32 +361,141 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
         _snackbarMessage.value = if (!currentlyDisabled) "تم تعطيل الاختصار المدمج" else "تم إعادة تفعيل الاختصار المدمج"
     }
 
-    suspend fun exportFullEncryptedBackup(passphrase: String): CryptoResult = withContext(Dispatchers.IO) {
-        val ctx = getApplication<Application>().applicationContext
-        val settingsJson = prefsRepo.exportSettingsJson()
-        VaultBackupManager.exportEncryptedBackup(ctx, passphrase.toCharArray(), settingsJson)
+    fun prepareFullEncryptedBackup(passphrase: String, onReadyToSave: () -> Unit) {
+        if (passphrase.length < 6) {
+            _backupStatusMessage.value = "أدخل كلمة مرور قوية (6 أحرف على الأقل) أولاً"
+            return
+        }
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            _backupStatusMessage.value = "جاري تشفير جميع بياناتك..."
+            val ctx = getApplication<Application>().applicationContext
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val settingsJson = prefsRepo.exportSettingsJson()
+                    VaultBackupManager.exportEncryptedBackup(ctx, passphrase.toCharArray(), settingsJson)
+                }.getOrElse { err ->
+                    CryptoResult.Failure("تعذر التشفير: ${err.localizedMessage ?: "خطأ غير متوقع"}")
+                }
+            }
+            _isBackupBusy.value = false
+            when (res) {
+                is CryptoResult.Success -> {
+                    pendingExportPayload = res.output
+                    onReadyToSave()
+                }
+                is CryptoResult.Failure -> {
+                    pendingExportPayload = null
+                    _backupStatusMessage.value = res.reasonAr
+                }
+            }
+        }
     }
 
-    suspend fun importFullEncryptedBackup(encryptedPayload: String, passphrase: String): String = withContext(Dispatchers.IO) {
-        val ctx = getApplication<Application>().applicationContext
-        val result = VaultBackupManager.importEncryptedBackup(ctx, encryptedPayload, passphrase.toCharArray())
-        result.fold(
-            onSuccess = { summary ->
-                val refreshed = prefsRepo.currentSettings()
-                OfflineSuggestionEngine.setMedicalPackEnabled(ctx, refreshed.medicalPackEnabled)
-                PrivateClipboardRepository.refreshAll(ctx, refreshed.optionalClipboardAutoDeleteMinutes)
-                PasswordVaultRepository.loadIfUnlocked(ctx)
-                _userShortcuts.value = OfflineSuggestionEngine.getAllUserShortcuts(ctx)
-                _disabledShortcuts.value = OfflineSuggestionEngine.getDisabledShortcuts(ctx)
-                _snackbarMessage.value = summary
-                summary
-            },
-            onFailure = { err ->
-                val msg = err.message ?: "تعذر فك تشفير واستيراد النسخة الاحتياطية"
-                _snackbarMessage.value = msg
-                msg
+    fun writePendingBackupToUri(uri: android.net.Uri?) {
+        val payload = pendingExportPayload
+        pendingExportPayload = null
+        if (payload.isNullOrEmpty()) return
+        if (uri == null) {
+            _backupStatusMessage.value = "تم إلغاء الحفظ"
+            return
+        }
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            val ctx = getApplication<Application>().applicationContext
+            val msg = withContext(Dispatchers.IO) {
+                runCatching {
+                    ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(payload.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    } ?: throw IllegalStateException("تعذر فتح مسار الحفظ")
+                    "تم حفظ النسخة الشاملة المشفّرة (Noon_Full_Backup.ukey) بنجاح"
+                }.getOrElse {
+                    VaultBackupManager.saveBackupDirectlyToDownloads(ctx, payload).fold(
+                        onSuccess = { path -> "تم حفظ النسخة المشفّرة في مجلد التنزيلات ($path)" },
+                        onFailure = { e -> "تعذر حفظ ملف النسخة المشفّرة: ${e.localizedMessage ?: ""}" }
+                    )
+                }
             }
-        )
+            _isBackupBusy.value = false
+            _backupStatusMessage.value = msg
+            _snackbarMessage.value = msg
+        }
+    }
+
+    fun savePendingBackupDirectlyToDownloads() {
+        val payload = pendingExportPayload
+        pendingExportPayload = null
+        if (payload.isNullOrEmpty()) return
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            val ctx = getApplication<Application>().applicationContext
+            val msg = withContext(Dispatchers.IO) {
+                VaultBackupManager.saveBackupDirectlyToDownloads(ctx, payload).fold(
+                    onSuccess = { path -> "تم حفظ النسخة المشفّرة مباشرة في مجلد التنزيلات ($path)" },
+                    onFailure = { e -> "تعذر حفظ ملف النسخة المشفّرة: ${e.localizedMessage ?: ""}" }
+                )
+            }
+            _isBackupBusy.value = false
+            _backupStatusMessage.value = msg
+            _snackbarMessage.value = msg
+        }
+    }
+
+    fun prepareFullEncryptedImport(passphrase: String, onReadyToPick: () -> Unit) {
+        if (passphrase.isEmpty()) {
+            _backupStatusMessage.value = "أدخل كلمة مرور النسخة أولاً قبل الاستيراد"
+            return
+        }
+        pendingImportPassphrase = passphrase
+        onReadyToPick()
+    }
+
+    fun importBackupFromUri(uri: android.net.Uri?) {
+        val passphrase = pendingImportPassphrase
+        pendingImportPassphrase = null
+        if (passphrase.isNullOrEmpty()) return
+        if (uri == null) {
+            _backupStatusMessage.value = "تم إلغاء الاستيراد"
+            return
+        }
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            _backupStatusMessage.value = "جاري فك التشفير واستعادة البيانات..."
+            val ctx = getApplication<Application>().applicationContext
+            val msg = withContext(Dispatchers.IO) {
+                runCatching {
+                    val raw = ctx.contentResolver.openInputStream(uri)?.use { inp ->
+                        inp.readBytes().toString(Charsets.UTF_8)
+                    }.orEmpty()
+                    val result = VaultBackupManager.importEncryptedBackup(ctx, raw, passphrase.toCharArray())
+                    result.fold(
+                        onSuccess = { summary ->
+                            val refreshed = prefsRepo.currentSettings()
+                            OfflineSuggestionEngine.setMedicalPackEnabled(ctx, refreshed.medicalPackEnabled)
+                            PrivateClipboardRepository.refreshAll(ctx, refreshed.optionalClipboardAutoDeleteMinutes)
+                            PasswordVaultRepository.loadIfUnlocked(ctx)
+                            _userShortcuts.value = OfflineSuggestionEngine.getAllUserShortcuts(ctx)
+                            _disabledShortcuts.value = OfflineSuggestionEngine.getDisabledShortcuts(ctx)
+                            summary
+                        },
+                        onFailure = { err ->
+                            err.message ?: "تعذر فك تشفير واستيراد النسخة الاحتياطية"
+                        }
+                    )
+                }.getOrElse { err ->
+                    "تعذر قراءة ملف النسخة: ${err.localizedMessage ?: ""}"
+                }
+            }
+            _isBackupBusy.value = false
+            _backupStatusMessage.value = msg
+            _snackbarMessage.value = msg
+        }
+    }
+
+    fun reportBackupPickerError(message: String) {
+        pendingImportPassphrase = null
+        _backupStatusMessage.value = message
     }
 
     // --- مساحة التجربة الحية ---
