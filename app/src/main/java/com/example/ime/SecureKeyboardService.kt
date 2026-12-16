@@ -158,6 +158,8 @@ class SecureKeyboardService : InputMethodService() {
     private var lastSelectedTextQuery: String = ""
     private data class AutoReplaceRecord(val original: String, val inserted: String)
     private var lastAutoReplace: AutoReplaceRecord? = null
+    private var pendingOpenVaultAfterBiometric: Boolean = false
+    private var pendingOpenVaultTimestampMs: Long = 0L
     private val sessionProtectedWords = HashSet<String>()
     private var inlineSuggestionNotice: String? = null
     private var suggestionNoticeJob: Job? = null
@@ -239,6 +241,12 @@ class SecureKeyboardService : InputMethodService() {
                 if (lockState.isVaultUnlocked) {
                     PasswordVaultRepository.loadIfUnlocked(applicationContext)
                     PrivateClipboardRepository.loadEncryptedIfUnlocked(applicationContext, 0)
+                    if (pendingOpenVaultAfterBiometric &&
+                        System.currentTimeMillis() - pendingOpenVaultTimestampMs <= 20_000L
+                    ) {
+                        pendingOpenVaultAfterBiometric = false
+                        panelMode = PanelMode.PASSWORDS
+                    }
                 }
                 rebuildKeyboardUi()
             }
@@ -391,8 +399,20 @@ class SecureKeyboardService : InputMethodService() {
             }
         }
 
+        val shouldReopenVault = pendingOpenVaultAfterBiometric &&
+            (System.currentTimeMillis() - pendingOpenVaultTimestampMs <= 20_000L)
         if (!restarting) {
             clearTransientInlineState()
+        }
+        if (shouldReopenVault) {
+            pendingOpenVaultAfterBiometric = false
+            VaultLockManager.refreshState(applicationContext)
+            vaultLock = VaultLockManager.state.value
+            if (vaultLock.isVaultUnlocked) {
+                PasswordVaultRepository.loadIfUnlocked(applicationContext)
+                PrivateClipboardRepository.loadEncryptedIfUnlocked(applicationContext, 0)
+            }
+            panelMode = PanelMode.PASSWORDS
         }
         if (inputFieldMode != InputFieldMode.PASSWORD) {
             captureRecentClipboard(fromListener = false)
@@ -908,7 +928,7 @@ class SecureKeyboardService : InputMethodService() {
         // توزيع متوازن للأزرار الأربعة الموحدة بأيقونات خطية أحادية اللون (بدون فراغ مهدر في المنتصف)
         val clipBtn = createIconToolbarChip(
             iconRes = R.drawable.ic_kb_clipboard,
-            label = "الحافظة",
+            label = null,
             highlighted = panelMode == PanelMode.CLIPBOARD_PLAIN,
             expandWeight = 1f
         ) {
@@ -931,7 +951,7 @@ class SecureKeyboardService : InputMethodService() {
 
         val themeBtn = createIconToolbarChip(
             iconRes = R.drawable.ic_kb_palette,
-            label = "المظهر",
+            label = null,
             highlighted = panelMode == PanelMode.THEMES_AND_SETTINGS,
             expandWeight = 1f
         ) {
@@ -947,7 +967,7 @@ class SecureKeyboardService : InputMethodService() {
 
         val translateBtn = createIconToolbarChip(
             iconRes = R.drawable.ic_kb_translate,
-            label = "الترجمة",
+            label = null,
             highlighted = panelMode == PanelMode.TRANSLATOR,
             expandWeight = 1f
         ) {
@@ -980,7 +1000,7 @@ class SecureKeyboardService : InputMethodService() {
 
         val vaultBtn = createIconToolbarChip(
             iconRes = R.drawable.ic_kb_shield_lock,
-            label = if (decryptSecondsLeft > 0) "${decryptSecondsLeft}ث" else "الخزنة",
+            label = if (decryptSecondsLeft > 0) "${decryptSecondsLeft}ث" else null,
             highlighted = isSecurityOpen,
             expandWeight = 1f
         ) { anchor ->
@@ -1028,7 +1048,7 @@ class SecureKeyboardService : InputMethodService() {
                 setImageResource(iconRes)
                 setColorFilter(fgColor)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                layoutParams = LinearLayout.LayoutParams(dp(17), dp(17))
+                layoutParams = LinearLayout.LayoutParams(dp(if (label.isNullOrEmpty()) 19 else 17), dp(if (label.isNullOrEmpty()) 19 else 17))
             }
             addView(iconView)
             if (!label.isNullOrEmpty()) {
@@ -1069,10 +1089,19 @@ class SecureKeyboardService : InputMethodService() {
             dismissLeftMenu()
             clearTransientInlineState()
             VaultLockManager.refreshState(applicationContext)
+            vaultLock = VaultLockManager.state.value
             PasswordVaultRepository.loadIfUnlocked(applicationContext)
             PrivateClipboardRepository.loadEncryptedIfUnlocked(applicationContext, 0)
             panelMode = PanelMode.PASSWORDS
             rebuildKeyboardUi()
+            if (!vaultLock.isVaultUnlocked && vaultLock.hasPinConfigured && vaultLock.isBiometricAvailable) {
+                pendingOpenVaultAfterBiometric = true
+                pendingOpenVaultTimestampMs = System.currentTimeMillis()
+                val intent = Intent(this, BiometricUnlockActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                runCatching { startActivity(intent) }
+            }
         }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(155), dp(36)).apply { bottomMargin = dp(6) }
         }
@@ -1986,6 +2015,8 @@ class SecureKeyboardService : InputMethodService() {
         })
         if (vaultLock.isBiometricAvailable && vaultLock.hasPinConfigured) {
             topRow.addView(createToolbarChip("👆 البصمة", highlighted = true) {
+                pendingOpenVaultAfterBiometric = true
+                pendingOpenVaultTimestampMs = System.currentTimeMillis()
                 val intent = Intent(this, BiometricUnlockActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
@@ -2426,8 +2457,20 @@ class SecureKeyboardService : InputMethodService() {
             null
         }
 
-        // الصف 1: الكلمة + شارة اللغة التلقائية + مسح + إغلاق
-        val topRow = LinearLayout(this).apply {
+        // تحديد المربع النشط تلقائياً حسب لغة الكيبورد (أو حسب النص المكتوب)
+        val hasArabicChars = query.any { it in '\u0600'..'\u06FF' }
+        val hasLatinChars = query.any { it in 'A'..'Z' || it in 'a'..'z' }
+        val isArabicActive = when {
+            hasArabicChars && !hasLatinChars -> true
+            hasLatinChars && !hasArabicChars -> false
+            else -> currentLanguage == KeyboardLanguage.ARABIC
+        }
+
+        val arabicText = if (isArabicActive) query else (result?.target ?: "")
+        val englishText = if (!isArabicActive) query else (result?.target ?: "")
+
+        // صف واحد يحتوي على مربعين فقط: العربية (يمين) و English (يسار) + زر إغلاق صغير
+        val boxesRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -2437,122 +2480,151 @@ class SecureKeyboardService : InputMethodService() {
             )
         }
 
-        val dirLabel = result?.direction ?: "تلقائي"
-        val dirBadge = TextView(this).apply {
-            text = "🌐 $dirLabel"
-            setTextColor(activeTheme.accentArgb)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setTypeface(resolveActiveTypeface(), Typeface.BOLD)
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            background = roundedRect(activeTheme.actionKeyBgArgb, dp(8).toFloat(), activeTheme.accentArgb)
-        }
-        topRow.addView(dirBadge)
-
-        val queryView = TextView(this).apply {
-            text = if (query.isEmpty()) "اكتب كلمة عربية أو إنجليزية..." else query
-            setTextColor(if (query.isEmpty()) activeTheme.secondaryTextArgb else activeTheme.keyTextArgb)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-            setTypeface(resolveActiveTypeface(), if (query.isEmpty()) Typeface.NORMAL else Typeface.BOLD)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = roundedRect(activeTheme.keyBgArgb, dp(10).toFloat(), activeTheme.keyBorderArgb)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                setMargins(dp(6), 0, dp(6), 0)
+        fun createLangBox(
+            title: String,
+            content: String,
+            placeholder: String,
+            isInputBox: Boolean,
+            isRtlText: Boolean,
+            onBoxTap: (() -> Unit)?
+        ): LinearLayout {
+            val hasContent = content.isNotEmpty()
+            val borderColor = if (isInputBox) activeTheme.accentArgb
+            else if (hasContent) activeTheme.accentArgb
+            else activeTheme.keyBorderArgb
+            val textColor = when {
+                !hasContent -> activeTheme.secondaryTextArgb
+                isInputBox -> activeTheme.keyTextArgb
+                else -> activeTheme.accentArgb
             }
-        }
-        topRow.addView(queryView)
-
-        if (query.isNotEmpty()) {
-            topRow.addView(
-                createToolbarChip("مسح", highlighted = false) {
-                    performKeyHaptic(it)
-                    translatorCursorWord = null
-                    zeroStringBuilder(inlineInputBuffer)
-                    buildInlinePanel()
+            return LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutDirection = if (isRtlText) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                background = roundedRect(activeTheme.keyBgArgb, dp(10).toFloat(), borderColor)
+                setPadding(dp(9), dp(5), dp(9), dp(6))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(5)
                 }
-            )
-        }
-        topRow.addView(
-            createToolbarChip("✕", highlighted = false) {
-                performKeyHaptic(it)
-                clearTransientInlineState()
-                rebuildKeyboardUi()
+                addView(
+                    TextView(this@SecureKeyboardService).apply {
+                        text = title
+                        setTextColor(if (isInputBox) activeTheme.accentArgb else activeTheme.secondaryTextArgb)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                        setTypeface(resolveActiveTypeface(), Typeface.BOLD)
+                        maxLines = 1
+                    }
+                )
+                addView(
+                    TextView(this@SecureKeyboardService).apply {
+                        text = if (hasContent) content else placeholder
+                        setTextColor(textColor)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (hasContent) 13.5f else 11.5f)
+                        setTypeface(resolveActiveTypeface(), if (hasContent) Typeface.BOLD else Typeface.NORMAL)
+                        maxLines = 3
+                        ellipsize = TextUtils.TruncateAt.END
+                        minHeight = dp(34)
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                )
+                if (onBoxTap != null) {
+                    setOnClickListener {
+                        performKeyHaptic(it)
+                        onBoxTap()
+                    }
+                }
             }
+        }
+
+        val arabicBox = createLangBox(
+            title = "العربية",
+            content = arabicText,
+            placeholder = if (isArabicActive) "اكتب هنا..." else if (query.isNotEmpty()) "لا توجد ترجمة" else "الترجمة العربية",
+            isInputBox = isArabicActive,
+            isRtlText = true,
+            onBoxTap = if (!isArabicActive && result != null) {
+                { commitTranslatorResult(result.target) }
+            } else null
         )
-        panel.addView(topRow)
 
-        // الصف 2: بطاقة الترجمة الكاملة بشكل منظم وواضح بدون قصّ
-        val resultCard = LinearLayout(this).apply {
+        val englishBox = createLangBox(
+            title = "English",
+            content = englishText,
+            placeholder = if (!isArabicActive) "Type here..." else if (query.isNotEmpty()) "No match" else "Translation",
+            isInputBox = !isArabicActive,
+            isRtlText = false,
+            onBoxTap = if (isArabicActive && result != null) {
+                { commitTranslatorResult(result.target) }
+            } else null
+        )
+
+        val sideControls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            background = roundedRect(
-                activeTheme.keyBgArgb,
-                dp(12).toFloat(),
-                if (result != null) activeTheme.accentArgb else activeTheme.keyBorderArgb
-            )
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(6) }
+            )
+        }
+        sideControls.addView(makeMiniActionIcon("✕", highlighted = false) {
+            clearTransientInlineState()
+            rebuildKeyboardUi()
+        })
+        if (query.isNotEmpty()) {
+            sideControls.addView(makeMiniActionIcon("⌫", highlighted = false) {
+                translatorCursorWord = null
+                zeroStringBuilder(inlineInputBuffer)
+                buildInlinePanel()
+            }.apply {
+                (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(4)
+            })
         }
 
-        val resultText = when {
-            result != null -> result.target
-            query.isEmpty() -> "حدّد كلمة في النص واضغط 🌐 أو اكتبها مباشرة هنا — تُحدَّد اللغة تلقائياً"
-            else -> "لم يتم العثور على ترجمة مطابقة لـ «$query» في القاموس"
-        }
-        val resultView = TextView(this).apply {
-            text = resultText
-            setTextColor(if (result != null) activeTheme.accentArgb else activeTheme.secondaryTextArgb)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (result != null) 15.5f else 12f)
-            setTypeface(resolveActiveTypeface(), if (result != null) Typeface.BOLD else Typeface.NORMAL)
-            maxLines = 4
-            ellipsize = TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-        resultCard.addView(resultView)
+        boxesRow.addView(arabicBox)
+        boxesRow.addView(englishBox)
+        boxesRow.addView(sideControls)
+        panel.addView(boxesRow)
 
         if (result != null) {
-            val fullForm = result.fullForm
-            if (!fullForm.isNullOrBlank()) {
-                val fullView = TextView(this).apply {
-                    text = if (result.direction == "EN→AR") "🩺 $fullForm" else "🩺 الاختصار: $fullForm"
-                    setTextColor(activeTheme.secondaryTextArgb)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-                    setTypeface(resolveActiveTypeface(), Typeface.NORMAL)
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = dp(4) }
-                }
-                resultCard.addView(fullView)
-            }
-
-            val actionsRow = LinearLayout(this).apply {
+            val footerRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(8) }
+                ).apply { topMargin = dp(5) }
             }
-            val insertBtn = createToolbarChip("✓ إدراج في النص", highlighted = true) {
+            val fullForm = result.fullForm
+            if (!fullForm.isNullOrBlank()) {
+                footerRow.addView(
+                    TextView(this).apply {
+                        text = "🩺 $fullForm"
+                        setTextColor(activeTheme.secondaryTextArgb)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            marginEnd = dp(6)
+                        }
+                    }
+                )
+            } else {
+                footerRow.addView(
+                    View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, dp(1), 1f)
+                    }
+                )
+            }
+            footerRow.addView(createToolbarChip("✓ إدراج", highlighted = true) {
                 performKeyHaptic(it)
                 commitTranslatorResult(result.target)
             }.apply {
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(6)
-                }
-            }
-            val copyBtn = createToolbarChip("📋 نسخ", highlighted = false) {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(28)
+                ).apply { marginEnd = dp(4) }
+            })
+            footerRow.addView(createToolbarChip("📋 نسخ", highlighted = false) {
                 performKeyHaptic(it)
                 lastSeenClipSignature = "${result.target.length}:${result.target.hashCode()}"
                 runCatching {
@@ -2561,31 +2633,13 @@ class SecureKeyboardService : InputMethodService() {
                 clearTransientInlineState()
                 rebuildKeyboardUi()
             }.apply {
-                if (!fullForm.isNullOrBlank() && result.direction == "EN→AR") {
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { marginEnd = dp(6) }
-                }
-            }
-            actionsRow.addView(insertBtn)
-            actionsRow.addView(copyBtn)
-            if (!fullForm.isNullOrBlank() && result.direction == "EN→AR") {
-                val copyFullBtn = createToolbarChip("نسخ الكامل", highlighted = false) {
-                    performKeyHaptic(it)
-                    lastSeenClipSignature = "${fullForm.length}:${fullForm.hashCode()}"
-                    runCatching {
-                        clipboardManager?.setPrimaryClip(ClipData.newPlainText("Noon Full Term", fullForm))
-                    }
-                    clearTransientInlineState()
-                    rebuildKeyboardUi()
-                }
-                actionsRow.addView(copyFullBtn)
-            }
-            resultCard.addView(actionsRow)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(28)
+                )
+            })
+            panel.addView(footerRow)
         }
-
-        panel.addView(resultCard)
     }
 
     private fun buildThemeSettingsPanel(panel: LinearLayout) {

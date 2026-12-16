@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -346,6 +347,12 @@ fun PasswordVaultBottomSheet(
                     subtitle = "كلمات المرور والنصوص المقفلة • AES-256-GCM • FLAG_SECURE",
                     onClose = onDismiss
                 )
+
+                LaunchedEffect(Unit) {
+                    if (!lockState.isVaultUnlocked && lockState.hasPinConfigured && lockState.isBiometricAvailable) {
+                        onRequestBiometric()
+                    }
+                }
 
                 if (!lockState.isVaultUnlocked) {
                     VaultLockGateSection(
