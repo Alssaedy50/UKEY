@@ -78,7 +78,7 @@ object VolatileSessionVault {
     }
 
     fun hasSessionKey(): Boolean = synchronized(lock) {
-        !sessionKeyChars.isNullOrEmpty()
+        sessionKeyChars?.isNotEmpty() == true
     }
 
     fun wipeSessionKeyOnly() {
