@@ -304,7 +304,7 @@ fun ShieldKeyboardMainScreen(
                     SecurityGateBottomSheet(
                         lockState = vaultLock,
                         settings = settings,
-                        backupStatusMessage = backupStatusMessage,
+                        backupStatusMessage = backupStatusMsg,
                         isBackupBusy = isBackupBusy,
                         onSetupPin = { viewModel.setupVaultPin(it) },
                         onVerifyPin = { viewModel.unlockWithPin(it) },
@@ -316,7 +316,7 @@ fun ShieldKeyboardMainScreen(
                                 prefillFromPlayground = true
                             )
                         },
-                        onDefaultArmorChange = { viewModel.updateDefaultArmor(it) },
+                        onDefaultArmorChange = { viewModel.updateDefaultArmorMode(it) },
                         onClearSystemClipboardAfterEncryptedSaveChange = {
                             viewModel.updateClearSystemClipboardAfterEncryptedSave(it)
                         },
