@@ -1154,7 +1154,7 @@ fun SettingsPopupSheet(
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        ToggleSettingRow(
+                        SettingSwitchRow(
                             title = "الحماية من إلغاء التثبيت",
                             subtitle = "يمنع حذف كيبورد نُون بالخطأ عبر صلاحية مسؤول الجهاز، ويمكنك إيقافه هنا في أي وقت.",
                             checked = uninstallGuardEnabled,
@@ -1173,7 +1173,7 @@ fun SettingsPopupSheet(
                             }
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        ToggleSettingRow(
+                        SettingSwitchRow(
                             title = "إخفاء أيقونة التطبيق من واجهة الهاتف",
                             subtitle = "يُخفي أيقونة نُون من الشاشة الرئيسية وقائمة التطبيقات مع بقاء الكيبورد يعمل طبيعياً. لفتح الإعدادات لاحقاً: افتح أيقونة المظهر داخل الكيبورد ← الإعدادات الكاملة، أو من إعدادات الهاتف ← اللغات والإدخال ← نُون.",
                             checked = appIconHidden,
