@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.VpnKey
@@ -90,6 +91,7 @@ import com.example.ui.components.OfflineAuditPopupCard
 import com.example.ui.components.PasswordVaultBottomSheet
 import com.example.ui.components.PrivateClipboardBottomSheet
 import com.example.data.OfflineSuggestionEngine
+import com.example.ui.components.SecurityGateBottomSheet
 import com.example.ui.components.SettingsPopupSheet
 import com.example.ui.components.ShortcutsManagerBottomSheet
 import com.example.ui.components.ThemesPopupSheet
@@ -198,22 +200,23 @@ fun ShieldKeyboardMainScreen(
                         onSelectClick = onOpenImePicker
                     )
 
-                    // 3. أربع بطائق رئيسية منظمة بدون أي وظائف مكررة
+                    // 3. بطائق رئيسية منظمة مع بوابة أمان موحّدة محمية بكلمة المرور فقط
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PopupHubCard(
+                            title = "بوابة الأمان والخصوصية",
+                            subtitle = "الخزنة، التشفير، إخفاء التطبيق، منع الحذف، والنسخة المشفّرة",
+                            badge = "بكلمة المرور فقط 🔒",
+                            icon = Icons.Rounded.Security,
+                            isHighlighted = true,
+                            testTag = "hub_security_gate_card",
+                            onClick = { viewModel.openPopup(ActivePopup.SECURITY_GATE) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            PopupHubCard(
-                                title = stringResource(R.string.card_passwords_title),
-                                subtitle = stringResource(R.string.card_passwords_sub),
-                                badge = if (vaultLock.isVaultUnlocked) "مفتوحة" else "مقفلة 🔒",
-                                icon = Icons.Rounded.VpnKey,
-                                isHighlighted = true,
-                                testTag = "hub_passwords_card",
-                                onClick = { viewModel.openPopup(ActivePopup.PASSWORD_VAULT) },
-                                modifier = Modifier.weight(1f)
-                            )
                             PopupHubCard(
                                 title = stringResource(R.string.card_clipboard_title),
                                 subtitle = stringResource(R.string.card_clipboard_sub),
@@ -222,27 +225,6 @@ fun ShieldKeyboardMainScreen(
                                 isHighlighted = false,
                                 testTag = "hub_clipboard_card",
                                 onClick = { viewModel.openPopup(ActivePopup.PRIVATE_CLIPBOARD) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            PopupHubCard(
-                                title = stringResource(R.string.card_crypto_title),
-                                subtitle = keyVault.activeKey?.name ?: stringResource(R.string.card_crypto_sub),
-                                badge = "AES-256",
-                                icon = Icons.Rounded.EnhancedEncryption,
-                                isHighlighted = false,
-                                testTag = "hub_crypto_card",
-                                onClick = {
-                                    viewModel.openPopup(
-                                        ActivePopup.CRYPTO_WORKBENCH,
-                                        prefillFromPlayground = true
-                                    )
-                                },
                                 modifier = Modifier.weight(1f)
                             )
                             PopupHubCard(
@@ -266,7 +248,7 @@ fun ShieldKeyboardMainScreen(
                                 subtitle = "الأحجام، الأشكال، الثيمات، والترتيب",
                                 badge = activeTheme.nameAr,
                                 icon = Icons.Rounded.Palette,
-                                isHighlighted = true,
+                                isHighlighted = false,
                                 testTag = "hub_design_studio_card",
                                 onClick = { viewModel.openPopup(ActivePopup.THEMES) },
                                 modifier = Modifier.weight(1f)
@@ -306,7 +288,7 @@ fun ShieldKeyboardMainScreen(
                         onCommitText = { viewModel.appendPlaygroundText(it) },
                         onBackspace = { viewModel.backspacePlayground() },
                         onOpenClipboard = { viewModel.openPopup(ActivePopup.PRIVATE_CLIPBOARD) },
-                        onOpenPasswordVault = { viewModel.openPopup(ActivePopup.PASSWORD_VAULT) },
+                        onOpenPasswordVault = { viewModel.openPopup(ActivePopup.SECURITY_GATE) },
                         onQuickEncryptOrDecrypt = { viewModel.quickEncryptOrDecryptPlayground() },
                         onWipeInlineDecrypt = { viewModel.wipeInlineDecryptPreview() },
                         onOpenThemes = { viewModel.openPopup(ActivePopup.THEMES) }
@@ -318,6 +300,49 @@ fun ShieldKeyboardMainScreen(
 
             // --- البطائق والنوافذ المنبثقة ---
             when (activePopup) {
+                ActivePopup.SECURITY_GATE -> {
+                    SecurityGateBottomSheet(
+                        lockState = vaultLock,
+                        settings = settings,
+                        backupStatusMessage = backupStatusMessage,
+                        isBackupBusy = isBackupBusy,
+                        onSetupPin = { viewModel.setupVaultPin(it) },
+                        onVerifyPin = { viewModel.unlockWithPin(it) },
+                        onLockNow = { viewModel.lockVaultNow() },
+                        onOpenVault = { viewModel.openPopup(ActivePopup.PASSWORD_VAULT) },
+                        onOpenCryptoWorkbench = {
+                            viewModel.openPopup(
+                                ActivePopup.CRYPTO_WORKBENCH,
+                                prefillFromPlayground = true
+                            )
+                        },
+                        onDefaultArmorChange = { viewModel.updateDefaultArmor(it) },
+                        onClearSystemClipboardAfterEncryptedSaveChange = {
+                            viewModel.updateClearSystemClipboardAfterEncryptedSave(it)
+                        },
+                        onScreenShieldChange = { viewModel.updateScreenShield(it) },
+                        onExportFullBackup = { pass ->
+                            viewModel.prepareFullEncryptedBackup(pass) {
+                                runCatching {
+                                    exportBackupLauncher.launch("Noon_Full_Backup.ukey")
+                                }.onFailure {
+                                    viewModel.savePendingBackupDirectlyToDownloads()
+                                }
+                            }
+                        },
+                        onImportFullBackup = { pass ->
+                            viewModel.prepareFullEncryptedImport(pass) {
+                                runCatching {
+                                    importBackupLauncher.launch(arrayOf("*/*"))
+                                }.onFailure {
+                                    viewModel.reportBackupPickerError("تعذر فتح مدير الملفات على هذا الجهاز")
+                                }
+                            }
+                        },
+                        onDismiss = { viewModel.dismissPopup() }
+                    )
+                }
+
                 ActivePopup.PASSWORD_VAULT -> {
                     PasswordVaultBottomSheet(
                         lockState = vaultLock,
@@ -450,7 +475,8 @@ fun ShieldKeyboardMainScreen(
                                     viewModel.reportBackupPickerError("تعذر فتح مدير الملفات على هذا الجهاز")
                                 }
                             }
-                        }
+                        },
+                        onOpenSecurityGate = { viewModel.openPopup(ActivePopup.SECURITY_GATE) }
                     )
                 }
 

@@ -43,6 +43,7 @@ import kotlinx.coroutines.withContext
 
 enum class ActivePopup {
     NONE,
+    SECURITY_GATE,
     PASSWORD_VAULT,
     PRIVATE_CLIPBOARD,
     CRYPTO_WORKBENCH,
@@ -166,6 +167,11 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
     fun openPopup(popup: ActivePopup, prefillFromPlayground: Boolean = false) {
         val ctx = getApplication<Application>().applicationContext
         when (popup) {
+            ActivePopup.SECURITY_GATE -> {
+                VaultLockManager.refreshState(ctx)
+                KeyVaultManager.refresh(ctx)
+            }
+
             ActivePopup.PASSWORD_VAULT -> {
                 VaultLockManager.refreshState(ctx)
                 PasswordVaultRepository.loadIfUnlocked(ctx)

@@ -73,11 +73,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import com.example.security.NoonUninstallGuardReceiver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -1010,30 +1006,11 @@ fun SettingsPopupSheet(
     backupStatusMessage: String?,
     isBackupBusy: Boolean,
     onExportFullBackup: (passphrase: String) -> Unit,
-    onImportFullBackup: (passphrase: String) -> Unit
+    onImportFullBackup: (passphrase: String) -> Unit,
+    onOpenSecurityGate: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val context = LocalContext.current
-    var backupPassInput by remember { mutableStateOf("") }
-    var showBackupPass by remember { mutableStateOf(false) }
-    var uninstallGuardEnabled by remember {
-        mutableStateOf(NoonUninstallGuardReceiver.isUninstallProtectionEnabled(context))
-    }
-    var appIconHidden by remember {
-        mutableStateOf(NoonUninstallGuardReceiver.isAppIconHidden(context))
-    }
-    var guardFeedbackMsg by remember { mutableStateOf<String?>(null) }
-    val adminLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) {
-        val active = NoonUninstallGuardReceiver.isUninstallProtectionEnabled(context)
-        uninstallGuardEnabled = active
-        guardFeedbackMsg = if (active) {
-            "تم تفعيل الحماية من إلغاء التثبيت بنجاح."
-        } else {
-            "لم يتم تفعيل الحماية من إلغاء التثبيت."
-        }
-    }
+
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1066,133 +1043,35 @@ fun SettingsPopupSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
+                            .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Security,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "بوابة الأمان والخصوصية (بكلمة المرور فقط)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         Text(
-                            text = "النسخة الاحتياطية الشاملة المشفّرة (.ukey)",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "نسخة واحدة مشفّرة بالكامل (AES-256) تجمع كل بياناتك: كلمات المرور، النصوص المقفلة، القاموس المتعلّم، الاختصارات، الحافظة، وإعدادات التصميم لنقلها لأي هاتف أو بعد إعادة التثبيت.",
+                            text = "جميع خيارات إخفاء التطبيق، منع إلغاء التثبيت، الخزنة، التشفير، حماية الشاشة، والنسخة الاحتياطية المشفّرة مجمّعة في بوابة واحدة لا تفتح إلا بكلمة مرور التطبيق فقط (بدون بصمة).",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        OutlinedTextField(
-                            value = backupPassInput,
-                            onValueChange = { backupPassInput = it },
+                        Button(
+                            onClick = onOpenSecurityGate,
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("كلمة مرور تشفير/فك تشفير النسخة (6 أحرف+)") },
-                            singleLine = true,
-                            visualTransformation = if (showBackupPass) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                IconButton(onClick = { showBackupPass = !showBackupPass }) {
-                                    Icon(
-                                        imageVector = if (showBackupPass) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = if (showBackupPass) "إخفاء" else "إظهار"
-                                    )
-                                }
-                            },
                             shape = RoundedCornerShape(12.dp)
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Button(
-                                onClick = {
-                                    val pass = backupPassInput
-                                    onExportFullBackup(pass)
-                                    if (pass.length >= 6) backupPassInput = ""
-                                },
-                                enabled = !isBackupBusy,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text("تصدير مشفّر", maxLines = 1)
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    val pass = backupPassInput
-                                    onImportFullBackup(pass)
-                                    if (pass.isNotEmpty()) backupPassInput = ""
-                                },
-                                enabled = !isBackupBusy,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text("استيراد نسخة", maxLines = 1)
-                            }
-                        }
-                        if (isBackupBusy) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        }
-                        if (!backupStatusMessage.isNullOrBlank()) {
-                            Text(
-                                text = backupStatusMessage,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "حماية التطبيق وإخفاء الأيقونة",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        SettingSwitchRow(
-                            title = "الحماية من إلغاء التثبيت",
-                            subtitle = "يمنع حذف كيبورد نُون بالخطأ عبر صلاحية مسؤول الجهاز، ويمكنك إيقافه هنا في أي وقت.",
-                            checked = uninstallGuardEnabled,
-                            onCheckedChange = { enable ->
-                                if (enable) {
-                                    runCatching {
-                                        adminLauncher.launch(NoonUninstallGuardReceiver.buildEnableAdminIntent(context))
-                                    }.onFailure {
-                                        guardFeedbackMsg = "تعذّر فتح شاشة تفعيل مسؤول الجهاز على هذا الهاتف."
-                                    }
-                                } else {
-                                    NoonUninstallGuardReceiver.disableUninstallProtection(context)
-                                    uninstallGuardEnabled = NoonUninstallGuardReceiver.isUninstallProtectionEnabled(context)
-                                    guardFeedbackMsg = "تم إيقاف الحماية من إلغاء التثبيت — يمكنك الآن حذف التطبيق أو تحديثه بحرية."
-                                }
-                            }
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        SettingSwitchRow(
-                            title = "إخفاء أيقونة التطبيق من واجهة الهاتف",
-                            subtitle = "يُخفي أيقونة نُون من الشاشة الرئيسية وقائمة التطبيقات مع بقاء الكيبورد يعمل طبيعياً. لفتح الإعدادات لاحقاً: افتح أيقونة المظهر داخل الكيبورد ← الإعدادات الكاملة، أو من إعدادات الهاتف ← اللغات والإدخال ← نُون.",
-                            checked = appIconHidden,
-                            onCheckedChange = { hide ->
-                                val ok = NoonUninstallGuardReceiver.setAppIconHidden(context, hide)
-                                appIconHidden = NoonUninstallGuardReceiver.isAppIconHidden(context)
-                                guardFeedbackMsg = when {
-                                    !ok -> "لم يسمح نظام الهاتف بتغيير حالة الأيقونة."
-                                    appIconHidden -> "تم إخفاء أيقونة نُون من واجهة الهاتف (قد يستغرق اختفاؤها بضع ثوانٍ)."
-                                    else -> "تمت إعادة إظهار أيقونة نُون في واجهة الهاتف."
-                                }
-                            }
-                        )
-                        if (!guardFeedbackMsg.isNullOrBlank()) {
-                            Text(
-                                text = guardFeedbackMsg!!,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Text("فتح بوابة الأمان والخصوصية")
                         }
                     }
                 }
@@ -1257,16 +1136,6 @@ fun SettingsPopupSheet(
                     }
                 }
 
-                SettingChipGroup(title = "تنسيق التشفير السريع") {
-                    CipherArmorMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = settings.defaultArmorMode == mode,
-                            onClick = { onDefaultArmorChange(mode) },
-                            label = { Text(mode.labelAr) }
-                        )
-                    }
-                }
-
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 // الخياران الاختياريان للحافظة الخاصة (بتحكم كامل للمستخدم)
@@ -1285,13 +1154,6 @@ fun SettingsPopupSheet(
                         )
                     }
                 }
-
-                SettingSwitchRow(
-                    title = "تفريغ حافظة النظام بعد الحفظ المشفر (اختياري)",
-                    subtitle = "يمسح حافظة أندرويد العامة تلقائياً فور نقل النص للحافظة المشفرة",
-                    checked = settings.clearSystemClipboardAfterEncryptedSave,
-                    onCheckedChange = onClearSystemClipboardAfterEncryptedSaveChange
-                )
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -1337,12 +1199,7 @@ fun SettingsPopupSheet(
                     checked = settings.medicalPackEnabled,
                     onCheckedChange = onMedicalPackChange
                 )
-                SettingSwitchRow(
-                    title = "منع لقطات الشاشة على كامل التطبيق (FLAG_SECURE)",
-                    subtitle = "مفعّل إجبارياً دائماً على خزنة كلمات المرور والحافظة المشفرة",
-                    checked = settings.screenShieldEnabled,
-                    onCheckedChange = onScreenShieldChange
-                )
+
             }
         }
     }
