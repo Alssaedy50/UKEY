@@ -47,6 +47,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,6 +114,17 @@ fun SecurityGateBottomSheet(
     }
     var appIconHidden by remember {
         mutableStateOf(NoonUninstallGuardReceiver.isAppIconHidden(context))
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                uninstallGuardEnabled = NoonUninstallGuardReceiver.isUninstallProtectionEnabled(context)
+                appIconHidden = NoonUninstallGuardReceiver.isAppIconHidden(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var guardFeedbackMsg by remember { mutableStateOf<String?>(null) }
 
@@ -230,9 +245,9 @@ fun SecurityGateBottomSheet(
                                 )
                             }
 
-                            if (!pinError.isNullOrBlank()) {
+                            pinError?.takeIf { it.isNotBlank() }?.let { err ->
                                 Text(
-                                    text = pinError!!,
+                                    text = err,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error
                                 )
@@ -323,9 +338,9 @@ fun SecurityGateBottomSheet(
                                     }
                                 }
                             )
-                            if (!guardFeedbackMsg.isNullOrBlank()) {
+                            guardFeedbackMsg?.takeIf { it.isNotBlank() }?.let { msg ->
                                 Text(
-                                    text = guardFeedbackMsg!!,
+                                    text = msg,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -449,9 +464,9 @@ fun SecurityGateBottomSheet(
                                     }
                                 }
                             }
-                            if (!changePassMsg.isNullOrBlank()) {
+                            changePassMsg?.takeIf { it.isNotBlank() }?.let { msg ->
                                 Text(
-                                    text = changePassMsg!!,
+                                    text = msg,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )

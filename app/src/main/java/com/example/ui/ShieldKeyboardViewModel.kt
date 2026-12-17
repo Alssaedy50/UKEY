@@ -157,11 +157,14 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
         val ctx = getApplication<Application>().applicationContext
         _auditReport.value = OfflineAuditEngine.runAudit(ctx)
         VaultLockManager.refreshState(ctx)
-        KeyVaultManager.refresh(ctx)
-        PrivateClipboardRepository.refreshAll(ctx, settings.value.optionalClipboardAutoDeleteMinutes)
-        PasswordVaultRepository.loadIfUnlocked(ctx)
-        _userShortcuts.value = OfflineSuggestionEngine.getAllUserShortcuts(ctx)
-        _disabledShortcuts.value = OfflineSuggestionEngine.getDisabledShortcuts(ctx)
+        val autoDel = settings.value.optionalClipboardAutoDeleteMinutes
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { KeyVaultManager.refresh(ctx) }
+            runCatching { PrivateClipboardRepository.refreshAll(ctx, autoDel) }
+            runCatching { PasswordVaultRepository.loadIfUnlocked(ctx) }
+            _userShortcuts.value = OfflineSuggestionEngine.getAllUserShortcuts(ctx)
+            _disabledShortcuts.value = OfflineSuggestionEngine.getDisabledShortcuts(ctx)
+        }
     }
 
     fun openPopup(popup: ActivePopup, prefillFromPlayground: Boolean = false) {
@@ -180,7 +183,10 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
 
             ActivePopup.PRIVATE_CLIPBOARD -> {
                 VaultLockManager.refreshState(ctx)
-                PrivateClipboardRepository.refreshAll(ctx, settings.value.optionalClipboardAutoDeleteMinutes)
+                val autoDel = settings.value.optionalClipboardAutoDeleteMinutes
+                viewModelScope.launch(Dispatchers.IO) {
+                    runCatching { PrivateClipboardRepository.refreshAll(ctx, autoDel) }
+                }
             }
 
             ActivePopup.CRYPTO_WORKBENCH -> {

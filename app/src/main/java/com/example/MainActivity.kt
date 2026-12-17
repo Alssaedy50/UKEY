@@ -35,7 +35,8 @@ class MainActivity : FragmentActivity() {
             val activePopup by viewModel.activePopup.collectAsStateWithLifecycle()
 
             // فرض FLAG_SECURE دائماً على شاشات كلمات المرور والحافظة المشفرة وأداة التشفير
-            val requiresForcedFlagSecure = activePopup == ActivePopup.PASSWORD_VAULT ||
+            val requiresForcedFlagSecure = activePopup == ActivePopup.SECURITY_GATE ||
+                activePopup == ActivePopup.PASSWORD_VAULT ||
                 activePopup == ActivePopup.PRIVATE_CLIPBOARD ||
                 activePopup == ActivePopup.CRYPTO_WORKBENCH
 

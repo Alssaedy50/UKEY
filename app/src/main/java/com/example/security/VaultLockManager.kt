@@ -105,7 +105,7 @@ object VaultLockManager {
         }
         if (pinChars.size < 4) {
             Arrays.fill(pinChars, '\u0000')
-            return Result.failure(IllegalArgumentException("يجب أن يتكون رمز PIN من 4 أرقام على الأقل"))
+            return Result.failure(IllegalArgumentException("يجب أن تتكون كلمة المرور من 4 أحرف أو أرقام على الأقل"))
         }
         val salt = ByteArray(16).also { secureRandom.nextBytes(it) }
         val hash = derivePinHash(pinChars, salt)

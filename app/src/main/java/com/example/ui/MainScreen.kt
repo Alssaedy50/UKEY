@@ -141,7 +141,7 @@ fun ShieldKeyboardMainScreen(
 
     LaunchedEffect(snackbarMsg) {
         if (!snackbarMsg.isNullOrEmpty()) {
-            snackbarHostState.showSnackbar(snackbarMsg!!)
+            snackbarMsg?.let { snackbarHostState.showSnackbar(it) }
             viewModel.clearSnackbar()
         }
     }
