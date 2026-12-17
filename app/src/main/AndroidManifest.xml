@@ -28,12 +28,37 @@
             android:exported="true"
             android:label="@string/app_name"
             android:theme="@style/Theme.MyApplication"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- اسم مستعار لأيقونة التطبيق لإتاحة إخفائها من واجهة الهاتف دون تعطيل فتح الإعدادات من الكيبورد -->
+        <activity-alias
+            android:name="com.example.LauncherAlias"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <!-- حماية اختيارية لمنع إلغاء تثبيت التطبيق بالخطأ عبر صلاحية مسؤول الجهاز -->
+        <receiver
+            android:name=".security.NoonUninstallGuardReceiver"
+            android:description="@string/app_name"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/noon_device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
 
         <!-- نافذة شفافة محمية بـ FLAG_SECURE لإظهار BiometricPrompt مباشرة من لوحة المفاتيح -->
         <activity

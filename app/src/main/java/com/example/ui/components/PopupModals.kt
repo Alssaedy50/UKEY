@@ -73,7 +73,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import com.example.security.NoonUninstallGuardReceiver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -1009,8 +1013,27 @@ fun SettingsPopupSheet(
     onImportFullBackup: (passphrase: String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = LocalContext.current
     var backupPassInput by remember { mutableStateOf("") }
     var showBackupPass by remember { mutableStateOf(false) }
+    var uninstallGuardEnabled by remember {
+        mutableStateOf(NoonUninstallGuardReceiver.isUninstallProtectionEnabled(context))
+    }
+    var appIconHidden by remember {
+        mutableStateOf(NoonUninstallGuardReceiver.isAppIconHidden(context))
+    }
+    var guardFeedbackMsg by remember { mutableStateOf<String?>(null) }
+    val adminLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        val active = NoonUninstallGuardReceiver.isUninstallProtectionEnabled(context)
+        uninstallGuardEnabled = active
+        guardFeedbackMsg = if (active) {
+            "تم تفعيل الحماية من إلغاء التثبيت بنجاح."
+        } else {
+            "لم يتم تفعيل الحماية من إلغاء التثبيت."
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1108,6 +1131,65 @@ fun SettingsPopupSheet(
                         if (!backupStatusMessage.isNullOrBlank()) {
                             Text(
                                 text = backupStatusMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "حماية التطبيق وإخفاء الأيقونة",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        ToggleSettingRow(
+                            title = "الحماية من إلغاء التثبيت",
+                            subtitle = "يمنع حذف كيبورد نُون بالخطأ عبر صلاحية مسؤول الجهاز، ويمكنك إيقافه هنا في أي وقت.",
+                            checked = uninstallGuardEnabled,
+                            onCheckedChange = { enable ->
+                                if (enable) {
+                                    runCatching {
+                                        adminLauncher.launch(NoonUninstallGuardReceiver.buildEnableAdminIntent(context))
+                                    }.onFailure {
+                                        guardFeedbackMsg = "تعذّر فتح شاشة تفعيل مسؤول الجهاز على هذا الهاتف."
+                                    }
+                                } else {
+                                    NoonUninstallGuardReceiver.disableUninstallProtection(context)
+                                    uninstallGuardEnabled = NoonUninstallGuardReceiver.isUninstallProtectionEnabled(context)
+                                    guardFeedbackMsg = "تم إيقاف الحماية من إلغاء التثبيت — يمكنك الآن حذف التطبيق أو تحديثه بحرية."
+                                }
+                            }
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        ToggleSettingRow(
+                            title = "إخفاء أيقونة التطبيق من واجهة الهاتف",
+                            subtitle = "يُخفي أيقونة نُون من الشاشة الرئيسية وقائمة التطبيقات مع بقاء الكيبورد يعمل طبيعياً. لفتح الإعدادات لاحقاً: افتح أيقونة المظهر داخل الكيبورد ← الإعدادات الكاملة، أو من إعدادات الهاتف ← اللغات والإدخال ← نُون.",
+                            checked = appIconHidden,
+                            onCheckedChange = { hide ->
+                                val ok = NoonUninstallGuardReceiver.setAppIconHidden(context, hide)
+                                appIconHidden = NoonUninstallGuardReceiver.isAppIconHidden(context)
+                                guardFeedbackMsg = when {
+                                    !ok -> "لم يسمح نظام الهاتف بتغيير حالة الأيقونة."
+                                    appIconHidden -> "تم إخفاء أيقونة نُون من واجهة الهاتف (قد يستغرق اختفاؤها بضع ثوانٍ)."
+                                    else -> "تمت إعادة إظهار أيقونة نُون في واجهة الهاتف."
+                                }
+                            }
+                        )
+                        if (!guardFeedbackMsg.isNullOrBlank()) {
+                            Text(
+                                text = guardFeedbackMsg!!,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
