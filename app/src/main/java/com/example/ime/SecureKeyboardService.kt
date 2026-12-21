@@ -70,6 +70,7 @@ import com.example.data.TranslationResult
 import com.example.data.PrivateClipboardRepository
 import com.example.keyboard.ArabicDecorators
 import com.example.keyboard.KeyMaterialFinish
+import com.example.keyboard.KeyboardGlowOverlayView
 import com.example.keyboard.MaterialSurfaceDrawable
 import com.example.keyboard.SculptedCube3DDrawable
 import android.graphics.Color
@@ -144,22 +145,29 @@ class SecureKeyboardService : InputMethodService() {
     private var sensorManager: SensorManager? = null
     private var tiltSensor: Sensor? = null
     private var tiltSensorRegistered: Boolean = false
+    private var isKeyboardVisible: Boolean = false
     private var filteredTiltX: Float = 0f
     private var filteredTiltY: Float = 0f
     private val activeCubeDrawables = mutableListOf<SculptedCube3DDrawable>()
-    private val keyRippleGrid = mutableListOf<MutableList<View>>()
+    private val activeCubeViews = mutableListOf<View>()
+    private var keysWrapperContainer: FrameLayout? = null
+    private var glowOverlayView: KeyboardGlowOverlayView? = null
     private val tiltSensorListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent?) {
             val vals = event?.values ?: return
-            if (vals.size < 2 || activeCubeDrawables.isEmpty()) return
-            val rawX = (vals[0] / 6.0f).coerceIn(-1f, 1f)
-            val rawY = ((vals[1] - 4.5f) / 6.0f).coerceIn(-1f, 1f)
-            val nextX = filteredTiltX + 0.18f * (rawX - filteredTiltX)
-            val nextY = filteredTiltY + 0.18f * (rawY - filteredTiltY)
-            if (abs(nextX - filteredTiltX) >= 0.04f || abs(nextY - filteredTiltY) >= 0.04f) {
+            if (vals.size < 2) return
+            val rawX = (-vals[0] / 5.5f).coerceIn(-1f, 1f)
+            val rawY = ((vals[1] - 4.5f) / 5.5f).coerceIn(-1f, 1f)
+            val nextX = filteredTiltX + 0.24f * (rawX - filteredTiltX)
+            val nextY = filteredTiltY + 0.24f * (rawY - filteredTiltY)
+            if (abs(nextX - filteredTiltX) >= 0.02f || abs(nextY - filteredTiltY) >= 0.02f) {
                 filteredTiltX = nextX
                 filteredTiltY = nextY
-                activeCubeDrawables.forEach { it.updateTilt(filteredTiltX, filteredTiltY) }
+                glowOverlayView?.updateTilt(filteredTiltX, filteredTiltY)
+                if (activeCubeDrawables.isNotEmpty()) {
+                    activeCubeDrawables.forEach { it.updateTilt(filteredTiltX, filteredTiltY) }
+                    activeCubeViews.forEach { it.invalidate() }
+                }
             }
         }
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -413,14 +421,33 @@ class SecureKeyboardService : InputMethodService() {
         }
         suggestionBarContainer = suggBar
 
+        val keysWrapper = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            clipChildren = false
+            clipToPadding = false
+        }
+        val glowOverlay = KeyboardGlowOverlayView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        keysWrapper.addView(keys)
+        keysWrapper.addView(glowOverlay)
+
         root.addView(toolbar)
         root.addView(panel)
-        root.addView(keys)
+        root.addView(keysWrapper)
 
         rootContainer = root
         toolbarContainer = toolbar
         panelContainer = panel
         keysContainer = keys
+        keysWrapperContainer = keysWrapper
+        glowOverlayView = glowOverlay
 
         rebuildKeyboardUi()
         return root
@@ -518,6 +545,7 @@ class SecureKeyboardService : InputMethodService() {
                 }
             }
         }
+        isKeyboardVisible = true
         activeTheme = resolveEffectiveTheme(settings)
         rebuildKeyboardUi()
         updateTiltSensorRegistration(active = true)
@@ -568,6 +596,8 @@ class SecureKeyboardService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        isKeyboardVisible = false
+        glowOverlayView?.clearRipples()
         updateTiltSensorRegistration(active = false)
         dismissPopups()
         val nowMs = System.currentTimeMillis()
@@ -583,6 +613,7 @@ class SecureKeyboardService : InputMethodService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        isKeyboardVisible = false
         updateTiltSensorRegistration(active = false)
         mainHandler.removeCallbacks(clipExpiryRunnable)
         runCatching { clipboardManager?.removePrimaryClipChangedListener(clipChangedListener) }
@@ -728,39 +759,21 @@ class SecureKeyboardService : InputMethodService() {
         val sm = sensorManager ?: return
         val sensor = tiltSensor ?: return
         val shouldRun = active &&
-            isInputViewShown &&
             settings.gyroLightingEnabled &&
-            !settings.stealthPrivacyMode &&
-            KeyShapeStyle.fromId(settings.keyShapeId) == KeyShapeStyle.SCULPTED_CUBE_3D
+            !settings.stealthPrivacyMode
+        glowOverlayView?.configureTilt(
+            enabled = shouldRun,
+            accentArgb = activeTheme.accentArgb,
+            isDark = activeTheme.isDark
+        )
         if (shouldRun && !tiltSensorRegistered) {
             runCatching {
-                sm.registerListener(tiltSensorListener, sensor, SensorManager.SENSOR_DELAY_UI)
+                sm.registerListener(tiltSensorListener, sensor, SensorManager.SENSOR_DELAY_GAME)
                 tiltSensorRegistered = true
             }
         } else if (!shouldRun && tiltSensorRegistered) {
             runCatching { sm.unregisterListener(tiltSensorListener) }
             tiltSensorRegistered = false
-        }
-    }
-
-    private fun triggerNeighborRipple(rowIdx: Int, colIdx: Int) {
-        if (!settings.neighborLightRipple || settings.stealthPrivacyMode || isAcousticMaskedContext()) return
-        val targets = listOf(
-            rowIdx to (colIdx - 1),
-            rowIdx to (colIdx + 1),
-            (rowIdx - 1) to colIdx,
-            (rowIdx + 1) to colIdx
-        )
-        targets.forEach { (r, c) ->
-            val overlay = keyRippleGrid.getOrNull(r)?.getOrNull(c) ?: return@forEach
-            overlay.animate().cancel()
-            overlay.visibility = View.VISIBLE
-            overlay.alpha = 0.28f
-            overlay.animate()
-                .alpha(0f)
-                .setDuration(190L)
-                .withEndAction { overlay.visibility = View.INVISIBLE }
-                .start()
         }
     }
 
@@ -941,27 +954,6 @@ class SecureKeyboardService : InputMethodService() {
                 }
             }
             toolbar.addView(backToTools)
-
-            val quickNumpadChip = TextView(this).apply {
-                text = if (currentLanguage == KeyboardLanguage.ARABIC && numpadArabicDigits) "١٢٣" else "123"
-                typeface = resolveActiveTypeface()
-                setTextColor(activeTheme.secondaryTextArgb)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                gravity = Gravity.CENTER
-                setPadding(dp(7), dp(2), dp(7), dp(2))
-                setOnClickListener {
-                    performKeyHaptic(it)
-                    playKeyClickSound(KeyAction.NUMPAD_TOGGLE)
-                    currentLayer = KeyboardLayer.NUMPAD
-                    isShifted = false
-                    isCapsLocked = false
-                    currentSuggestions = emptyList()
-                    currentSuggestionPrefix = ""
-                    buildToolbar()
-                    buildKeyRows()
-                }
-            }
-            toolbar.addView(quickNumpadChip)
 
             val typedPrefix = currentSuggestionPrefix
             val showLiteralChip = typedPrefix.length >= 2 &&
@@ -1204,14 +1196,11 @@ class SecureKeyboardService : InputMethodService() {
         }
 
         val isNumpadOpen = currentLayer == KeyboardLayer.NUMPAD
-        val numpadLabel = if (isNumpadOpen) {
-            if (currentLanguage == KeyboardLanguage.ARABIC) "أ ب ج" else "ABC"
-        } else {
-            if (currentLanguage == KeyboardLanguage.ARABIC && numpadArabicDigits) "١٢٣" else "123"
-        }
-        val numpadBtn = createToolbarChip(
-            label = numpadLabel,
-            highlighted = isNumpadOpen
+        val numpadBtn = createIconToolbarChip(
+            iconRes = R.drawable.ic_kb_numpad,
+            label = null,
+            highlighted = isNumpadOpen,
+            expandWeight = 1f
         ) {
             performKeyHaptic(it)
             playKeyClickSound(KeyAction.NUMPAD_TOGGLE)
@@ -1228,13 +1217,6 @@ class SecureKeyboardService : InputMethodService() {
             }
             buildToolbar()
             buildKeyRows()
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.95f).apply {
-                setMargins(dp(2), dp(3), dp(2), dp(3))
-            }
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTypeface(resolveActiveTypeface(), Typeface.BOLD)
         }
 
         toolbar.addView(clipBtn)
@@ -1400,6 +1382,7 @@ class SecureKeyboardService : InputMethodService() {
         panel.removeAllViews()
         if (panelMode == PanelMode.NONE) {
             panel.visibility = View.GONE
+            keysWrapperContainer?.visibility = View.VISIBLE
             keysContainer?.visibility = View.VISIBLE
             return
         }
@@ -1409,7 +1392,9 @@ class SecureKeyboardService : InputMethodService() {
             (panelMode == PanelMode.CLIPBOARD_PLAIN && viewingClip == null) ||
             (panelMode == PanelMode.PASSWORDS && !isSearchingVault && viewingClip == null && editingPasswordEntry == null) ||
             (panelMode == PanelMode.CRYPTO_TOOL && !isTypingCryptoDraft)
-        keysContainer?.visibility = if (replaceKeysWithPanel) View.GONE else View.VISIBLE
+        val keysVis = if (replaceKeysWithPanel) View.GONE else View.VISIBLE
+        keysWrapperContainer?.visibility = keysVis
+        keysContainer?.visibility = keysVis
         panel.visibility = View.VISIBLE
         panel.setPadding(dp(8), dp(6), dp(8), dp(6))
         panel.background = roundedRect(activeTheme.popupBgArgb, dp(12).toFloat(), activeTheme.accentArgb)
@@ -3225,7 +3210,8 @@ class SecureKeyboardService : InputMethodService() {
         val container = keysContainer ?: return
         container.removeAllViews()
         activeCubeDrawables.clear()
-        keyRippleGrid.clear()
+        activeCubeViews.clear()
+        glowOverlayView?.clearRipples()
         container.isMotionEventSplittingEnabled = true
         container.clipChildren = false
         container.clipToPadding = false
@@ -3313,14 +3299,12 @@ class SecureKeyboardService : InputMethodService() {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.32f)
                 })
             }
-            val rowRipples = mutableListOf<View>()
-            keyRippleGrid.add(rowRipples)
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(1f)
             var accWeight = 0f
-            row.forEachIndexed { colIndex, keySpec ->
+            row.forEach { keySpec ->
                 val centerRatio = ((accWeight + keySpec.weight * 0.5f) / totalWeight).coerceIn(0f, 1f)
                 accWeight += keySpec.weight
-                rowLayout.addView(createKeyButton(keySpec, isNumberRow, centerRatio, rowIndex, colIndex, rowRipples))
+                rowLayout.addView(createKeyButton(keySpec, isNumberRow, centerRatio, rowLayout))
             }
             if (isEnglishHomeRow) {
                 rowLayout.addView(View(this).apply {
@@ -3329,16 +3313,14 @@ class SecureKeyboardService : InputMethodService() {
             }
             container.addView(rowLayout)
         }
-        updateTiltSensorRegistration(active = isInputViewShown)
+        updateTiltSensorRegistration(active = isKeyboardVisible)
     }
 
     private fun createKeyButton(
         spec: KeySpec,
         isNumberRow: Boolean,
         keyXRatio: Float = 0.5f,
-        rowIdx: Int = -1,
-        colIdx: Int = -1,
-        rowRippleList: MutableList<View>? = null
+        parentRow: View? = null
     ): View {
         val suppressPopups = settings.stealthPrivacyMode ||
             inputFieldMode == InputFieldMode.PASSWORD ||
@@ -3371,6 +3353,13 @@ class SecureKeyboardService : InputMethodService() {
         val normalBg = makeKeyBackground(bgArgb, isPressed = false, isAccent = spec.isAccent)
         val pressedBg = if (settings.stealthPrivacyMode) normalBg else makeKeyBackground(activeTheme.keyPressedBgArgb, isPressed = true, isAccent = spec.isAccent)
         val rippleRad = if (settings.keyCornerRadiusDp >= 0) dp(settings.keyCornerRadiusDp.coerceIn(0, 22)).toFloat() else dp(8).toFloat()
+        // توهج ساطع خاص بالمربع المستهدف نفسه (أعلى سطوعاً من موجة الوهج الدائرية المحيطة)
+        val targetHighlightColor = Color.argb(
+            255,
+            ((Color.red(activeTheme.accentArgb) * 2 + 255) / 3).coerceIn(0, 255),
+            ((Color.green(activeTheme.accentArgb) * 2 + 255) / 3).coerceIn(0, 255),
+            ((Color.blue(activeTheme.accentArgb) * 2 + 255) / 3).coerceIn(0, 255)
+        )
         val rippleOverlay = View(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -3379,12 +3368,11 @@ class SecureKeyboardService : InputMethodService() {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = rippleRad
-                setColor(activeTheme.accentArgb)
+                setColor(targetHighlightColor)
             }
             alpha = 0f
             visibility = View.INVISIBLE
         }
-        rowRippleList?.add(rippleOverlay)
         val keyCap = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -3396,6 +3384,9 @@ class SecureKeyboardService : InputMethodService() {
                 setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             }
             background = normalBg
+        }
+        if (isSculpted3D) {
+            activeCubeViews.add(keyCap)
         }
         keyCap.addView(rippleOverlay)
         touchCell.addView(keyCap)
@@ -3552,8 +3543,15 @@ class SecureKeyboardService : InputMethodService() {
                     iconView?.setColorFilter(pressedFg)
                     performKeyHaptic(v)
                     playKeyClickSound(spec.action, xRatio = keyXRatio, isRelease = false)
-                    if (rowIdx >= 0 && colIdx >= 0) {
-                        triggerNeighborRipple(rowIdx, colIdx)
+                    if (settings.neighborLightRipple && !settings.stealthPrivacyMode && !isAcousticMaskedContext()) {
+                        // إضاءة المربع المستهدف بسطوع أعلى بوضوح من الوهج الدائري المحيط
+                        rippleOverlay.animate().cancel()
+                        rippleOverlay.visibility = View.VISIBLE
+                        rippleOverlay.alpha = 0.62f
+                        // إطلاق موجة وهج دائري ناعمة من مركز المفتاح المضغوط
+                        val cx = touchCell.left + touchCell.width * 0.5f + (keysContainer?.paddingLeft ?: 0)
+                        val cy = (parentRow?.top ?: 0) + touchCell.top + touchCell.height * 0.5f + (keysContainer?.paddingTop ?: 0)
+                        glowOverlayView?.spawnCircularRipple(cx, cy, activeTheme.accentArgb)
                     }
                     downSoundPlayed = true
                     downElapsedMs = SystemClock.elapsedRealtime()
@@ -3618,10 +3616,10 @@ class SecureKeyboardService : InputMethodService() {
                     if (settings.neighborLightRipple && !settings.stealthPrivacyMode && !isAcousticMaskedContext()) {
                         rippleOverlay.animate().cancel()
                         rippleOverlay.visibility = View.VISIBLE
-                        rippleOverlay.alpha = 0.22f
+                        rippleOverlay.alpha = 0.52f
                         rippleOverlay.animate()
                             .alpha(0f)
-                            .setDuration(150L)
+                            .setDuration(145L)
                             .withEndAction { rippleOverlay.visibility = View.INVISIBLE }
                             .start()
                     }
@@ -3637,7 +3635,7 @@ class SecureKeyboardService : InputMethodService() {
                             commitCharacter(chosen)
                         }
                     } else if (!longPressTriggered && !spaceSwiped && !spaceCursorMode) {
-                        if (downSoundPlayed && (SystemClock.elapsedRealtime() - downElapsedMs) >= 35L) {
+                        if (downSoundPlayed && (SystemClock.elapsedRealtime() - downElapsedMs) >= 45L) {
                             playKeyClickSound(spec.action, xRatio = keyXRatio, isRelease = true)
                         }
                         handleKeyPress(spec, playSound = !downSoundPlayed)
@@ -3655,6 +3653,9 @@ class SecureKeyboardService : InputMethodService() {
                     spaceSwiped = false
                     spaceCursorMode = false
                     downSoundPlayed = false
+                    rippleOverlay.animate().cancel()
+                    rippleOverlay.alpha = 0f
+                    rippleOverlay.visibility = View.INVISIBLE
                     keyCap.background = normalBg
                     keyCap.animate().cancel()
                     keyCap.animate()
@@ -3733,9 +3734,9 @@ class SecureKeyboardService : InputMethodService() {
             val rightGain = (1f + pan).coerceIn(0.65f, 1.15f)
 
             if (isRelease) {
-                // صوت ارتداد ناعم وخفيف جداً عند رفع الإصبع (Upstroke)
-                val upVol = (0.14f * velVol * volJitter).coerceIn(0.05f, 0.22f)
-                val upPitch = ((actionPitch + velPitchOffset + 0.24f) * pitchJitter).coerceIn(0.75f, 1.50f)
+                // صوت ارتداد هامس وخفيف بوضوح أقل من صوت النقرة نفسها (نحو 10% من مستوى النقرة)
+                val upVol = (0.045f * velVol * volJitter).coerceIn(0.02f, 0.065f)
+                val upPitch = ((actionPitch + velPitchOffset + 0.12f) * pitchJitter).coerceIn(0.75f, 1.35f)
                 runCatching { sp.play(sid, upVol * leftGain, upVol * rightGain, 0, 0, upPitch) }
                 return
             }
