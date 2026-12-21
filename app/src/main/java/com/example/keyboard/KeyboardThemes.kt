@@ -35,6 +35,7 @@ enum class KeyMaterialFinish(val id: String, val labelAr: String) {
 }
 
 enum class KeySoundStyle(val id: String, val labelAr: String) {
+    SAMSUNG("samsung", "سامسونج"),
     MECHANICAL("mechanical", "ميكانيكي ناعم"),
     LUBED_THOCK("lubed_thock", "ميكانيكي مدهون"),
     TYPEWRITER("typewriter", "آلة كاتبة"),
@@ -518,6 +519,25 @@ object KeyboardThemes {
         popupTextColor = Color(0xFF6EE7B7)
     )
 
+    val GBOARD_CLEAN_LIGHT = KeyboardThemeSpec(
+        id = "gboard_clean_light",
+        nameAr = "أبيض عصري (Gboard)",
+        subtitleAr = "ثيم نهاري نقي بأزرار بيضاء ناصعة ولمسات زرقاء هادئة",
+        isDark = false,
+        boardBg = Color(0xFFF0F2F6),
+        toolbarBg = Color(0xFFF0F2F6),
+        keyBg = Color(0xFFFFFFFF),
+        keyPressedBg = Color(0xFFD3E3FD),
+        actionKeyBg = Color(0xFFDCE6F7),
+        accentColor = Color(0xFFD3E3FD),
+        onAccentColor = Color(0xFF1B1F24),
+        keyTextColor = Color(0xFF1B1F24),
+        secondaryTextColor = Color(0xFF5E6673),
+        keyBorderColor = Color(0xFFDFE4EC),
+        popupBg = Color(0xFFFFFFFF),
+        popupTextColor = Color(0xFF1B1F24)
+    )
+
     val CIRCADIAN_LIVING = KeyboardThemeSpec(
         id = "circadian_living",
         nameAr = "الحي التلقائي (حسب الوقت)",
@@ -576,6 +596,7 @@ object KeyboardThemes {
     fun is3DCubeTheme(themeId: String): Boolean = themeId.startsWith("cube_")
 
     val allThemes: List<KeyboardThemeSpec> = listOf(
+        GBOARD_CLEAN_LIGHT,
         CIRCADIAN_LIVING,
         CUBE_OBSIDIAN_GOLD,
         CUBE_FROSTED_CRYSTAL,

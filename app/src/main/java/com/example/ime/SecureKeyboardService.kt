@@ -2873,7 +2873,12 @@ class SecureKeyboardService : InputMethodService() {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(6) }
             }
-            card.addView(makePanelText(title, 11f, true, activeTheme.accentArgb))
+            val titleColor = if (!activeTheme.isDark && activeTheme.id == KeyboardThemes.GBOARD_CLEAN_LIGHT.id) {
+                Color.rgb(0x1A, 0x73, 0xE8)
+            } else {
+                activeTheme.accentArgb
+            }
+            card.addView(makePanelText(title, 11f, true, titleColor))
             buildContent(card)
             box.addView(card)
         }
@@ -3092,6 +3097,7 @@ class SecureKeyboardService : InputMethodService() {
         soundPool = sp
         serviceScope.launch(Dispatchers.IO) {
             runCatching {
+                customSoundIds[KeySoundStyle.SAMSUNG.id] = sp.load(this@SecureKeyboardService, R.raw.click_samsung, 1)
                 customSoundIds[KeySoundStyle.MECHANICAL.id] = sp.load(this@SecureKeyboardService, R.raw.click_mechanical, 1)
                 customSoundIds[KeySoundStyle.LUBED_THOCK.id] = sp.load(this@SecureKeyboardService, R.raw.click_lubed_thock, 1)
                 customSoundIds[KeySoundStyle.TYPEWRITER.id] = sp.load(this@SecureKeyboardService, R.raw.click_typewriter, 1)
@@ -4450,6 +4456,7 @@ class SecureKeyboardService : InputMethodService() {
         if (!isAcousticMaskedContext() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vib != null && vib.hasVibrator()) {
             val style = styleOverride ?: KeySoundStyle.fromId(settings.soundStyleId)
             val (durationMs, amplitude) = when (style) {
+                KeySoundStyle.SAMSUNG -> 10L to 105
                 KeySoundStyle.WATER -> 8L to 70
                 KeySoundStyle.REED_PEN -> 7L to 55
                 KeySoundStyle.MEDICAL -> 10L to 85
