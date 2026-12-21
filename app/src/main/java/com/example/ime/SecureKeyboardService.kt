@@ -141,6 +141,9 @@ class SecureKeyboardService : InputMethodService() {
     private var vibrator: Vibrator? = null
     private var soundPool: SoundPool? = null
     private val customSoundIds = HashMap<String, Int>()
+    private val packSpaceSoundIds = HashMap<String, Int>()
+    private val packBackspaceSoundIds = HashMap<String, Int>()
+    private val packEnterSoundIds = HashMap<String, Int>()
     private val loadedSoundIds = HashSet<Int>()
     private var soundSpaceId: Int = 0
     private var soundBackspaceId: Int = 0
@@ -3011,26 +3014,28 @@ class SecureKeyboardService : InputMethodService() {
             card.addView(r2)
         }
 
-        // القسم 2: نمط الكتابة الفورية (عادي / مدّ / مزخرف / خط المسند)
-        addSection("نمط الكتابة (المسند والزخرفة)") { card ->
-            val sRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
+        // القسم 2: نمط الكتابة الفورية (عادي / بدون نقاط / مدّ / مزخرف / خط المسند)
+        addSection("نمط الكتابة (بدون نقاط / المسند / الزخرفة)") { card ->
+            ArabicStyleMode.entries.chunked(3).forEach { chunk ->
+                val sRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                }
+                chunk.forEach { mode ->
+                    sRow.addView(createToolbarChip(mode.labelAr, highlighted = arabicStyleMode == mode) {
+                        arabicStyleMode = mode
+                        rebuildKeyboardUi()
+                    }.apply {
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            setMargins(dp(2), dp(2), dp(2), dp(2))
+                        }
+                    })
+                }
+                card.addView(sRow)
             }
-            ArabicStyleMode.entries.forEach { mode ->
-                sRow.addView(createToolbarChip(mode.labelAr, highlighted = arabicStyleMode == mode) {
-                    arabicStyleMode = mode
-                    rebuildKeyboardUi()
-                }.apply {
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        setMargins(dp(2), dp(2), dp(2), dp(2))
-                    }
-                })
-            }
-            card.addView(sRow)
         }
 
         // القسم 2.5: التأثيرات البصرية والخصوصية والثيم الحي
@@ -3291,6 +3296,22 @@ class SecureKeyboardService : InputMethodService() {
                 customSoundIds[KeySoundStyle.REED_PEN.id] = sp.load(this@SecureKeyboardService, R.raw.click_reed_pen, 1)
                 customSoundIds[KeySoundStyle.STONE_CHISEL.id] = sp.load(this@SecureKeyboardService, R.raw.click_stone_chisel, 1)
                 customSoundIds[KeySoundStyle.MEDICAL.id] = sp.load(this@SecureKeyboardService, R.raw.click_medical, 1)
+                fun loadPack(style: KeySoundStyle, clickRes: Int, spaceRes: Int, delRes: Int, enterRes: Int) {
+                    customSoundIds[style.id] = sp.load(this@SecureKeyboardService, clickRes, 1)
+                    packSpaceSoundIds[style.id] = sp.load(this@SecureKeyboardService, spaceRes, 1)
+                    packBackspaceSoundIds[style.id] = sp.load(this@SecureKeyboardService, delRes, 1)
+                    packEnterSoundIds[style.id] = sp.load(this@SecureKeyboardService, enterRes, 1)
+                }
+                loadPack(KeySoundStyle.FEMTO_LASER, R.raw.click_femto_laser, R.raw.space_femto_laser, R.raw.delete_femto_laser, R.raw.enter_femto_laser)
+                loadPack(KeySoundStyle.BIO_NANO_VALVE, R.raw.click_bio_nano_valve, R.raw.space_bio_nano_valve, R.raw.delete_bio_nano_valve, R.raw.enter_bio_nano_valve)
+                loadPack(KeySoundStyle.CRYO_MRI, R.raw.click_cryo_mri, R.raw.space_cryo_mri, R.raw.delete_cryo_mri, R.raw.enter_cryo_mri)
+                loadPack(KeySoundStyle.BIOSENSOR_TELEMETRY, R.raw.click_biosensor_telemetry, R.raw.space_biosensor_telemetry, R.raw.delete_biosensor_telemetry, R.raw.enter_biosensor_telemetry)
+                loadPack(KeySoundStyle.ULTRASOUND_GEL, R.raw.click_ultrasound_gel, R.raw.space_ultrasound_gel, R.raw.delete_ultrasound_gel, R.raw.enter_ultrasound_gel)
+                loadPack(KeySoundStyle.OBSIDIAN_PULSE, R.raw.click_obsidian_pulse, R.raw.space_obsidian_pulse, R.raw.delete_obsidian_pulse, R.raw.enter_obsidian_pulse)
+                loadPack(KeySoundStyle.LIQUID_QUARTZ, R.raw.click_liquid_quartz, R.raw.space_liquid_quartz, R.raw.delete_liquid_quartz, R.raw.enter_liquid_quartz)
+                loadPack(KeySoundStyle.ALABASTER_BASALT, R.raw.click_alabaster_basalt, R.raw.space_alabaster_basalt, R.raw.delete_alabaster_basalt, R.raw.enter_alabaster_basalt)
+                loadPack(KeySoundStyle.VELVET_PLASMA, R.raw.click_velvet_plasma, R.raw.space_velvet_plasma, R.raw.delete_velvet_plasma, R.raw.enter_velvet_plasma)
+                loadPack(KeySoundStyle.OUD_PEARL, R.raw.click_oud_pearl, R.raw.space_oud_pearl, R.raw.delete_oud_pearl, R.raw.enter_oud_pearl)
                 soundSpaceId = sp.load(this@SecureKeyboardService, R.raw.click_key_space, 1)
                 soundBackspaceId = sp.load(this@SecureKeyboardService, R.raw.click_key_backspace, 1)
                 soundEnterId = sp.load(this@SecureKeyboardService, R.raw.click_key_enter, 1)
@@ -3919,9 +3940,12 @@ class SecureKeyboardService : InputMethodService() {
         val baseSid = customSoundIds[settings.soundStyleId]
         val specialSid = if (!masked) {
             when (action) {
-                KeyAction.SPACE -> soundSpaceId.takeIf { it != 0 && it in loadedSoundIds }
-                KeyAction.BACKSPACE -> soundBackspaceId.takeIf { it != 0 && it in loadedSoundIds }
-                KeyAction.ENTER -> soundEnterId.takeIf { it != 0 && it in loadedSoundIds }
+                KeyAction.SPACE -> packSpaceSoundIds[settings.soundStyleId]?.takeIf { it != 0 && it in loadedSoundIds }
+                    ?: soundSpaceId.takeIf { it != 0 && it in loadedSoundIds }
+                KeyAction.BACKSPACE -> packBackspaceSoundIds[settings.soundStyleId]?.takeIf { it != 0 && it in loadedSoundIds }
+                    ?: soundBackspaceId.takeIf { it != 0 && it in loadedSoundIds }
+                KeyAction.ENTER -> packEnterSoundIds[settings.soundStyleId]?.takeIf { it != 0 && it in loadedSoundIds }
+                    ?: soundEnterId.takeIf { it != 0 && it in loadedSoundIds }
                 else -> null
             }
         } else null
@@ -4690,6 +4714,16 @@ class SecureKeyboardService : InputMethodService() {
                 KeySoundStyle.LUBED_THOCK -> 16L to 155
                 KeySoundStyle.STONE_CHISEL -> 14L to 175
                 KeySoundStyle.TYPEWRITER -> 12L to 190
+                KeySoundStyle.FEMTO_LASER -> 8L to 95
+                KeySoundStyle.BIO_NANO_VALVE -> 10L to 105
+                KeySoundStyle.CRYO_MRI -> 13L to 120
+                KeySoundStyle.BIOSENSOR_TELEMETRY -> 9L to 90
+                KeySoundStyle.ULTRASOUND_GEL -> 11L to 85
+                KeySoundStyle.OBSIDIAN_PULSE -> 14L to 150
+                KeySoundStyle.LIQUID_QUARTZ -> 10L to 100
+                KeySoundStyle.ALABASTER_BASALT -> 15L to 160
+                KeySoundStyle.VELVET_PLASMA -> 12L to 110
+                KeySoundStyle.OUD_PEARL -> 12L to 115
             }
             val played = runCatching {
                 val amp = if (vib.hasAmplitudeControl()) amplitude else VibrationEffect.DEFAULT_AMPLITUDE

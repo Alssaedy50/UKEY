@@ -2,6 +2,7 @@ package com.example.keyboard
 
 enum class ArabicStyleMode(val id: String, val labelAr: String) {
     NORMAL("normal", "عادي"),
+    DOTLESS("dotless", "بدون نقاط"),
     KASHIDA("kashida", "مدّ"),
     ORNATE("ornate", "مزخرف"),
     MUSNAD("musnad", "𐩣 مسند");
@@ -69,6 +70,31 @@ object ArabicDecorators {
         "ء" to "𐩱"
     )
 
+    val dotlessMap: Map<String, String> = mapOf(
+        "أ" to "ا",
+        "إ" to "ا",
+        "آ" to "ا",
+        "ٱ" to "ا",
+        "ب" to "ٮ",
+        "ت" to "ٮ",
+        "ث" to "ٮ",
+        "ج" to "ح",
+        "خ" to "ح",
+        "ذ" to "د",
+        "ز" to "ر",
+        "ش" to "س",
+        "ض" to "ص",
+        "ظ" to "ط",
+        "غ" to "ع",
+        "ف" to "ڡ",
+        "ق" to "ٯ",
+        "ن" to "ں",
+        "ة" to "ه",
+        "ؤ" to "و",
+        "ي" to "ى",
+        "ئ" to "ى"
+    )
+
     private val kashidaConnectors = setOf(
         "ب", "ت", "ث", "ج", "ح", "خ", "س", "ش", "ص", "ض",
         "ط", "ظ", "ع", "غ", "ف", "ق", "ك", "ل", "م", "ن", "ه", "ي", "ئ"
@@ -88,6 +114,7 @@ object ArabicDecorators {
         if (mode == ArabicStyleMode.NORMAL || text.isEmpty()) return text
         return when (mode) {
             ArabicStyleMode.NORMAL -> text
+            ArabicStyleMode.DOTLESS -> dotlessMap[text] ?: text
             ArabicStyleMode.MUSNAD -> {
                 if (text == " ") " 𐩽 "
                 else musnadMap[text] ?: text

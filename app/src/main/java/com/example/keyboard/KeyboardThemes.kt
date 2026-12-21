@@ -44,7 +44,17 @@ enum class KeySoundStyle(val id: String, val labelAr: String) {
     TASBIH("tasbih", "مسبحة خشبية"),
     REED_PEN("reed_pen", "قلم قصب"),
     STONE_CHISEL("stone_chisel", "نقش المسند"),
-    MEDICAL("medical", "نبض طبي هادئ");
+    MEDICAL("medical", "نبض طبي هادئ"),
+    FEMTO_LASER("femto_laser", "ليزر فيمتو"),
+    BIO_NANO_VALVE("bio_nano_valve", "صمام نانو"),
+    CRYO_MRI("cryo_mri", "رنين مغناطيسي"),
+    BIOSENSOR_TELEMETRY("biosensor_telemetry", "مستشعر حيوي"),
+    ULTRASOUND_GEL("ultrasound_gel", "موجات صوتية"),
+    OBSIDIAN_PULSE("obsidian_pulse", "نبض أوبسيديان"),
+    LIQUID_QUARTZ("liquid_quartz", "كوارتز سائل"),
+    ALABASTER_BASALT("alabaster_basalt", "مرمر وبازلت"),
+    VELVET_PLASMA("velvet_plasma", "بلازما مخملية"),
+    OUD_PEARL("oud_pearl", "عود ولؤلؤ");
 
     companion object {
         fun fromId(id: String?): KeySoundStyle =

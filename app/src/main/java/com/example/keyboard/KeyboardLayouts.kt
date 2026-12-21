@@ -72,7 +72,8 @@ enum class KeyHeightPreset(val id: String, val labelAr: String, val keyHeightDp:
 enum class ArabicLayoutPreset(val id: String, val labelAr: String) {
     GBOARD_STANDARD("gboard", "جوجل قياسي"),
     SAMSUNG_ARABIC("samsung", "سامسونج"),
-    COMPACT_WIDE("compact", "مدمج واسع");
+    COMPACT_WIDE("compact", "مدمج واسع"),
+    DOTLESS_ARABIC("dotless", "عربي بدون نقاط");
 
     companion object {
         fun fromId(id: String?): ArabicLayoutPreset =
@@ -227,7 +228,7 @@ object KeyboardLayouts {
         when (layer) {
             KeyboardLayer.LETTERS -> {
                 if (language == KeyboardLanguage.ARABIC) {
-                    rows.addAll(arabicLetterRows(shifted, arabicLayoutPreset, cornerHintMode, showArabicDiacriticsKey))
+                    rows.addAll(arabicLetterRows(shifted, arabicLayoutPreset, cornerHintMode, showArabicDiacriticsKey, arabicStyleMode))
                 } else {
                     rows.addAll(englishLetterRows(shifted, showNumberRow, cornerHintMode))
                 }
@@ -244,7 +245,8 @@ object KeyboardLayouts {
                 layer = layer,
                 inputFieldMode = inputFieldMode,
                 imeAction = imeAction,
-                arabicStyleMode = arabicStyleMode
+                arabicStyleMode = arabicStyleMode,
+                arabicLayoutPreset = arabicLayoutPreset
             )
         )
         return rows
@@ -317,7 +319,8 @@ object KeyboardLayouts {
         shifted: Boolean,
         layoutPreset: ArabicLayoutPreset = ArabicLayoutPreset.GBOARD_STANDARD,
         cornerHintMode: String = "all",
-        showArabicDiacriticsKey: Boolean = false
+        showArabicDiacriticsKey: Boolean = false,
+        arabicStyleMode: ArabicStyleMode = ArabicStyleMode.NORMAL
     ): List<List<KeySpec>> {
         if (shifted) {
             val r1 = listOf("َ", "ً", "ُ", "ٌ", "ِ", "ٍ", "ْ", "ّ", "ـ", "آ", "أ")
@@ -349,23 +352,38 @@ object KeyboardLayouts {
             return listOf(r1, r2, r3)
         }
 
-        // جميع التخطيطات العربية بحد أقصى 11 حرفاً في الصف الأول لمنع ضيق الأزرار والأخطاء الإملائية
-        val (row1Chars, row2Chars, row3Chars) = when (layoutPreset) {
-            ArabicLayoutPreset.GBOARD_STANDARD -> Triple(
-                listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"),
-                listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
-                listOf("ذ", "د", "ظ", "ز", "و", "ة", "ى", "ر", "ء")
+        // لوحة الحروف العربية بدون نقاط (خيار مستقل يعرض الحروف الأساسية بدون إعجام مباشرة)
+        val useDotlessLayout = layoutPreset == ArabicLayoutPreset.DOTLESS_ARABIC ||
+            arabicStyleMode == ArabicStyleMode.DOTLESS
+        val (row1Chars, row2Chars, row3Chars) = if (useDotlessLayout) {
+            Triple(
+                listOf("ص", "ٯ", "ڡ", "ع", "ه", "ح"),
+                listOf("س", "ى", "ٮ", "ل", "ا", "ں", "م"),
+                listOf("ك", "ط", "د", "ر", "و", "ـ")
             )
-            ArabicLayoutPreset.SAMSUNG_ARABIC -> Triple(
-                listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"),
-                listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
-                listOf("ء", "ر", "ى", "ة", "و", "ز", "ظ", "ذ", "د")
-            )
-            ArabicLayoutPreset.COMPACT_WIDE -> Triple(
-                listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"),
-                listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
-                listOf("ذ", "د", "ظ", "ز", "و", "ة", "ى", "ر", "ء")
-            )
+        } else {
+            when (layoutPreset) {
+                ArabicLayoutPreset.GBOARD_STANDARD -> Triple(
+                    listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"),
+                    listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
+                    listOf("ذ", "د", "ظ", "ز", "و", "ة", "ى", "ر", "ء")
+                )
+                ArabicLayoutPreset.SAMSUNG_ARABIC -> Triple(
+                    listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"),
+                    listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
+                    listOf("ء", "ر", "ى", "ة", "و", "ز", "ظ", "ذ", "د")
+                )
+                ArabicLayoutPreset.COMPACT_WIDE -> Triple(
+                    listOf("ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج"),
+                    listOf("ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط"),
+                    listOf("ذ", "د", "ظ", "ز", "و", "ة", "ى", "ر", "ء")
+                )
+                ArabicLayoutPreset.DOTLESS_ARABIC -> Triple(
+                    listOf("ص", "ٯ", "ڡ", "ع", "ه", "ح"),
+                    listOf("س", "ى", "ٮ", "ل", "ا", "ں", "م"),
+                    listOf("ك", "ط", "د", "ر", "و", "ـ")
+                )
+            }
         }
 
         val hintFor: (String) -> Boolean = { ch ->
@@ -539,7 +557,8 @@ object KeyboardLayouts {
         layer: KeyboardLayer,
         inputFieldMode: InputFieldMode,
         imeAction: ImeActionType,
-        arabicStyleMode: ArabicStyleMode = ArabicStyleMode.NORMAL
+        arabicStyleMode: ArabicStyleMode = ArabicStyleMode.NORMAL,
+        arabicLayoutPreset: ArabicLayoutPreset = ArabicLayoutPreset.GBOARD_STANDARD
     ): List<KeySpec> {
         val symLabel = when {
             layer != KeyboardLayer.LETTERS -> if (language == KeyboardLanguage.ARABIC) "أ ب ج" else "ABC"
@@ -590,11 +609,13 @@ object KeyboardLayouts {
         }
 
         val spaceLabel = if (language == KeyboardLanguage.ARABIC) {
-            when (arabicStyleMode) {
-                ArabicStyleMode.NORMAL -> "◀ العربية • نُون ▶"
-                ArabicStyleMode.KASHIDA -> "◀ مدّ • نُون ▶"
-                ArabicStyleMode.ORNATE -> "◀ مزخرف • نُون ▶"
-                ArabicStyleMode.MUSNAD -> "◀ 𐩣 مسند • نُون ▶"
+            when {
+                arabicStyleMode == ArabicStyleMode.DOTLESS || arabicLayoutPreset == ArabicLayoutPreset.DOTLESS_ARABIC ->
+                    "◀ بدون نقاط • نُون ▶"
+                arabicStyleMode == ArabicStyleMode.KASHIDA -> "◀ مدّ • نُون ▶"
+                arabicStyleMode == ArabicStyleMode.ORNATE -> "◀ مزخرف • نُون ▶"
+                arabicStyleMode == ArabicStyleMode.MUSNAD -> "◀ 𐩣 مسند • نُون ▶"
+                else -> "◀ العربية • نُون ▶"
             }
         } else {
             "◀ English • نُون ▶"
