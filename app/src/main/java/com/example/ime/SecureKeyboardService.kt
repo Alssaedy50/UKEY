@@ -3496,7 +3496,6 @@ class SecureKeyboardService : InputMethodService() {
         var spaceSwiped = false
         var spaceCursorMode = false
         var downSoundPlayed = false
-        var downElapsedMs = 0L
         val spaceSwipeStepPx = dp(40).toFloat()
         val spaceCursorStepPx = dp(14).toFloat()
 
@@ -3548,7 +3547,7 @@ class SecureKeyboardService : InputMethodService() {
                     labelView?.setTextColor(pressedFg)
                     iconView?.setColorFilter(pressedFg)
                     performKeyHaptic(v)
-                    playKeyClickSound(spec.action, xRatio = keyXRatio, isRelease = false)
+                    playKeyClickSound(spec.action, xRatio = keyXRatio)
                     if (settings.neighborLightRipple && !settings.stealthPrivacyMode && !isAcousticMaskedContext()) {
                         // إضاءة المربع المستهدف بسطوع أعلى بوضوح من الوهج الدائري المحيط
                         rippleOverlay.animate().cancel()
@@ -3560,7 +3559,6 @@ class SecureKeyboardService : InputMethodService() {
                         glowOverlayView?.spawnCircularRipple(cx, cy, activeTheme.accentArgb)
                     }
                     downSoundPlayed = true
-                    downElapsedMs = SystemClock.elapsedRealtime()
                     if (!suppressPopups && settings.keyPopupPreview && spec.action == KeyAction.CHAR) {
                         showKeyPreview(keyCap, spec.label)
                     }
@@ -3641,9 +3639,6 @@ class SecureKeyboardService : InputMethodService() {
                             commitCharacter(chosen)
                         }
                     } else if (!longPressTriggered && !spaceSwiped && !spaceCursorMode) {
-                        if (downSoundPlayed && (SystemClock.elapsedRealtime() - downElapsedMs) >= 45L) {
-                            playKeyClickSound(spec.action, xRatio = keyXRatio, isRelease = true)
-                        }
                         handleKeyPress(spec, playSound = !downSoundPlayed)
                     }
                     downSoundPlayed = false
@@ -3692,12 +3687,10 @@ class SecureKeyboardService : InputMethodService() {
 
     private fun playKeyClickSound(
         action: KeyAction,
-        xRatio: Float = 0.5f,
-        isRelease: Boolean = false
+        xRatio: Float = 0.5f
     ) {
         if (!settings.soundEnabled) return
         val masked = isAcousticMaskedContext()
-        if (masked && isRelease) return
 
         val sid = customSoundIds[settings.soundStyleId]
         val sp = soundPool
@@ -3711,9 +3704,7 @@ class SecureKeyboardService : InputMethodService() {
 
             val now = SystemClock.elapsedRealtime()
             val dtMs = if (lastKeySoundTimeMs > 0L) (now - lastKeySoundTimeMs).coerceAtLeast(0L) else 500L
-            if (!isRelease) {
-                lastKeySoundTimeMs = now
-            }
+            lastKeySoundTimeMs = now
 
             // التفاعل مع سرعة الكتابة: صوت أعمق وأوضح في الكتابة الهادئة، وأنعم وأخف في الكتابة السريعة جداً
             val (velVol, velPitchOffset) = when {
@@ -3739,14 +3730,6 @@ class SecureKeyboardService : InputMethodService() {
             val leftGain = (1f - pan).coerceIn(0.65f, 1.15f)
             val rightGain = (1f + pan).coerceIn(0.65f, 1.15f)
 
-            if (isRelease) {
-                // صوت ارتداد هامس وخفيف بوضوح أقل من صوت النقرة نفسها (نحو 10% من مستوى النقرة)
-                val upVol = (0.045f * velVol * volJitter).coerceIn(0.02f, 0.065f)
-                val upPitch = ((actionPitch + velPitchOffset + 0.12f) * pitchJitter).coerceIn(0.75f, 1.35f)
-                runCatching { sp.play(sid, upVol * leftGain, upVol * rightGain, 0, 0, upPitch) }
-                return
-            }
-
             val baseVol = (0.56f * velVol * actionVol * volJitter).coerceIn(0.18f, 0.85f)
             val finalPitch = ((actionPitch + velPitchOffset) * pitchJitter).coerceIn(0.70f, 1.45f)
             if (lastSoundStreamId != 0) runCatching { sp.stop(lastSoundStreamId) }
@@ -3755,7 +3738,6 @@ class SecureKeyboardService : InputMethodService() {
             }.getOrDefault(0)
             return
         }
-        if (isRelease) return
         val effect = when {
             masked -> AudioManager.FX_KEYPRESS_STANDARD
             action == KeyAction.SPACE -> AudioManager.FX_KEYPRESS_SPACEBAR
