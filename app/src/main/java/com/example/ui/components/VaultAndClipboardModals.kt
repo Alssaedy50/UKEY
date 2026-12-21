@@ -75,17 +75,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import com.example.crypto.LocalCryptoEngine
 import com.example.data.ClipboardClip
+import com.example.data.KeyboardPreferencesRepository
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.collectAsState
 import com.example.data.PasswordEntry
 import com.example.security.VaultLockState
 
 @Composable
 internal fun EnforceModalFlagSecure() {
     val view = LocalView.current
+    val ctx = LocalContext.current
+    val repo = remember(ctx) { KeyboardPreferencesRepository(ctx) }
+    val prefs by repo.settingsFlow.collectAsState(initial = null)
+    val shouldSecure = prefs?.screenShieldEnabled ?: false
     SideEffect {
-        (view.parent as? DialogWindowProvider)?.window?.setFlags(
-            WindowManager.LayoutParams.FLAG_SECURE,
-            WindowManager.LayoutParams.FLAG_SECURE
-        )
+        val win = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        if (shouldSecure) {
+            win.setFlags(
+                WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE
+            )
+        } else {
+            win.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 }
 

@@ -1456,7 +1456,7 @@ class SecureKeyboardService : InputMethodService() {
         val isSensitive = panelMode == PanelMode.PASSWORDS ||
             panelMode == PanelMode.CRYPTO_TOOL ||
             panelMode == PanelMode.CRYPTO_SET_RAM_KEY
-        if (isSensitive) {
+        if (settings.screenShieldEnabled && isSensitive) {
             win.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             win.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)

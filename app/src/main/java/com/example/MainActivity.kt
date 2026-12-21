@@ -41,7 +41,7 @@ class MainActivity : FragmentActivity() {
                 activePopup == ActivePopup.CRYPTO_WORKBENCH
 
             LaunchedEffect(settings.screenShieldEnabled, requiresForcedFlagSecure) {
-                if (settings.screenShieldEnabled || requiresForcedFlagSecure) {
+                if (settings.screenShieldEnabled) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 } else {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)

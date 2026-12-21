@@ -551,6 +551,67 @@ fun ThemesPopupSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var activeTab by remember { mutableStateOf(0) }
     val tabs = listOf("المقاسات", "الأشكال", "الألوان", "الترتيب", "الميزات")
+    val bgCtx = LocalContext.current
+    val bgScope = rememberCoroutineScope()
+    val bgRepo = remember(bgCtx) { KeyboardPreferencesRepository(bgCtx) }
+    var hasCustomBg by remember { mutableStateOf(KeyboardPreferencesRepository.customBackgroundFile(bgCtx).exists()) }
+    val pickBgLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            bgScope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    try {
+                        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        bgCtx.contentResolver.openInputStream(uri)?.use { s1 ->
+                            BitmapFactory.decodeStream(s1, null, boundsOpts)
+                        }
+                        val srcW = boundsOpts.outWidth
+                        val srcH = boundsOpts.outHeight
+                        if (srcW <= 0 || srcH <= 0) return@withContext false
+                        var sample = 1
+                        val maxTarget = 1080
+                        while (srcW / (sample * 2) >= maxTarget || srcH / (sample * 2) >= maxTarget) {
+                            sample *= 2
+                        }
+                        val decodeOpts = BitmapFactory.Options().apply {
+                            inSampleSize = sample
+                            inPreferredConfig = Bitmap.Config.RGB_565
+                        }
+                        val sampled = bgCtx.contentResolver.openInputStream(uri)?.use { s2 ->
+                            BitmapFactory.decodeStream(s2, null, decodeOpts)
+                        } ?: return@withContext false
+                        val scale = minOf(1f, maxTarget.toFloat() / maxOf(sampled.width, sampled.height).toFloat())
+                        val outBmp = if (scale < 1f) {
+                            Bitmap.createScaledBitmap(
+                                sampled,
+                                (sampled.width * scale).toInt().coerceAtLeast(1),
+                                (sampled.height * scale).toInt().coerceAtLeast(1),
+                                true
+                            ).also { if (it !== sampled) sampled.recycle() }
+                        } else {
+                            sampled
+                        }
+                        val outFile = KeyboardPreferencesRepository.customBackgroundFile(bgCtx)
+                        FileOutputStream(outFile).use { fos ->
+                            outBmp.compress(Bitmap.CompressFormat.JPEG, 86, fos)
+                        }
+                        outBmp.recycle()
+                        true
+                    } catch (_: Throwable) {
+                        false
+                    }
+                }
+                if (saved) {
+                    hasCustomBg = true
+                    bgRepo.updateBoardBackgroundId("custom_image")
+                    Toast.makeText(bgCtx, "تم تعيين صورة خلفية لوحة المفاتيح بنجاح", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(bgCtx, "تعذر قراءة الصورة المختارة، جرب صورة أخرى", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -784,57 +845,13 @@ fun ThemesPopupSheet(
                             }
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        val bgCtx = LocalContext.current
-                        val bgScope = rememberCoroutineScope()
-                        val bgRepo = remember(bgCtx) { KeyboardPreferencesRepository(bgCtx) }
-                        var hasCustomBg by remember { mutableStateOf(KeyboardPreferencesRepository.customBackgroundFile(bgCtx).exists()) }
-                        val pickBgLauncher = rememberLauncherForActivityResult(
-                            contract = ActivityResultContracts.GetContent()
-                        ) { uri ->
-                            if (uri != null) {
-                                bgScope.launch {
-                                    val saved = withContext(Dispatchers.IO) {
-                                        runCatching {
-                                            bgCtx.contentResolver.openInputStream(uri)?.use { stream ->
-                                                val original = BitmapFactory.decodeStream(stream) ?: return@runCatching false
-                                                val maxDim = 1080
-                                                val scale = minOf(1f, maxDim.toFloat() / maxOf(original.width, original.height).toFloat())
-                                                val outBmp = if (scale < 1f) {
-                                                    Bitmap.createScaledBitmap(
-                                                        original,
-                                                        (original.width * scale).toInt().coerceAtLeast(1),
-                                                        (original.height * scale).toInt().coerceAtLeast(1),
-                                                        true
-                                                    ).also { if (it !== original) original.recycle() }
-                                                } else {
-                                                    original
-                                                }
-                                                val outFile = KeyboardPreferencesRepository.customBackgroundFile(bgCtx)
-                                                FileOutputStream(outFile).use { fos ->
-                                                    outBmp.compress(Bitmap.CompressFormat.JPEG, 88, fos)
-                                                }
-                                                outBmp.recycle()
-                                                true
-                                            } ?: false
-                                        }.getOrDefault(false)
-                                    }
-                                    if (saved) {
-                                        hasCustomBg = true
-                                        bgRepo.updateBoardBackgroundId("custom_image")
-                                        Toast.makeText(bgCtx, "تم تعيين صورة خلفية لوحة المفاتيح بنجاح", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        Toast.makeText(bgCtx, "تعذر قراءة الصورة المختارة", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
-                        }
                         Text("خلفية لوحة المفاتيح والكيبورد المضيء", style = MaterialTheme.typography.titleSmall)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedButton(
-                                onClick = { pickBgLauncher.launch("image/*") },
+                                onClick = { try { pickBgLauncher.launch("image/*") } catch (_: Throwable) { Toast.makeText(bgCtx, "لا يوجد تطبيق معرض متاح لاختيار الصور", Toast.LENGTH_SHORT).show() } },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text(if (hasCustomBg && settings.boardBackgroundId == "custom_image") "تغيير صورة الخلفية ✓" else "اختيار صورة من المعرض")
@@ -1236,55 +1253,17 @@ fun SettingsPopupSheet(
                     }
                 }
 
-                SettingChipGroup(title = "ترتيب الأحرف العربية") {
-                    ArabicLayoutPreset.entries.forEach { preset ->
-                        FilterChip(
-                            selected = settings.arabicLayoutId == preset.id,
-                            onClick = { onArabicLayoutChange(preset.id) },
-                            label = { Text(preset.labelAr) }
-                        )
+                val shieldCtx = LocalContext.current
+                val shieldScope = rememberCoroutineScope()
+                val shieldRepo = remember(shieldCtx) { KeyboardPreferencesRepository(shieldCtx) }
+                SettingSwitchRow(
+                    title = "منع لقطات الشاشة (حماية الشاشة)",
+                    subtitle = "خيار اختياري: عند إيقافه يمكنك التقاط لقطات شاشة بحرية داخل التطبيق ولوحة المفاتيح",
+                    checked = settings.screenShieldEnabled,
+                    onCheckedChange = { enabled ->
+                        shieldScope.launch { shieldRepo.updateScreenShield(enabled) }
                     }
-                }
-
-                SettingChipGroup(title = "خط لوحة المفاتيح") {
-                    KeyboardFontStyle.entries.forEach { font ->
-                        FilterChip(
-                            selected = settings.keyboardFontId == font.id,
-                            onClick = { onKeyboardFontChange(font.id) },
-                            label = { Text(font.labelAr) }
-                        )
-                    }
-                }
-
-                SettingChipGroup(title = "ارتفاع المفاتيح") {
-                    KeyHeightPreset.entries.forEach { preset ->
-                        FilterChip(
-                            selected = settings.keyHeightPreset == preset,
-                            onClick = { onKeyHeightChange(preset) },
-                            label = { Text(preset.labelAr) }
-                        )
-                    }
-                }
-
-                SettingChipGroup(title = "شكل المفاتيح") {
-                    KeyShapeStyle.entries.forEach { shape ->
-                        FilterChip(
-                            selected = settings.keyShapeId == shape.id,
-                            onClick = { onKeyShapeChange(shape.id) },
-                            label = { Text(shape.labelAr) }
-                        )
-                    }
-                }
-
-                SettingChipGroup(title = "أصوات النقر الحصرية") {
-                    KeySoundStyle.entries.forEach { st ->
-                        FilterChip(
-                            selected = settings.soundStyleId == st.id,
-                            onClick = { onSoundStyleChange(st.id) },
-                            label = { Text(st.labelAr) }
-                        )
-                    }
-                }
+                )
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -1307,48 +1286,17 @@ fun SettingsPopupSheet(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                SettingSwitchRow(
-                    title = "صف الأرقام العلوي",
-                    subtitle = "إظهار صف الأرقام أعلى الحروف",
-                    checked = settings.showNumberRow,
-                    onCheckedChange = onShowNumberRowChange
-                )
-                SettingSwitchRow(
-                    title = "معاينة الحرف المنبثقة",
-                    subtitle = "تُعطَّل تلقائياً في حقول كلمات المرور",
-                    checked = settings.keyPopupPreview,
-                    onCheckedChange = onKeyPopupChange
-                )
-                SettingSwitchRow(
-                    title = "الاهتزاز اللمسي للمفاتيح",
-                    subtitle = "استجابة خفيفة محلية بدون صلاحيات شبكة",
-                    checked = settings.hapticFeedback,
-                    onCheckedChange = onHapticChange
-                )
-                SettingSwitchRow(
-                    title = "أصوات النقر على المفاتيح",
-                    subtitle = "صوت خفيف محلي عند الكتابة",
-                    checked = settings.soundEnabled,
-                    onCheckedChange = onSoundChange
-                )
-                SettingSwitchRow(
-                    title = "الاقتراحات والتوقّع الذكي (أوفلاين)",
-                    subtitle = "توقّع الكلمة التالية عبر Trigram وBigram بدون إنترنت",
-                    checked = settings.suggestionsEnabled,
-                    onCheckedChange = onSuggestionsChange
-                )
-                SettingSwitchRow(
-                    title = "الترجمة الفورية أوفلاين (إنجليزي ⇄ عربي)",
-                    subtitle = "ترجمة فورية في الشريط العلوي عند نسخ كلمة وعبر قائمة تحديد النص",
-                    checked = settings.translatorEnabled,
-                    onCheckedChange = onTranslatorChange
-                )
-                SettingSwitchRow(
-                    title = "الهوية الطبية (مصطلحات واختصارات سريرية)",
-                    subtitle = "تفعيل المعجم الطبي الموحّد الأوفلاين (153,000+ مصطلح مفرد ومركّب واختصارات كاملة مثل dx و bp و stemi و ضغ)",
-                    checked = settings.medicalPackEnabled,
-                    onCheckedChange = onMedicalPackChange
-                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                ) {
+                    Text(
+                        text = "جميع إعدادات المظهر، الثيمات، خلفية الصورة، الكيبورد المضيء، المقاسات، الترتيب، الأصوات، والاقتراحات موحّدة الآن داخل استوديو التصميم بدون تكرار.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
 
             }
         }
