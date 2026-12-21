@@ -88,6 +88,17 @@ import com.example.crypto.ExpiryOption
 import com.example.crypto.KeyVaultSnapshot
 import com.example.crypto.LocalCryptoEngine
 import com.example.data.KeyboardSettings
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import com.example.data.KeyboardPreferencesRepository
+import java.io.FileOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.example.keyboard.ArabicLayoutPreset
 import com.example.keyboard.KeyboardFontStyle
 import com.example.keyboard.KeyHeightPreset
@@ -767,6 +778,100 @@ fun ThemesPopupSheet(
                                                 .background(sw.color)
                                         )
                                     }
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        val bgCtx = LocalContext.current
+                        val bgScope = rememberCoroutineScope()
+                        val bgRepo = remember(bgCtx) { KeyboardPreferencesRepository(bgCtx) }
+                        var hasCustomBg by remember { mutableStateOf(KeyboardPreferencesRepository.customBackgroundFile(bgCtx).exists()) }
+                        val pickBgLauncher = rememberLauncherForActivityResult(
+                            contract = ActivityResultContracts.GetContent()
+                        ) { uri ->
+                            if (uri != null) {
+                                bgScope.launch {
+                                    val saved = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            bgCtx.contentResolver.openInputStream(uri)?.use { stream ->
+                                                val original = BitmapFactory.decodeStream(stream) ?: return@runCatching false
+                                                val maxDim = 1080
+                                                val scale = minOf(1f, maxDim.toFloat() / maxOf(original.width, original.height).toFloat())
+                                                val outBmp = if (scale < 1f) {
+                                                    Bitmap.createScaledBitmap(
+                                                        original,
+                                                        (original.width * scale).toInt().coerceAtLeast(1),
+                                                        (original.height * scale).toInt().coerceAtLeast(1),
+                                                        true
+                                                    ).also { if (it !== original) original.recycle() }
+                                                } else {
+                                                    original
+                                                }
+                                                val outFile = KeyboardPreferencesRepository.customBackgroundFile(bgCtx)
+                                                FileOutputStream(outFile).use { fos ->
+                                                    outBmp.compress(Bitmap.CompressFormat.JPEG, 88, fos)
+                                                }
+                                                outBmp.recycle()
+                                                true
+                                            } ?: false
+                                        }.getOrDefault(false)
+                                    }
+                                    if (saved) {
+                                        hasCustomBg = true
+                                        bgRepo.updateBoardBackgroundId("custom_image")
+                                        Toast.makeText(bgCtx, "تم تعيين صورة خلفية لوحة المفاتيح بنجاح", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        Toast.makeText(bgCtx, "تعذر قراءة الصورة المختارة", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                        }
+                        Text("خلفية لوحة المفاتيح والكيبورد المضيء", style = MaterialTheme.typography.titleSmall)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { pickBgLauncher.launch("image/*") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (hasCustomBg && settings.boardBackgroundId == "custom_image") "تغيير صورة الخلفية ✓" else "اختيار صورة من المعرض")
+                            }
+                            if (hasCustomBg) {
+                                TextButton(
+                                    onClick = {
+                                        bgScope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                runCatching { KeyboardPreferencesRepository.customBackgroundFile(bgCtx).delete() }
+                                            }
+                                            hasCustomBg = false
+                                            bgRepo.updateBoardBackgroundId("theme")
+                                        }
+                                    }
+                                ) {
+                                    Text("إزالة")
+                                }
+                            }
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = settings.illuminatedKeyboardMode,
+                                onClick = { bgScope.launch { bgRepo.updateIlluminatedKeyboardMode(!settings.illuminatedKeyboardMode) } },
+                                label = { Text(if (settings.illuminatedKeyboardMode) "كيبورد مضيء (RGB) ✓" else "كيبورد مضيء (RGB)") }
+                            )
+                            listOf(
+                                0 to "توهج: إيقاف",
+                                1 to "توهج: هادئ",
+                                2 to "توهج: قوي",
+                                3 to "توهج: فائق"
+                            ).forEach { (lvl, lbl) ->
+                                FilterChip(
+                                    selected = settings.glowIntensityLevel == lvl,
+                                    onClick = { bgScope.launch { bgRepo.updateGlowIntensityLevel(lvl) } },
+                                    label = { Text(lbl) }
                                 )
                             }
                         }

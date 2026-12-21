@@ -3,7 +3,9 @@ package com.example.keyboard
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.BlurMaskFilter
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.os.SystemClock
@@ -35,6 +37,12 @@ class KeyboardGlowOverlayView(context: Context) : View(context) {
     private var tiltY: Float = 0f
     private var tiltColorArgb: Int = Color.WHITE
     private var isDarkTheme: Boolean = true
+    private var glowIntensityLevel: Int = 2
+    private var illuminatedMode: Boolean = false
+    private val borderGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val borderRect = RectF()
 
     init {
         isClickable = false
@@ -58,11 +66,24 @@ class KeyboardGlowOverlayView(context: Context) : View(context) {
 
     private fun dp(v: Float): Float = v * density
 
-    fun configureTilt(enabled: Boolean, accentArgb: Int, isDark: Boolean) {
-        val changed = tiltEnabled != enabled || tiltColorArgb != accentArgb || isDarkTheme != isDark
+    fun configureTilt(
+        enabled: Boolean,
+        accentArgb: Int,
+        isDark: Boolean,
+        intensityLevel: Int = 2,
+        illuminated: Boolean = false
+    ) {
+        val clampedLevel = intensityLevel.coerceIn(0, 3)
+        val changed = tiltEnabled != enabled ||
+            tiltColorArgb != accentArgb ||
+            isDarkTheme != isDark ||
+            glowIntensityLevel != clampedLevel ||
+            illuminatedMode != illuminated
         tiltEnabled = enabled
         tiltColorArgb = accentArgb
         isDarkTheme = isDark
+        glowIntensityLevel = clampedLevel
+        illuminatedMode = illuminated
         if (changed) invalidate()
     }
 
@@ -98,20 +119,42 @@ class KeyboardGlowOverlayView(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        // 1) إضاءة ثلاثية الأبعاد تفاعلية مع ميلان الهاتف
-        if (tiltEnabled) {
-            val lx = w * (0.5f + tiltX * 0.44f)
-            val ly = h * (0.5f + tiltY * 0.44f)
-            val radius = (w * 0.56f).coerceAtLeast(dp(120f))
+        // 0) هالة الكيبورد المضيء المحيطية (Illuminated Backlit Keyboard Aura)
+        if (illuminatedMode) {
             val r = Color.red(tiltColorArgb)
             val g = Color.green(tiltColorArgb)
             val b = Color.blue(tiltColorArgb)
-            // مزج ناعم بين الأبيض واللون المميّز لإحساس انعكاس ضوئي ثلاثي الأبعاد واقعي
+            val inset = dp(2f)
+            borderRect.set(inset, inset, w - inset, h - inset)
+            borderGlowPaint.color = Color.argb(if (isDarkTheme) 190 else 140, r, g, b)
+            borderGlowPaint.strokeWidth = dp(2.2f)
+            borderGlowPaint.maskFilter = BlurMaskFilter(dp(8f), BlurMaskFilter.Blur.NORMAL)
+            canvas.drawRoundRect(borderRect, dp(8f), dp(8f), borderGlowPaint)
+            borderGlowPaint.maskFilter = null
+        }
+
+        // 1) إضاءة ثلاثية الأبعاد تفاعلية مع ميلان الهاتف (تتناسب شدتها مع اختيار المستخدم)
+        if (tiltEnabled && glowIntensityLevel > 0) {
+            val lx = w * (0.5f + tiltX * 0.44f)
+            val ly = h * (0.5f + tiltY * 0.44f)
+            val radiusScale = when (glowIntensityLevel) {
+                1 -> 0.50f
+                2 -> 0.62f
+                else -> 0.74f
+            }
+            val radius = (w * radiusScale).coerceAtLeast(dp(120f))
+            val r = Color.red(tiltColorArgb)
+            val g = Color.green(tiltColorArgb)
+            val b = Color.blue(tiltColorArgb)
             val specR = ((r + 255) / 2).coerceIn(0, 255)
             val specG = ((g + 255) / 2).coerceIn(0, 255)
             val specB = ((b + 255) / 2).coerceIn(0, 255)
-            val centerAlpha = if (isDarkTheme) 56 else 44
-            val midAlpha = if (isDarkTheme) 20 else 16
+            val centerAlpha = when (glowIntensityLevel) {
+                1 -> if (isDarkTheme) 52 else 40
+                2 -> if (isDarkTheme) 96 else 74
+                else -> if (isDarkTheme) 142 else 108
+            }
+            val midAlpha = (centerAlpha * 0.42f).toInt()
 
             tiltPaint.shader = RadialGradient(
                 lx, ly, radius,
@@ -127,12 +170,22 @@ class KeyboardGlowOverlayView(context: Context) : View(context) {
             tiltPaint.shader = null
         }
 
-        // 2) موجات الوهج الدائري المنطلقة من مركز الضغط (أنعم من إضاءة المفتاح المستهدف)
-        if (ripples.isEmpty()) return
+        // 2) موجات الوهج الدائري المنطلقة من مركز الضغط (أنعم من إضاءة المفتاح المستهدف وأقوى حسب الشدة)
+        if (ripples.isEmpty() || glowIntensityLevel <= 0) return
         val now = SystemClock.uptimeMillis()
-        val durationMs = 250L
-        val minR = dp(16f)
-        val maxR = dp(112f)
+        val durationMs = 260L
+        val minR = dp(18f)
+        val maxR = when (glowIntensityLevel) {
+            1 -> dp(104f)
+            2 -> dp(134f)
+            else -> dp(162f)
+        }
+        val peakCore = when (glowIntensityLevel) {
+            1 -> 78
+            2 -> 132
+            else -> 185
+        }
+        val peakRing = (peakCore * 0.58f).toInt()
 
         val it = ripples.iterator()
         while (it.hasNext()) {
@@ -143,7 +196,6 @@ class KeyboardGlowOverlayView(context: Context) : View(context) {
                 continue
             }
             val progress = (elapsed.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-            // تسارع سلس للانتشار الدائري (ease-out cubic)
             val eased = 1f - (1f - progress) * (1f - progress) * (1f - progress)
             val radius = minR + (maxR - minR) * eased
             val fade = (1f - progress) * (1f - progress)
@@ -151,8 +203,8 @@ class KeyboardGlowOverlayView(context: Context) : View(context) {
             val r = Color.red(rp.accentArgb)
             val g = Color.green(rp.accentArgb)
             val b = Color.blue(rp.accentArgb)
-            val coreAlpha = (78 * fade).toInt().coerceIn(0, 82)
-            val ringAlpha = (46 * fade).toInt().coerceIn(0, 50)
+            val coreAlpha = (peakCore * fade).toInt().coerceIn(0, peakCore)
+            val ringAlpha = (peakRing * fade).toInt().coerceIn(0, peakRing)
 
             ripplePaint.shader = RadialGradient(
                 rp.cx, rp.cy, radius.coerceAtLeast(1f),

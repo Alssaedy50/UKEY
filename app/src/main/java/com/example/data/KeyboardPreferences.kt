@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONObject
+import java.io.File
 
 private val Context.deviceProtectedSettingsStore: DataStore<Preferences> by preferencesDataStore(
     name = "shield_keyboard_direct_boot_prefs"
@@ -58,7 +59,10 @@ data class KeyboardSettings(
     val stealthPrivacyMode: Boolean = false,
     val ghostKeysMode: Boolean = false,
     val neighborLightRipple: Boolean = true,
-    val gyroLightingEnabled: Boolean = true
+    val gyroLightingEnabled: Boolean = true,
+    val glowIntensityLevel: Int = 2,
+    val illuminatedKeyboardMode: Boolean = false,
+    val boardBackgroundId: String = "theme"
 )
 
 class KeyboardPreferencesRepository(context: Context) {
@@ -78,6 +82,9 @@ class KeyboardPreferencesRepository(context: Context) {
                 ).also { cachedSafeContext = it }
             }
         }
+
+        fun customBackgroundFile(context: Context): File =
+            File(resolveSafeContext(context).filesDir, "custom_kb_bg.jpg")
     }
 
     private val safeContext: Context = resolveSafeContext(context)
@@ -117,6 +124,9 @@ class KeyboardPreferencesRepository(context: Context) {
         val GHOST_KEYS_MODE = booleanPreferencesKey("ghost_keys_mode")
         val NEIGHBOR_LIGHT_RIPPLE = booleanPreferencesKey("neighbor_light_ripple")
         val GYRO_LIGHTING_ENABLED = booleanPreferencesKey("gyro_lighting_enabled")
+        val GLOW_INTENSITY_LEVEL = intPreferencesKey("glow_intensity_level")
+        val ILLUMINATED_KEYBOARD_MODE = booleanPreferencesKey("illuminated_keyboard_mode")
+        val BOARD_BACKGROUND_ID = stringPreferencesKey("board_background_id")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = safeContext.deviceProtectedSettingsStore.data.map { prefs ->
@@ -154,7 +164,10 @@ class KeyboardPreferencesRepository(context: Context) {
             stealthPrivacyMode = prefs[Keys.STEALTH_PRIVACY_MODE] ?: false,
             ghostKeysMode = prefs[Keys.GHOST_KEYS_MODE] ?: false,
             neighborLightRipple = prefs[Keys.NEIGHBOR_LIGHT_RIPPLE] ?: true,
-            gyroLightingEnabled = prefs[Keys.GYRO_LIGHTING_ENABLED] ?: true
+            gyroLightingEnabled = prefs[Keys.GYRO_LIGHTING_ENABLED] ?: true,
+            glowIntensityLevel = (prefs[Keys.GLOW_INTENSITY_LEVEL] ?: 2).coerceIn(0, 3),
+            illuminatedKeyboardMode = prefs[Keys.ILLUMINATED_KEYBOARD_MODE] ?: false,
+            boardBackgroundId = prefs[Keys.BOARD_BACKGROUND_ID] ?: "theme"
         )
     }
 
@@ -286,6 +299,18 @@ class KeyboardPreferencesRepository(context: Context) {
         safeContext.deviceProtectedSettingsStore.edit { it[Keys.GYRO_LIGHTING_ENABLED] = enabled }
     }
 
+    suspend fun updateGlowIntensityLevel(level: Int) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.GLOW_INTENSITY_LEVEL] = level.coerceIn(0, 3) }
+    }
+
+    suspend fun updateIlluminatedKeyboardMode(enabled: Boolean) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.ILLUMINATED_KEYBOARD_MODE] = enabled }
+    }
+
+    suspend fun updateBoardBackgroundId(bgId: String) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.BOARD_BACKGROUND_ID] = bgId }
+    }
+
     suspend fun resetDesignDefaults() {
         safeContext.deviceProtectedSettingsStore.edit {
             it[Keys.CUSTOM_KEY_HEIGHT_DP] = 0
@@ -304,6 +329,9 @@ class KeyboardPreferencesRepository(context: Context) {
             it[Keys.GHOST_KEYS_MODE] = false
             it[Keys.NEIGHBOR_LIGHT_RIPPLE] = true
             it[Keys.GYRO_LIGHTING_ENABLED] = true
+            it[Keys.GLOW_INTENSITY_LEVEL] = 2
+            it[Keys.ILLUMINATED_KEYBOARD_MODE] = false
+            it[Keys.BOARD_BACKGROUND_ID] = "theme"
         }
     }
 
@@ -342,6 +370,9 @@ class KeyboardPreferencesRepository(context: Context) {
             put("ghostKeysMode", s.ghostKeysMode)
             put("neighborLightRipple", s.neighborLightRipple)
             put("gyroLightingEnabled", s.gyroLightingEnabled)
+            put("glowIntensityLevel", s.glowIntensityLevel)
+            put("illuminatedKeyboardMode", s.illuminatedKeyboardMode)
+            put("boardBackgroundId", s.boardBackgroundId)
         }
     }
 
@@ -387,6 +418,9 @@ class KeyboardPreferencesRepository(context: Context) {
             if (obj.has("ghostKeysMode")) prefs[Keys.GHOST_KEYS_MODE] = obj.optBoolean("ghostKeysMode", false)
             if (obj.has("neighborLightRipple")) prefs[Keys.NEIGHBOR_LIGHT_RIPPLE] = obj.optBoolean("neighborLightRipple", true)
             if (obj.has("gyroLightingEnabled")) prefs[Keys.GYRO_LIGHTING_ENABLED] = obj.optBoolean("gyroLightingEnabled", true)
+            if (obj.has("glowIntensityLevel")) prefs[Keys.GLOW_INTENSITY_LEVEL] = obj.optInt("glowIntensityLevel", 2).coerceIn(0, 3)
+            if (obj.has("illuminatedKeyboardMode")) prefs[Keys.ILLUMINATED_KEYBOARD_MODE] = obj.optBoolean("illuminatedKeyboardMode", false)
+            if (obj.has("boardBackgroundId")) prefs[Keys.BOARD_BACKGROUND_ID] = obj.optString("boardBackgroundId", "theme")
         }
     }
 }
