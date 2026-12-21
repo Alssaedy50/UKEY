@@ -114,6 +114,7 @@ class SecureKeyboardService : InputMethodService() {
     private var currentLanguage: KeyboardLanguage = KeyboardLanguage.ARABIC
     private var currentLayer: KeyboardLayer = KeyboardLayer.LETTERS
     private var inputFieldMode: InputFieldMode = InputFieldMode.TEXT
+    private var isNumericPassword: Boolean = false
     private var currentImeAction: ImeActionType = ImeActionType.ENTER
     private var isShifted: Boolean = false
     private var isCapsLocked: Boolean = false
@@ -125,6 +126,8 @@ class SecureKeyboardService : InputMethodService() {
     private var audioManager: AudioManager? = null
     private var soundPool: SoundPool? = null
     private val customSoundIds = HashMap<String, Int>()
+    private val loadedSoundIds = HashSet<Int>()
+    private var lastSoundStreamId: Int = 0
     private var suggestionBarContainer: LinearLayout? = null
     private var ibmArabicTypeface: Typeface? = null
     private var feedStatusBanner: String? = null
@@ -378,6 +381,25 @@ class SecureKeyboardService : InputMethodService() {
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        val prevMode = inputFieldMode
+        val prevPin = isNumericPassword
+        val newMode = detectInputFieldMode(attribute)
+        if (restarting && (newMode != prevMode || isNumericPassword != prevPin)) {
+            inputFieldMode = newMode
+            currentImeAction = ImeActionType.fromEditorInfo(attribute)
+            if (newMode == InputFieldMode.NUMBER || newMode == InputFieldMode.PHONE || (newMode == InputFieldMode.PASSWORD && isNumericPassword)) {
+                currentLayer = KeyboardLayer.NUMPAD
+            } else if (currentLayer == KeyboardLayer.NUMPAD) {
+                currentLayer = KeyboardLayer.LETTERS
+            }
+            if (isInputViewShown) {
+                rebuildKeyboardUi()
+            }
+        }
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         dismissPopups()
@@ -407,7 +429,7 @@ class SecureKeyboardService : InputMethodService() {
             }
 
             InputFieldMode.PASSWORD -> {
-                currentLayer = KeyboardLayer.LETTERS
+                currentLayer = if (isNumericPassword) KeyboardLayer.NUMPAD else KeyboardLayer.LETTERS
             }
 
             InputFieldMode.TEXT -> {
@@ -516,6 +538,8 @@ class SecureKeyboardService : InputMethodService() {
         runCatching { soundPool?.release() }
         soundPool = null
         customSoundIds.clear()
+        loadedSoundIds.clear()
+        lastSoundStreamId = 0
         dismissPopups()
         clearTransientInlineState()
         serviceScope.cancel()
@@ -568,13 +592,16 @@ class SecureKeyboardService : InputMethodService() {
     }
 
     private fun detectInputFieldMode(info: EditorInfo?): InputFieldMode {
+        isNumericPassword = false
         val inputType = info?.inputType ?: return InputFieldMode.TEXT
         val klass = inputType and InputType.TYPE_MASK_CLASS
         val variation = inputType and InputType.TYPE_MASK_VARIATION
         return when (klass) {
             InputType.TYPE_CLASS_PHONE -> InputFieldMode.PHONE
+            InputType.TYPE_CLASS_DATETIME -> InputFieldMode.NUMBER
             InputType.TYPE_CLASS_NUMBER -> {
                 if (variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) {
+                    isNumericPassword = true
                     InputFieldMode.PASSWORD
                 } else {
                     InputFieldMode.NUMBER
@@ -812,6 +839,27 @@ class SecureKeyboardService : InputMethodService() {
                 }
             }
             toolbar.addView(backToTools)
+
+            val quickNumpadChip = TextView(this).apply {
+                text = if (currentLanguage == KeyboardLanguage.ARABIC && numpadArabicDigits) "١٢٣" else "123"
+                typeface = resolveActiveTypeface()
+                setTextColor(activeTheme.secondaryTextArgb)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                gravity = Gravity.CENTER
+                setPadding(dp(7), dp(2), dp(7), dp(2))
+                setOnClickListener {
+                    performKeyHaptic(it)
+                    playKeyClickSound(KeyAction.NUMPAD_TOGGLE)
+                    currentLayer = KeyboardLayer.NUMPAD
+                    isShifted = false
+                    isCapsLocked = false
+                    currentSuggestions = emptyList()
+                    currentSuggestionPrefix = ""
+                    buildToolbar()
+                    buildKeyRows()
+                }
+            }
+            toolbar.addView(quickNumpadChip)
 
             val typedPrefix = currentSuggestionPrefix
             val showLiteralChip = typedPrefix.length >= 2 &&
@@ -1053,7 +1101,42 @@ class SecureKeyboardService : InputMethodService() {
             }
         }
 
+        val isNumpadOpen = currentLayer == KeyboardLayer.NUMPAD
+        val numpadLabel = if (isNumpadOpen) {
+            if (currentLanguage == KeyboardLanguage.ARABIC) "أ ب ج" else "ABC"
+        } else {
+            if (currentLanguage == KeyboardLanguage.ARABIC && numpadArabicDigits) "١٢٣" else "123"
+        }
+        val numpadBtn = createToolbarChip(
+            label = numpadLabel,
+            highlighted = isNumpadOpen
+        ) {
+            performKeyHaptic(it)
+            playKeyClickSound(KeyAction.NUMPAD_TOGGLE)
+            currentLayer = if (currentLayer == KeyboardLayer.NUMPAD) {
+                KeyboardLayer.LETTERS
+            } else {
+                KeyboardLayer.NUMPAD
+            }
+            isShifted = false
+            isCapsLocked = false
+            if (currentLayer == KeyboardLayer.NUMPAD) {
+                currentSuggestions = emptyList()
+                currentSuggestionPrefix = ""
+            }
+            buildToolbar()
+            buildKeyRows()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.95f).apply {
+                setMargins(dp(2), dp(3), dp(2), dp(3))
+            }
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTypeface(resolveActiveTypeface(), Typeface.BOLD)
+        }
+
         toolbar.addView(clipBtn)
+        toolbar.addView(numpadBtn)
         toolbar.addView(themeBtn)
         toolbar.addView(translateBtn)
         toolbar.addView(vaultBtn)
@@ -2833,9 +2916,12 @@ class SecureKeyboardService : InputMethodService() {
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         val sp = SoundPool.Builder()
-            .setMaxStreams(6)
+            .setMaxStreams(4)
             .setAudioAttributes(attrs)
             .build()
+        sp.setOnLoadCompleteListener { _, sampleId, status ->
+            if (status == 0) loadedSoundIds.add(sampleId)
+        }
         soundPool = sp
         serviceScope.launch(Dispatchers.IO) {
             runCatching {
@@ -2851,7 +2937,9 @@ class SecureKeyboardService : InputMethodService() {
     private fun playCustomSoundById(styleId: String, pitch: Float) {
         val sp = soundPool ?: return
         val sid = customSoundIds[styleId] ?: return
-        runCatching { sp.play(sid, 0.55f, 0.55f, 1, 0, pitch) }
+        if (sid !in loadedSoundIds) return
+        if (lastSoundStreamId != 0) runCatching { sp.stop(lastSoundStreamId) }
+        lastSoundStreamId = runCatching { sp.play(sid, 0.55f, 0.55f, 1, 0, pitch) }.getOrDefault(0)
     }
 
     private fun makeKeyBackground(fillArgb: Int, isPressed: Boolean, isAccent: Boolean): Drawable {
@@ -3046,6 +3134,8 @@ class SecureKeyboardService : InputMethodService() {
             isFocusable = false
         }
 
+        val normalBg = makeKeyBackground(bgArgb, isPressed = false, isAccent = spec.isAccent)
+        val pressedBg = makeKeyBackground(activeTheme.keyPressedBgArgb, isPressed = true, isAccent = spec.isAccent)
         val keyCap = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -3056,7 +3146,7 @@ class SecureKeyboardService : InputMethodService() {
             if (isSculpted3D && Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
                 setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             }
-            background = makeKeyBackground(bgArgb, isPressed = false, isAccent = spec.isAccent)
+            background = normalBg
         }
         touchCell.addView(keyCap)
 
@@ -3155,6 +3245,7 @@ class SecureKeyboardService : InputMethodService() {
         var spaceLastCursorX = 0f
         var spaceSwiped = false
         var spaceCursorMode = false
+        var downSoundPlayed = false
         val spaceSwipeStepPx = dp(40).toFloat()
         val spaceCursorStepPx = dp(14).toFloat()
 
@@ -3194,7 +3285,7 @@ class SecureKeyboardService : InputMethodService() {
                     spaceLastCursorX = event.rawX
                     spaceSwiped = false
                     spaceCursorMode = false
-                    keyCap.background = makeKeyBackground(activeTheme.keyPressedBgArgb, isPressed = true, isAccent = spec.isAccent)
+                    keyCap.background = pressedBg
                     keyCap.animate().cancel()
                     keyCap.animate()
                         .translationY(dp(1).toFloat())
@@ -3206,6 +3297,8 @@ class SecureKeyboardService : InputMethodService() {
                     labelView?.setTextColor(pressedFg)
                     iconView?.setColorFilter(pressedFg)
                     performKeyHaptic(v)
+                    playKeyClickSound(spec.action)
+                    downSoundPlayed = true
                     if (!suppressPopups && settings.keyPopupPreview && spec.action == KeyAction.CHAR) {
                         showKeyPreview(keyCap, spec.label)
                     }
@@ -3255,7 +3348,7 @@ class SecureKeyboardService : InputMethodService() {
                     mainHandler.removeCallbacks(longPressRunnable)
                     mainHandler.removeCallbacks(repeatBackspaceRunnable)
                     isRepeatingBackspace = false
-                    keyCap.background = makeKeyBackground(bgArgb, isPressed = false, isAccent = spec.isAccent)
+                    keyCap.background = normalBg
                     keyCap.animate().cancel()
                     keyCap.animate()
                         .translationY(0f)
@@ -3276,8 +3369,9 @@ class SecureKeyboardService : InputMethodService() {
                             commitCharacter(chosen)
                         }
                     } else if (!longPressTriggered && !spaceSwiped && !spaceCursorMode) {
-                        handleKeyPress(spec)
+                        handleKeyPress(spec, playSound = !downSoundPlayed)
                     }
+                    downSoundPlayed = false
                     spaceSwiped = false
                     spaceCursorMode = false
                     true
@@ -3289,7 +3383,8 @@ class SecureKeyboardService : InputMethodService() {
                     isRepeatingBackspace = false
                     spaceSwiped = false
                     spaceCursorMode = false
-                    keyCap.background = makeKeyBackground(bgArgb, isPressed = false, isAccent = spec.isAccent)
+                    downSoundPlayed = false
+                    keyCap.background = normalBg
                     keyCap.animate().cancel()
                     keyCap.animate()
                         .translationY(0f)
@@ -3320,8 +3415,9 @@ class SecureKeyboardService : InputMethodService() {
         }
         val sid = customSoundIds[settings.soundStyleId]
         val sp = soundPool
-        if (sp != null && sid != null) {
-            runCatching { sp.play(sid, 0.55f, 0.55f, 1, 0, pitch) }
+        if (sp != null && sid != null && sid in loadedSoundIds) {
+            if (lastSoundStreamId != 0) runCatching { sp.stop(lastSoundStreamId) }
+            lastSoundStreamId = runCatching { sp.play(sid, 0.55f, 0.55f, 1, 0, pitch) }.getOrDefault(0)
             return
         }
         val effect = when (action) {
@@ -3335,12 +3431,26 @@ class SecureKeyboardService : InputMethodService() {
 
     private fun updateSuggestionStrip() {
         suggestionJob?.cancel()
+        if (currentLayer == KeyboardLayer.NUMPAD || inputFieldMode == InputFieldMode.PASSWORD) {
+            var needsToolbarRefresh = false
+            if (inlineMathResult != null) {
+                inlineMathResult = null
+                needsToolbarRefresh = true
+            }
+            if (currentSuggestions.isNotEmpty()) {
+                currentSuggestions = emptyList()
+                currentSuggestionPrefix = ""
+                needsToolbarRefresh = true
+            }
+            if (needsToolbarRefresh) buildToolbar()
+            return
+        }
         val before = if (panelMode == PanelMode.TRANSLATOR) {
             inlineInputBuffer.toString().takeLast(44)
         } else {
             currentInputConnection?.getTextBeforeCursor(44, 0)?.toString().orEmpty()
         }
-        val mathVal = if (panelMode == PanelMode.NONE && inputFieldMode != InputFieldMode.PASSWORD) {
+        val mathVal = if (panelMode == PanelMode.NONE) {
             OfflineSuggestionEngine.evaluateInlineMath(before)
         } else null
         if (mathVal != inlineMathResult) {
@@ -3363,7 +3473,7 @@ class SecureKeyboardService : InputMethodService() {
         }
         showToolbarOverride = false
         suggestionJob = serviceScope.launch {
-            delay(35L)
+            delay(65L)
             val computed = withContext(Dispatchers.Default) {
                 val endsWithSpace = before.isEmpty() || before.last().isWhitespace()
                 val words = before.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -3392,8 +3502,8 @@ class SecureKeyboardService : InputMethodService() {
         }
     }
 
-    private fun handleKeyPress(spec: KeySpec) {
-        playKeyClickSound(spec.action)
+    private fun handleKeyPress(spec: KeySpec, playSound: Boolean = true) {
+        if (playSound) playKeyClickSound(spec.action)
         when (spec.action) {
             KeyAction.CHAR, KeyAction.SPACE -> commitCharacter(spec.output)
             KeyAction.BACKSPACE -> handleBackspace()
@@ -3466,11 +3576,17 @@ class SecureKeyboardService : InputMethodService() {
                 }
                 isShifted = false
                 isCapsLocked = false
+                if (currentLayer == KeyboardLayer.NUMPAD) {
+                    currentSuggestions = emptyList()
+                    currentSuggestionPrefix = ""
+                }
+                buildToolbar()
                 buildKeyRows()
             }
 
             KeyAction.NUMPAD_DIGITS_TOGGLE -> {
                 numpadArabicDigits = !numpadArabicDigits
+                buildToolbar()
                 buildKeyRows()
             }
         }
