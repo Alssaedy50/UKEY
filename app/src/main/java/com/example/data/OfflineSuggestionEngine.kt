@@ -155,6 +155,7 @@ object OfflineSuggestionEngine {
     private val baseFreqs = ArrayList<Int>(72000)
     private val baseWordSet = HashSet<String>(80000)
     private val baseNormToIndex = HashMap<String, Int>(72000)
+    private val basePrefixIndex = HashMap<String, MutableList<Int>>(4096)
     private val deleteIndex = HashMap<String, MutableList<Int>>(160000)
     private val baseBigrams = HashMap<String, LinkedHashMap<String, Int>>()
     private val baseTrigrams = HashMap<String, LinkedHashMap<String, Int>>()
@@ -166,6 +167,7 @@ object OfflineSuggestionEngine {
     private val medicalShortcuts = LinkedHashMap<String, String>()
 
     private val userWordFreq = LinkedHashMap<String, Int>()
+    private val userWordNorm = HashMap<String, String>()
     private val userWordRecency = HashMap<String, Long>()
     private val userBigrams = LinkedHashMap<String, MutableMap<String, Int>>()
     private val userTrigrams = LinkedHashMap<String, MutableMap<String, Int>>()
@@ -211,6 +213,15 @@ object OfflineSuggestionEngine {
         val prevIdx = baseNormToIndex[norm]
         if (prevIdx == null || freq > baseFreqs[prevIdx]) {
             baseNormToIndex[norm] = idx
+        }
+        // فهرس البادئات السريع (حرف وحرفان) لتسريع الاقتراحات وتجنب المسح الخطي للقاموس الكامل
+        val p1 = norm.substring(0, 1)
+        val b1 = basePrefixIndex.getOrPut(p1) { ArrayList(32) }
+        if (b1.size < 80) b1.add(idx)
+        if (norm.length >= 2) {
+            val p2 = norm.substring(0, 2)
+            val b2 = basePrefixIndex.getOrPut(p2) { ArrayList(16) }
+            if (b2.size < 600) b2.add(idx)
         }
         if (indexForFuzzy && norm.length in 3..18 && idx < SYMSPELL_INDEX_LIMIT) {
             indexDeletesLocked(norm, idx)
@@ -651,6 +662,7 @@ object OfflineSuggestionEngine {
     fun clearUserFeed(context: Context) {
         synchronized(lock) {
             userWordFreq.clear()
+            userWordNorm.clear()
             userWordRecency.clear()
             userBigrams.clear()
             userTrigrams.clear()
@@ -779,8 +791,9 @@ object OfflineSuggestionEngine {
                 userWordFreq.entries
                     .asSequence()
                     .filter { (w, _) ->
+                        val nw = userWordNorm.getOrPut(w) { normalize(w) }
                         isEligibleSuggestionLocked(w, fromUserLayer = true) &&
-                            normalize(w).startsWith(normPrefix)
+                            nw.startsWith(normPrefix)
                     }
                     .sortedWith(
                         compareByDescending<Map.Entry<String, Int>> { it.value }
@@ -810,10 +823,23 @@ object OfflineSuggestionEngine {
                     }
                 }
                 if (results.size < limit) {
-                    for (i in baseWords.indices) {
-                        if (baseNormalized[i].startsWith(normPrefix) && baseNormalized[i] !in blockedUserWords) {
-                            results.add(baseWords[i])
-                            if (results.size >= limit) break
+                    val bucketKey = if (normPrefix.length >= 2) normPrefix.substring(0, 2) else normPrefix.substring(0, 1)
+                    val bucket = basePrefixIndex[bucketKey]
+                    if (bucket != null) {
+                        for (idx in bucket) {
+                            val candNorm = baseNormalized[idx]
+                            if (candNorm.startsWith(normPrefix) && candNorm !in blockedUserWords) {
+                                results.add(baseWords[idx])
+                                if (results.size >= limit) break
+                            }
+                        }
+                    }
+                    if (results.size < limit && (bucket == null || bucket.size >= 600)) {
+                        for (i in baseWords.indices) {
+                            if (baseNormalized[i].startsWith(normPrefix) && baseNormalized[i] !in blockedUserWords) {
+                                results.add(baseWords[i])
+                                if (results.size >= limit) break
+                            }
                         }
                     }
                 }

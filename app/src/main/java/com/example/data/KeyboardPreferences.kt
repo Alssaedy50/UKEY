@@ -62,7 +62,8 @@ data class KeyboardSettings(
     val gyroLightingEnabled: Boolean = true,
     val glowIntensityLevel: Int = 2,
     val illuminatedKeyboardMode: Boolean = false,
-    val boardBackgroundId: String = "theme"
+    val boardBackgroundId: String = "theme",
+    val arabicStyleModeId: String = "normal"
 )
 
 class KeyboardPreferencesRepository(context: Context) {
@@ -127,6 +128,7 @@ class KeyboardPreferencesRepository(context: Context) {
         val GLOW_INTENSITY_LEVEL = intPreferencesKey("glow_intensity_level")
         val ILLUMINATED_KEYBOARD_MODE = booleanPreferencesKey("illuminated_keyboard_mode")
         val BOARD_BACKGROUND_ID = stringPreferencesKey("board_background_id")
+        val ARABIC_STYLE_MODE_ID = stringPreferencesKey("arabic_style_mode_id")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = safeContext.deviceProtectedSettingsStore.data.map { prefs ->
@@ -167,7 +169,8 @@ class KeyboardPreferencesRepository(context: Context) {
             gyroLightingEnabled = prefs[Keys.GYRO_LIGHTING_ENABLED] ?: true,
             glowIntensityLevel = (prefs[Keys.GLOW_INTENSITY_LEVEL] ?: 2).coerceIn(0, 3),
             illuminatedKeyboardMode = prefs[Keys.ILLUMINATED_KEYBOARD_MODE] ?: false,
-            boardBackgroundId = prefs[Keys.BOARD_BACKGROUND_ID] ?: "theme"
+            boardBackgroundId = prefs[Keys.BOARD_BACKGROUND_ID] ?: "theme",
+            arabicStyleModeId = prefs[Keys.ARABIC_STYLE_MODE_ID] ?: "normal"
         )
     }
 
@@ -311,6 +314,10 @@ class KeyboardPreferencesRepository(context: Context) {
         safeContext.deviceProtectedSettingsStore.edit { it[Keys.BOARD_BACKGROUND_ID] = bgId }
     }
 
+    suspend fun updateArabicStyleMode(modeId: String) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.ARABIC_STYLE_MODE_ID] = modeId.ifBlank { "normal" } }
+    }
+
     suspend fun resetDesignDefaults() {
         safeContext.deviceProtectedSettingsStore.edit {
             it[Keys.CUSTOM_KEY_HEIGHT_DP] = 0
@@ -373,6 +380,7 @@ class KeyboardPreferencesRepository(context: Context) {
             put("glowIntensityLevel", s.glowIntensityLevel)
             put("illuminatedKeyboardMode", s.illuminatedKeyboardMode)
             put("boardBackgroundId", s.boardBackgroundId)
+            put("arabicStyleModeId", s.arabicStyleModeId)
         }
     }
 
@@ -421,6 +429,7 @@ class KeyboardPreferencesRepository(context: Context) {
             if (obj.has("glowIntensityLevel")) prefs[Keys.GLOW_INTENSITY_LEVEL] = obj.optInt("glowIntensityLevel", 2).coerceIn(0, 3)
             if (obj.has("illuminatedKeyboardMode")) prefs[Keys.ILLUMINATED_KEYBOARD_MODE] = obj.optBoolean("illuminatedKeyboardMode", false)
             if (obj.has("boardBackgroundId")) prefs[Keys.BOARD_BACKGROUND_ID] = obj.optString("boardBackgroundId", "theme")
+            if (obj.has("arabicStyleModeId")) prefs[Keys.ARABIC_STYLE_MODE_ID] = obj.optString("arabicStyleModeId", "normal")
         }
     }
 }

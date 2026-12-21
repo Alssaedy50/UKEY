@@ -106,6 +106,7 @@ import com.example.keyboard.KeyboardLanguage
 import com.example.keyboard.KeyboardThemeSpec
 import androidx.compose.ui.platform.LocalContext
 import com.example.keyboard.KeyShapeStyle
+import com.example.keyboard.KeyMaterialFinish
 import com.example.keyboard.KeySoundStyle
 import com.example.keyboard.KeyboardThemes
 import com.example.security.OfflineAuditReport
@@ -598,10 +599,11 @@ fun ThemesPopupSheet(
                         KeyShapeStyle.NEON_OUTLINE -> activeTheme.accentColor.copy(alpha = 0.16f)
                         else -> activeTheme.keyBg
                     }
-                    val sampleBorder = when (shapeStyle) {
-                        KeyShapeStyle.BORDERLESS -> Color.Transparent
-                        KeyShapeStyle.GLASS -> Color.White.copy(alpha = 0.45f)
-                        KeyShapeStyle.NEON_OUTLINE -> activeTheme.accentColor.copy(alpha = 0.8f)
+                    val sampleBorder = when {
+                        settings.illuminatedKeyboardMode && !settings.stealthPrivacyMode -> activeTheme.accentColor.copy(alpha = 0.88f)
+                        shapeStyle == KeyShapeStyle.BORDERLESS -> Color.Transparent
+                        shapeStyle == KeyShapeStyle.GLASS -> Color.White.copy(alpha = 0.45f)
+                        shapeStyle == KeyShapeStyle.NEON_OUTLINE -> activeTheme.accentColor.copy(alpha = 0.8f)
                         else -> activeTheme.keyBorderColor
                     }
                     val sampleBorderW = when {
@@ -872,6 +874,49 @@ fun ThemesPopupSheet(
                                     selected = settings.glowIntensityLevel == lvl,
                                     onClick = { bgScope.launch { bgRepo.updateGlowIntensityLevel(lvl) } },
                                     label = { Text(lbl) }
+                                )
+                            }
+                            FilterChip(
+                                selected = settings.gyroLightingEnabled,
+                                onClick = { bgScope.launch { bgRepo.updateGyroLightingEnabled(!settings.gyroLightingEnabled) } },
+                                label = { Text(if (settings.gyroLightingEnabled) "إضاءة الميلان 3D ✓" else "إضاءة الميلان 3D") }
+                            )
+                            FilterChip(
+                                selected = settings.ghostKeysMode,
+                                onClick = { bgScope.launch { bgRepo.updateGhostKeysMode(!settings.ghostKeysMode) } },
+                                label = { Text(if (settings.ghostKeysMode) "مفاتيح شبحية ✓" else "مفاتيح شبحية") }
+                            )
+                        }
+                        Text("تدرجات خلفية اللوحة الجاهزة", style = MaterialTheme.typography.titleSmall)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                "theme" to "خلفية الثيم",
+                                "aurora_neon" to "شفق نيون",
+                                "midnight_gold" to "ليل ذهبي",
+                                "cyber_purple" to "بنفسجي مشع",
+                                "emerald_matrix" to "زمرد مضيء",
+                                "sunset_amber" to "غروب دافئ"
+                            ).forEach { (bgId, lbl) ->
+                                FilterChip(
+                                    selected = settings.boardBackgroundId == bgId,
+                                    onClick = { bgScope.launch { bgRepo.updateBoardBackgroundId(bgId) } },
+                                    label = { Text(lbl) }
+                                )
+                            }
+                        }
+                        Text("خامة سطح المفاتيح", style = MaterialTheme.typography.titleSmall)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            KeyMaterialFinish.entries.forEach { mat ->
+                                FilterChip(
+                                    selected = settings.keyMaterialFinishId == mat.id,
+                                    onClick = { bgScope.launch { bgRepo.updateKeyMaterialFinish(mat.id) } },
+                                    label = { Text(mat.labelAr) }
                                 )
                             }
                         }

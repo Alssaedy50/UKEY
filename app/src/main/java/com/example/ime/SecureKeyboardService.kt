@@ -145,6 +145,7 @@ class SecureKeyboardService : InputMethodService() {
     private val packBackspaceSoundIds = HashMap<String, Int>()
     private val packEnterSoundIds = HashMap<String, Int>()
     private val loadedSoundIds = HashSet<Int>()
+    private var activeLoadedSoundStyleId: String? = null
     private var soundSpaceId: Int = 0
     private var soundBackspaceId: Int = 0
     private var soundEnterId: Int = 0
@@ -298,8 +299,10 @@ class SecureKeyboardService : InputMethodService() {
             prefsRepo.settingsFlow.collectLatest { loaded ->
                 val langChanged = settings.defaultLanguage != loaded.defaultLanguage
                 settings = loaded
+                arabicStyleMode = ArabicStyleMode.fromId(loaded.arabicStyleModeId)
                 activeTheme = resolveEffectiveTheme(loaded)
                 OfflineSuggestionEngine.setMedicalPackEnabled(applicationContext, loaded.medicalPackEnabled)
+                ensureSoundPackLoaded(loaded.soundStyleId)
                 if (langChanged && inputFieldMode == InputFieldMode.TEXT) {
                     currentLanguage = loaded.defaultLanguage
                 }
@@ -632,8 +635,15 @@ class SecureKeyboardService : InputMethodService() {
         runCatching { soundPool?.release() }
         soundPool = null
         customSoundIds.clear()
+        packSpaceSoundIds.clear()
+        packBackspaceSoundIds.clear()
+        packEnterSoundIds.clear()
         loadedSoundIds.clear()
+        activeLoadedSoundStyleId = null
         lastSoundStreamId = 0
+        runCatching { cachedCustomBgBitmap?.recycle() }
+        cachedCustomBgBitmap = null
+        cachedCustomBgLastMod = -1L
         dismissPopups()
         clearTransientInlineState()
         serviceScope.cancel()
@@ -1022,7 +1032,7 @@ class SecureKeyboardService : InputMethodService() {
         val showInlineSuggestions = settings.suggestionsEnabled &&
             (panelMode == PanelMode.NONE || panelMode == PanelMode.TRANSLATOR) &&
             inputFieldMode == InputFieldMode.TEXT &&
-            (currentLanguage != KeyboardLanguage.ARABIC || arabicStyleMode == ArabicStyleMode.NORMAL) &&
+            isStandardArabicSuggestionsAllowed() &&
             currentSuggestions.isNotEmpty() &&
             !showToolbarOverride
 
@@ -2975,7 +2985,7 @@ class SecureKeyboardService : InputMethodService() {
             box.addView(card)
         }
 
-        // القسم 1: تبديلات سريعة يومية متكررة (بدون الحاجة للذهاب للتطبيق)
+        // لوحة التحكم السريعة المختصرة أثناء الكتابة (التخصيص العميق موحّد داخل استوديو التطبيق)
         addSection("تحكم سريع أثناء الكتابة") { card ->
             val r1 = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -2988,10 +2998,16 @@ class SecureKeyboardService : InputMethodService() {
                 serviceScope.launch { prefsRepo.updateSoundEnabled(!settings.soundEnabled) }
             }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
             r1.addView(createToolbarChip(
-                if (settings.suggestionsEnabled) "الاقتراحات: مفعّلة" else "الاقتراحات: متوقفة",
+                if (settings.suggestionsEnabled) "الاقتراحات ✓" else "الاقتراحات",
                 highlighted = settings.suggestionsEnabled
             ) {
                 serviceScope.launch { prefsRepo.updateSuggestionsEnabled(!settings.suggestionsEnabled) }
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
+            r1.addView(createToolbarChip(
+                if (settings.translatorEnabled) "الترجمة ✓" else "الترجمة",
+                highlighted = settings.translatorEnabled
+            ) {
+                serviceScope.launch { prefsRepo.updateTranslatorEnabled(!settings.translatorEnabled) }
             }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
             card.addView(r1)
 
@@ -3000,22 +3016,28 @@ class SecureKeyboardService : InputMethodService() {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
             r2.addView(createToolbarChip(
-                if (settings.medicalPackEnabled) "الحزمة الطبية ✓" else "الحزمة الطبية",
+                if (settings.medicalPackEnabled) "القاموس الطبي ✓" else "القاموس الطبي",
                 highlighted = settings.medicalPackEnabled
             ) {
                 serviceScope.launch { prefsRepo.updateMedicalPackEnabled(!settings.medicalPackEnabled) }
             }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
             r2.addView(createToolbarChip(
-                if (settings.translatorEnabled) "الترجمة الفورية ✓" else "الترجمة الفورية",
-                highlighted = settings.translatorEnabled
+                if (settings.stealthPrivacyMode) "تمويه بصري ✓" else "تمويه بصري",
+                highlighted = settings.stealthPrivacyMode
             ) {
-                serviceScope.launch { prefsRepo.updateTranslatorEnabled(!settings.translatorEnabled) }
+                serviceScope.launch { prefsRepo.updateStealthPrivacyMode(!settings.stealthPrivacyMode) }
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
+            r2.addView(createToolbarChip(
+                if (settings.illuminatedKeyboardMode) "مضيء RGB ✓" else "مضيء RGB",
+                highlighted = settings.illuminatedKeyboardMode
+            ) {
+                serviceScope.launch { prefsRepo.updateIlluminatedKeyboardMode(!settings.illuminatedKeyboardMode) }
             }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
             card.addView(r2)
         }
 
-        // القسم 2: نمط الكتابة الفورية (عادي / بدون نقاط / مدّ / مزخرف / خط المسند)
-        addSection("نمط الكتابة (بدون نقاط / المسند / الزخرفة)") { card ->
+        // نمط الكتابة الفورية (يُحفظ دائماً في التفضيلات)
+        addSection("نمط الكتابة الفوري (عادي / بدون نقاط / المسند)") { card ->
             ArabicStyleMode.entries.chunked(3).forEach { chunk ->
                 val sRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -3027,6 +3049,7 @@ class SecureKeyboardService : InputMethodService() {
                 chunk.forEach { mode ->
                     sRow.addView(createToolbarChip(mode.labelAr, highlighted = arabicStyleMode == mode) {
                         arabicStyleMode = mode
+                        serviceScope.launch { prefsRepo.updateArabicStyleMode(mode.id) }
                         rebuildKeyboardUi()
                     }.apply {
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -3038,185 +3061,8 @@ class SecureKeyboardService : InputMethodService() {
             }
         }
 
-        // القسم 2.5: التأثيرات البصرية والخصوصية والثيم الحي
-        addSection("التأثيرات البصرية والخصوصية") { card ->
-            val vRow1 = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            }
-            vRow1.addView(createToolbarChip(
-                if (settings.stealthPrivacyMode) "التمويه البصري ✓" else "التمويه البصري",
-                highlighted = settings.stealthPrivacyMode
-            ) {
-                serviceScope.launch { prefsRepo.updateStealthPrivacyMode(!settings.stealthPrivacyMode) }
-            }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
-            vRow1.addView(createToolbarChip(
-                if (settings.ghostKeysMode) "مفاتيح شبحية ✓" else "مفاتيح شبحية",
-                highlighted = settings.ghostKeysMode
-            ) {
-                serviceScope.launch { prefsRepo.updateGhostKeysMode(!settings.ghostKeysMode) }
-            }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
-            card.addView(vRow1)
-
-            val vRow2 = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            }
-            vRow2.addView(createToolbarChip(
-                if (settings.neighborLightRipple) "موجة التوهج ✓" else "موجة التوهج",
-                highlighted = settings.neighborLightRipple
-            ) {
-                serviceScope.launch { prefsRepo.updateNeighborLightRipple(!settings.neighborLightRipple) }
-            }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
-            vRow2.addView(createToolbarChip(
-                if (settings.gyroLightingEnabled) "إضاءة الميلان 3D ✓" else "إضاءة الميلان 3D",
-                highlighted = settings.gyroLightingEnabled
-            ) {
-                serviceScope.launch { prefsRepo.updateGyroLightingEnabled(!settings.gyroLightingEnabled) }
-            }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
-            card.addView(vRow2)
-
-            val vRowGlow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            }
-            vRowGlow.addView(createToolbarChip(
-                if (settings.illuminatedKeyboardMode) "كيبورد مضيء (RGB) ✓" else "كيبورد مضيء (RGB)",
-                highlighted = settings.illuminatedKeyboardMode
-            ) {
-                serviceScope.launch { prefsRepo.updateIlluminatedKeyboardMode(!settings.illuminatedKeyboardMode) }
-            }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
-            card.addView(vRowGlow)
-
-            card.addView(makePanelText("شدة الضوء المتوهج:", 10f, false, activeTheme.keyTextArgb).apply {
-                setPadding(dp(2), dp(4), dp(2), dp(2))
-            })
-            val gRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            }
-            listOf(
-                0 to "إيقاف",
-                1 to "هادئ",
-                2 to "قوي",
-                3 to "فائق"
-            ).forEach { (lvl, lbl) ->
-                gRow.addView(createToolbarChip(lbl, highlighted = settings.glowIntensityLevel == lvl) {
-                    serviceScope.launch {
-                        prefsRepo.updateGlowIntensityLevel(lvl)
-                        if (lvl > 0 && !settings.neighborLightRipple) {
-                            prefsRepo.updateNeighborLightRipple(true)
-                        }
-                    }
-                }.apply {
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        setMargins(dp(2), dp(2), dp(2), dp(2))
-                    }
-                })
-            }
-            card.addView(gRow)
-
-            val isCircadian = settings.themeId == KeyboardThemes.CIRCADIAN_LIVING.id
-            card.addView(createToolbarChip(
-                if (isCircadian) "الثيم الحي التلقائي (حسب ساعات اليوم) ✓" else "تفعيل الثيم الحي التلقائي (حسب ساعات اليوم)",
-                highlighted = isCircadian
-            ) {
-                serviceScope.launch {
-                    prefsRepo.updateTheme(
-                        if (isCircadian) KeyboardThemes.OBSIDIAN_EMERALD.id else KeyboardThemes.CIRCADIAN_LIVING.id
-                    )
-                }
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    setMargins(dp(2), dp(3), dp(2), dp(2))
-                }
-            })
-        }
-
-        // القسم 2.55: خلفية لوحة المفاتيح (تدرجات مضيئة أو صورة من المعرض)
-        addSection("خلفية لوحة المفاتيح") { card ->
-            val bgOptions = listOf(
-                "theme" to "خلفية الثيم",
-                "aurora_neon" to "شفق نيون",
-                "midnight_gold" to "ليل ذهبي",
-                "cyber_purple" to "بنفسجي مشع",
-                "emerald_matrix" to "زمرد مضيء",
-                "sunset_amber" to "غروب دافئ"
-            )
-            bgOptions.chunked(3).forEach { chunk ->
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                chunk.forEach { (bgId, lbl) ->
-                    row.addView(createToolbarChip(lbl, highlighted = settings.boardBackgroundId == bgId) {
-                        serviceScope.launch { prefsRepo.updateBoardBackgroundId(bgId) }
-                    }.apply {
-                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                            setMargins(dp(2), dp(2), dp(2), dp(2))
-                        }
-                    })
-                }
-                card.addView(row)
-            }
-            val hasCustomBg = KeyboardPreferencesRepository.customBackgroundFile(this).exists()
-            val customBgRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            }
-            if (hasCustomBg) {
-                customBgRow.addView(createToolbarChip(
-                    if (settings.boardBackgroundId == "custom_image") "صورتي الخاصة ✓" else "تفعيل صورتي الخاصة",
-                    highlighted = settings.boardBackgroundId == "custom_image"
-                ) {
-                    serviceScope.launch { prefsRepo.updateBoardBackgroundId("custom_image") }
-                }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(3), dp(2), dp(2)) } })
-            }
-            customBgRow.addView(createToolbarChip("اختيار صورة من المعرض...", highlighted = false) {
-                clearTransientInlineState()
-                rebuildKeyboardUi()
-                runCatching {
-                    startActivity(
-                        Intent(this, MainActivity::class.java).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                            putExtra("open_popup", "design_studio")
-                        }
-                    )
-                }
-            }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(3), dp(2), dp(2)) } })
-            card.addView(customBgRow)
-        }
-
-        // القسم 2.6: مختبر خامات سطح المفاتيح (أوفلاين)
-        addSection("خامة سطح المفاتيح") { card ->
-            KeyMaterialFinish.entries.chunked(3).forEach { chunk ->
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                chunk.forEach { mat ->
-                    row.addView(createToolbarChip(mat.labelAr, highlighted = settings.keyMaterialFinishId == mat.id) {
-                        serviceScope.launch { prefsRepo.updateKeyMaterialFinish(mat.id) }
-                    })
-                }
-                card.addView(row)
-            }
-        }
-
-        // القسم 3: أنماط صوت النقر السريعة
-        addSection("نمط صوت النقر") { card ->
-            KeySoundStyle.entries.chunked(3).forEach { chunk ->
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                chunk.forEach { st ->
-                    row.addView(createToolbarChip(st.labelAr, highlighted = settings.soundStyleId == st.id) { view ->
-                        serviceScope.launch {
-                            prefsRepo.updateSoundEnabled(true)
-                            prefsRepo.updateSoundStyle(st.id)
-                        }
-                        playCustomSoundById(st.id, 1.0f)
-                        performKeyHaptic(view, st)
-                    })
-                }
-                card.addView(row)
-            }
-        }
-
-        // زر فتح استوديو التصميم والمقاسات الكامل داخل التطبيق (للمقاسات والثيمات والأشكال)
-        val studioBtn = createToolbarChip("استوديو التصميم والمقاسات الكامل (في التطبيق)", highlighted = true) {
+        // زر موحّد لفتح استوديو التصميم والأصوات والخلفيات الكامل داخل التطبيق
+        val studioBtn = createToolbarChip("استوديو التصميم والأصوات والخلفيات والمقاسات (في التطبيق)", highlighted = true) {
             clearTransientInlineState()
             rebuildKeyboardUi()
             runCatching {
@@ -3242,7 +3088,6 @@ class SecureKeyboardService : InputMethodService() {
             scroll.post { scroll.scrollTo(0, savedScrollY) }
         }
 
-        // شريط الحفظ والإغلاق الثابت بالأسفل
         val footer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -3286,41 +3131,67 @@ class SecureKeyboardService : InputMethodService() {
         soundPool = sp
         serviceScope.launch(Dispatchers.IO) {
             runCatching {
-                customSoundIds[KeySoundStyle.SAMSUNG.id] = sp.load(this@SecureKeyboardService, R.raw.click_samsung, 1)
-                customSoundIds[KeySoundStyle.MECHANICAL.id] = sp.load(this@SecureKeyboardService, R.raw.click_mechanical, 1)
-                customSoundIds[KeySoundStyle.LUBED_THOCK.id] = sp.load(this@SecureKeyboardService, R.raw.click_lubed_thock, 1)
-                customSoundIds[KeySoundStyle.TYPEWRITER.id] = sp.load(this@SecureKeyboardService, R.raw.click_typewriter, 1)
-                customSoundIds[KeySoundStyle.WATER.id] = sp.load(this@SecureKeyboardService, R.raw.click_water, 1)
-                customSoundIds[KeySoundStyle.WOOD.id] = sp.load(this@SecureKeyboardService, R.raw.click_wood, 1)
-                customSoundIds[KeySoundStyle.TASBIH.id] = sp.load(this@SecureKeyboardService, R.raw.click_tasbih, 1)
-                customSoundIds[KeySoundStyle.REED_PEN.id] = sp.load(this@SecureKeyboardService, R.raw.click_reed_pen, 1)
-                customSoundIds[KeySoundStyle.STONE_CHISEL.id] = sp.load(this@SecureKeyboardService, R.raw.click_stone_chisel, 1)
-                customSoundIds[KeySoundStyle.MEDICAL.id] = sp.load(this@SecureKeyboardService, R.raw.click_medical, 1)
-                fun loadPack(style: KeySoundStyle, clickRes: Int, spaceRes: Int, delRes: Int, enterRes: Int) {
-                    customSoundIds[style.id] = sp.load(this@SecureKeyboardService, clickRes, 1)
-                    packSpaceSoundIds[style.id] = sp.load(this@SecureKeyboardService, spaceRes, 1)
-                    packBackspaceSoundIds[style.id] = sp.load(this@SecureKeyboardService, delRes, 1)
-                    packEnterSoundIds[style.id] = sp.load(this@SecureKeyboardService, enterRes, 1)
-                }
-                loadPack(KeySoundStyle.FEMTO_LASER, R.raw.click_femto_laser, R.raw.space_femto_laser, R.raw.delete_femto_laser, R.raw.enter_femto_laser)
-                loadPack(KeySoundStyle.BIO_NANO_VALVE, R.raw.click_bio_nano_valve, R.raw.space_bio_nano_valve, R.raw.delete_bio_nano_valve, R.raw.enter_bio_nano_valve)
-                loadPack(KeySoundStyle.CRYO_MRI, R.raw.click_cryo_mri, R.raw.space_cryo_mri, R.raw.delete_cryo_mri, R.raw.enter_cryo_mri)
-                loadPack(KeySoundStyle.BIOSENSOR_TELEMETRY, R.raw.click_biosensor_telemetry, R.raw.space_biosensor_telemetry, R.raw.delete_biosensor_telemetry, R.raw.enter_biosensor_telemetry)
-                loadPack(KeySoundStyle.ULTRASOUND_GEL, R.raw.click_ultrasound_gel, R.raw.space_ultrasound_gel, R.raw.delete_ultrasound_gel, R.raw.enter_ultrasound_gel)
-                loadPack(KeySoundStyle.OBSIDIAN_PULSE, R.raw.click_obsidian_pulse, R.raw.space_obsidian_pulse, R.raw.delete_obsidian_pulse, R.raw.enter_obsidian_pulse)
-                loadPack(KeySoundStyle.LIQUID_QUARTZ, R.raw.click_liquid_quartz, R.raw.space_liquid_quartz, R.raw.delete_liquid_quartz, R.raw.enter_liquid_quartz)
-                loadPack(KeySoundStyle.ALABASTER_BASALT, R.raw.click_alabaster_basalt, R.raw.space_alabaster_basalt, R.raw.delete_alabaster_basalt, R.raw.enter_alabaster_basalt)
-                loadPack(KeySoundStyle.VELVET_PLASMA, R.raw.click_velvet_plasma, R.raw.space_velvet_plasma, R.raw.delete_velvet_plasma, R.raw.enter_velvet_plasma)
-                loadPack(KeySoundStyle.OUD_PEARL, R.raw.click_oud_pearl, R.raw.space_oud_pearl, R.raw.delete_oud_pearl, R.raw.enter_oud_pearl)
                 soundSpaceId = sp.load(this@SecureKeyboardService, R.raw.click_key_space, 1)
                 soundBackspaceId = sp.load(this@SecureKeyboardService, R.raw.click_key_backspace, 1)
                 soundEnterId = sp.load(this@SecureKeyboardService, R.raw.click_key_enter, 1)
+            }
+            ensureSoundPackLoaded(settings.soundStyleId)
+        }
+    }
+
+    private fun resolveSoundPackResources(styleId: String): IntArray {
+        return when (styleId) {
+            KeySoundStyle.SAMSUNG.id -> intArrayOf(R.raw.click_samsung)
+            KeySoundStyle.MECHANICAL.id -> intArrayOf(R.raw.click_mechanical)
+            KeySoundStyle.LUBED_THOCK.id -> intArrayOf(R.raw.click_lubed_thock)
+            KeySoundStyle.TYPEWRITER.id -> intArrayOf(R.raw.click_typewriter)
+            KeySoundStyle.WATER.id -> intArrayOf(R.raw.click_water)
+            KeySoundStyle.WOOD.id -> intArrayOf(R.raw.click_wood)
+            KeySoundStyle.TASBIH.id -> intArrayOf(R.raw.click_tasbih)
+            KeySoundStyle.REED_PEN.id -> intArrayOf(R.raw.click_reed_pen)
+            KeySoundStyle.STONE_CHISEL.id -> intArrayOf(R.raw.click_stone_chisel)
+            KeySoundStyle.MEDICAL.id -> intArrayOf(R.raw.click_medical)
+            KeySoundStyle.FEMTO_LASER.id -> intArrayOf(R.raw.click_femto_laser, R.raw.space_femto_laser, R.raw.delete_femto_laser, R.raw.enter_femto_laser)
+            KeySoundStyle.BIO_NANO_VALVE.id -> intArrayOf(R.raw.click_bio_nano_valve, R.raw.space_bio_nano_valve, R.raw.delete_bio_nano_valve, R.raw.enter_bio_nano_valve)
+            KeySoundStyle.CRYO_MRI.id -> intArrayOf(R.raw.click_cryo_mri, R.raw.space_cryo_mri, R.raw.delete_cryo_mri, R.raw.enter_cryo_mri)
+            KeySoundStyle.BIOSENSOR_TELEMETRY.id -> intArrayOf(R.raw.click_biosensor_telemetry, R.raw.space_biosensor_telemetry, R.raw.delete_biosensor_telemetry, R.raw.enter_biosensor_telemetry)
+            KeySoundStyle.ULTRASOUND_GEL.id -> intArrayOf(R.raw.click_ultrasound_gel, R.raw.space_ultrasound_gel, R.raw.delete_ultrasound_gel, R.raw.enter_ultrasound_gel)
+            KeySoundStyle.OBSIDIAN_PULSE.id -> intArrayOf(R.raw.click_obsidian_pulse, R.raw.space_obsidian_pulse, R.raw.delete_obsidian_pulse, R.raw.enter_obsidian_pulse)
+            KeySoundStyle.LIQUID_QUARTZ.id -> intArrayOf(R.raw.click_liquid_quartz, R.raw.space_liquid_quartz, R.raw.delete_liquid_quartz, R.raw.enter_liquid_quartz)
+            KeySoundStyle.ALABASTER_BASALT.id -> intArrayOf(R.raw.click_alabaster_basalt, R.raw.space_alabaster_basalt, R.raw.delete_alabaster_basalt, R.raw.enter_alabaster_basalt)
+            KeySoundStyle.VELVET_PLASMA.id -> intArrayOf(R.raw.click_velvet_plasma, R.raw.space_velvet_plasma, R.raw.delete_velvet_plasma, R.raw.enter_velvet_plasma)
+            KeySoundStyle.OUD_PEARL.id -> intArrayOf(R.raw.click_oud_pearl, R.raw.space_oud_pearl, R.raw.delete_oud_pearl, R.raw.enter_oud_pearl)
+            else -> intArrayOf(R.raw.click_mechanical)
+        }
+    }
+
+    private fun ensureSoundPackLoaded(styleId: String) {
+        val sp = soundPool ?: return
+        if (activeLoadedSoundStyleId == styleId && customSoundIds.containsKey(styleId)) return
+        val prevId = activeLoadedSoundStyleId
+        activeLoadedSoundStyleId = styleId
+        serviceScope.launch(Dispatchers.IO) {
+            runCatching {
+                if (prevId != null && prevId != styleId) {
+                    customSoundIds.remove(prevId)?.let { loadedSoundIds.remove(it); sp.unload(it) }
+                    packSpaceSoundIds.remove(prevId)?.let { loadedSoundIds.remove(it); sp.unload(it) }
+                    packBackspaceSoundIds.remove(prevId)?.let { loadedSoundIds.remove(it); sp.unload(it) }
+                    packEnterSoundIds.remove(prevId)?.let { loadedSoundIds.remove(it); sp.unload(it) }
+                }
+                val resIds = resolveSoundPackResources(styleId)
+                customSoundIds[styleId] = sp.load(this@SecureKeyboardService, resIds[0], 1)
+                if (resIds.size >= 4) {
+                    packSpaceSoundIds[styleId] = sp.load(this@SecureKeyboardService, resIds[1], 1)
+                    packBackspaceSoundIds[styleId] = sp.load(this@SecureKeyboardService, resIds[2], 1)
+                    packEnterSoundIds[styleId] = sp.load(this@SecureKeyboardService, resIds[3], 1)
+                }
             }
         }
     }
 
     private fun playCustomSoundById(styleId: String, pitch: Float) {
         val sp = soundPool ?: return
+        ensureSoundPackLoaded(styleId)
         val sid = customSoundIds[styleId] ?: return
         if (sid !in loadedSoundIds) return
         if (lastSoundStreamId != 0) runCatching { sp.stop(lastSoundStreamId) }
@@ -3923,6 +3794,12 @@ class SecureKeyboardService : InputMethodService() {
         return touchCell
     }
 
+    private fun isStandardArabicSuggestionsAllowed(): Boolean {
+        if (currentLanguage != KeyboardLanguage.ARABIC) return true
+        return arabicStyleMode == ArabicStyleMode.NORMAL &&
+            settings.arabicLayoutId != ArabicLayoutPreset.DOTLESS_ARABIC.id
+    }
+
     private fun isAcousticMaskedContext(): Boolean {
         return inputFieldMode == InputFieldMode.PASSWORD ||
             panelMode == PanelMode.PASSWORDS ||
@@ -4238,7 +4115,7 @@ class SecureKeyboardService : InputMethodService() {
                     text
                 }
                 if (out == " " && inputFieldMode == InputFieldMode.TEXT &&
-                    (currentLanguage != KeyboardLanguage.ARABIC || arabicStyleMode == ArabicStyleMode.NORMAL)
+                    isStandardArabicSuggestionsAllowed()
                 ) {
                     val ic = currentInputConnection
                     val beforeSpace = ic?.getTextBeforeCursor(60, 0)?.toString().orEmpty()
