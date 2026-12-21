@@ -15,6 +15,10 @@ import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.text.InputType
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -81,6 +85,7 @@ import com.example.security.BiometricUnlockActivity
 import com.example.security.VaultLockManager
 import com.example.security.VaultLockState
 import kotlin.math.abs
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -124,10 +129,12 @@ class SecureKeyboardService : InputMethodService() {
     private val recentEmojis = ArrayDeque<String>()
     private var arabicStyleMode: ArabicStyleMode = ArabicStyleMode.NORMAL
     private var audioManager: AudioManager? = null
+    private var vibrator: Vibrator? = null
     private var soundPool: SoundPool? = null
     private val customSoundIds = HashMap<String, Int>()
     private val loadedSoundIds = HashSet<Int>()
     private var lastSoundStreamId: Int = 0
+    private var lastKeySoundTimeMs: Long = 0L
     private var suggestionBarContainer: LinearLayout? = null
     private var ibmArabicTypeface: Typeface? = null
     private var feedStatusBanner: String? = null
@@ -219,6 +226,14 @@ class SecureKeyboardService : InputMethodService() {
         arabicTypeface = runCatching { ResourcesCompat.getFont(this, R.font.cairo) }.getOrNull()
         ibmArabicTypeface = runCatching { ResourcesCompat.getFont(this, R.font.ibm_plex_sans_arabic) }.getOrNull()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        vibrator = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+        }.getOrNull()
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         runCatching { clipboardManager?.addPrimaryClipChangedListener(clipChangedListener) }
         initCustomSoundPool()
@@ -2846,12 +2861,13 @@ class SecureKeyboardService : InputMethodService() {
             KeySoundStyle.entries.chunked(3).forEach { chunk ->
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 chunk.forEach { st ->
-                    row.addView(createToolbarChip(st.labelAr, highlighted = settings.soundStyleId == st.id) {
+                    row.addView(createToolbarChip(st.labelAr, highlighted = settings.soundStyleId == st.id) { view ->
                         serviceScope.launch {
                             prefsRepo.updateSoundEnabled(true)
                             prefsRepo.updateSoundStyle(st.id)
                         }
                         playCustomSoundById(st.id, 1.0f)
+                        performKeyHaptic(view, st)
                     })
                 }
                 card.addView(row)
@@ -2926,9 +2942,13 @@ class SecureKeyboardService : InputMethodService() {
         serviceScope.launch(Dispatchers.IO) {
             runCatching {
                 customSoundIds[KeySoundStyle.MECHANICAL.id] = sp.load(this@SecureKeyboardService, R.raw.click_mechanical, 1)
+                customSoundIds[KeySoundStyle.LUBED_THOCK.id] = sp.load(this@SecureKeyboardService, R.raw.click_lubed_thock, 1)
                 customSoundIds[KeySoundStyle.TYPEWRITER.id] = sp.load(this@SecureKeyboardService, R.raw.click_typewriter, 1)
                 customSoundIds[KeySoundStyle.WATER.id] = sp.load(this@SecureKeyboardService, R.raw.click_water, 1)
                 customSoundIds[KeySoundStyle.WOOD.id] = sp.load(this@SecureKeyboardService, R.raw.click_wood, 1)
+                customSoundIds[KeySoundStyle.TASBIH.id] = sp.load(this@SecureKeyboardService, R.raw.click_tasbih, 1)
+                customSoundIds[KeySoundStyle.REED_PEN.id] = sp.load(this@SecureKeyboardService, R.raw.click_reed_pen, 1)
+                customSoundIds[KeySoundStyle.STONE_CHISEL.id] = sp.load(this@SecureKeyboardService, R.raw.click_stone_chisel, 1)
                 customSoundIds[KeySoundStyle.MEDICAL.id] = sp.load(this@SecureKeyboardService, R.raw.click_medical, 1)
             }
         }
@@ -3094,8 +3114,12 @@ class SecureKeyboardService : InputMethodService() {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.32f)
                 })
             }
+            val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(1f)
+            var accWeight = 0f
             row.forEach { keySpec ->
-                rowLayout.addView(createKeyButton(keySpec, isNumberRow))
+                val centerRatio = ((accWeight + keySpec.weight * 0.5f) / totalWeight).coerceIn(0f, 1f)
+                accWeight += keySpec.weight
+                rowLayout.addView(createKeyButton(keySpec, isNumberRow, centerRatio))
             }
             if (isEnglishHomeRow) {
                 rowLayout.addView(View(this).apply {
@@ -3106,7 +3130,7 @@ class SecureKeyboardService : InputMethodService() {
         }
     }
 
-    private fun createKeyButton(spec: KeySpec, isNumberRow: Boolean): View {
+    private fun createKeyButton(spec: KeySpec, isNumberRow: Boolean, keyXRatio: Float = 0.5f): View {
         val suppressPopups = inputFieldMode == InputFieldMode.PASSWORD ||
             panelMode == PanelMode.CRYPTO_SET_RAM_KEY ||
             (panelMode == PanelMode.PASSWORDS && !vaultLock.isVaultUnlocked)
@@ -3246,6 +3270,7 @@ class SecureKeyboardService : InputMethodService() {
         var spaceSwiped = false
         var spaceCursorMode = false
         var downSoundPlayed = false
+        var downElapsedMs = 0L
         val spaceSwipeStepPx = dp(40).toFloat()
         val spaceCursorStepPx = dp(14).toFloat()
 
@@ -3297,8 +3322,9 @@ class SecureKeyboardService : InputMethodService() {
                     labelView?.setTextColor(pressedFg)
                     iconView?.setColorFilter(pressedFg)
                     performKeyHaptic(v)
-                    playKeyClickSound(spec.action)
+                    playKeyClickSound(spec.action, xRatio = keyXRatio, isRelease = false)
                     downSoundPlayed = true
+                    downElapsedMs = SystemClock.elapsedRealtime()
                     if (!suppressPopups && settings.keyPopupPreview && spec.action == KeyAction.CHAR) {
                         showKeyPreview(keyCap, spec.label)
                     }
@@ -3369,6 +3395,9 @@ class SecureKeyboardService : InputMethodService() {
                             commitCharacter(chosen)
                         }
                     } else if (!longPressTriggered && !spaceSwiped && !spaceCursorMode) {
+                        if (downSoundPlayed && (SystemClock.elapsedRealtime() - downElapsedMs) >= 35L) {
+                            playKeyClickSound(spec.action, xRatio = keyXRatio, isRelease = true)
+                        }
                         handleKeyPress(spec, playSound = !downSoundPlayed)
                     }
                     downSoundPlayed = false
@@ -3405,25 +3434,84 @@ class SecureKeyboardService : InputMethodService() {
         return touchCell
     }
 
-    private fun playKeyClickSound(action: KeyAction) {
+    private fun isAcousticMaskedContext(): Boolean {
+        return inputFieldMode == InputFieldMode.PASSWORD ||
+            panelMode == PanelMode.PASSWORDS ||
+            panelMode == PanelMode.CRYPTO_TOOL ||
+            panelMode == PanelMode.CRYPTO_SET_RAM_KEY
+    }
+
+    private fun playKeyClickSound(
+        action: KeyAction,
+        xRatio: Float = 0.5f,
+        isRelease: Boolean = false
+    ) {
         if (!settings.soundEnabled) return
-        val pitch = when (action) {
-            KeyAction.SPACE -> 0.92f
-            KeyAction.BACKSPACE -> 0.88f
-            KeyAction.ENTER -> 1.06f
-            else -> 1.0f
-        }
+        val masked = isAcousticMaskedContext()
+        if (masked && isRelease) return
+
         val sid = customSoundIds[settings.soundStyleId]
         val sp = soundPool
         if (sp != null && sid != null && sid in loadedSoundIds) {
+            if (masked) {
+                // وضع التمويه الصوتي الأمني: نبرة ومستوى صوت موحّدان تماماً بلا توزيع مكاني لمنع تمييز المفاتيح بالصوت
+                if (lastSoundStreamId != 0) runCatching { sp.stop(lastSoundStreamId) }
+                lastSoundStreamId = runCatching { sp.play(sid, 0.30f, 0.30f, 1, 0, 1.0f) }.getOrDefault(0)
+                return
+            }
+
+            val now = SystemClock.elapsedRealtime()
+            val dtMs = if (lastKeySoundTimeMs > 0L) (now - lastKeySoundTimeMs).coerceAtLeast(0L) else 500L
+            if (!isRelease) {
+                lastKeySoundTimeMs = now
+            }
+
+            // التفاعل مع سرعة الكتابة: صوت أعمق وأوضح في الكتابة الهادئة، وأنعم وأخف في الكتابة السريعة جداً
+            val (velVol, velPitchOffset) = when {
+                dtMs < 110L -> 0.72f to 0.03f
+                dtMs < 220L -> 0.86f to 0.01f
+                else -> 1.00f to 0.00f
+            }
+
+            // شخصية صوتية مميزة لمفاتيح المسافة والمسح والإدخال
+            val (actionPitch, actionVol) = when (action) {
+                KeyAction.SPACE -> 0.86f to 1.08f
+                KeyAction.BACKSPACE -> 0.90f to 0.96f
+                KeyAction.ENTER -> 1.08f to 1.06f
+                else -> 1.00f to 1.00f
+            }
+
+            // تنويع فيزيائي حي دقيق لمنع التكرار الآلي الممل
+            val pitchJitter = 0.965f + Random.nextFloat() * 0.07f
+            val volJitter = 0.95f + Random.nextFloat() * 0.10f
+
+            // توزيع صوتي مكاني مجسّم (Stereo Panning) حسب موقع المفتاح الأفقي
+            val pan = (xRatio.coerceIn(0f, 1f) - 0.5f) * 0.56f
+            val leftGain = (1f - pan).coerceIn(0.65f, 1.15f)
+            val rightGain = (1f + pan).coerceIn(0.65f, 1.15f)
+
+            if (isRelease) {
+                // صوت ارتداد ناعم وخفيف جداً عند رفع الإصبع (Upstroke)
+                val upVol = (0.14f * velVol * volJitter).coerceIn(0.05f, 0.22f)
+                val upPitch = ((actionPitch + velPitchOffset + 0.24f) * pitchJitter).coerceIn(0.75f, 1.50f)
+                runCatching { sp.play(sid, upVol * leftGain, upVol * rightGain, 0, 0, upPitch) }
+                return
+            }
+
+            val baseVol = (0.56f * velVol * actionVol * volJitter).coerceIn(0.18f, 0.85f)
+            val finalPitch = ((actionPitch + velPitchOffset) * pitchJitter).coerceIn(0.70f, 1.45f)
             if (lastSoundStreamId != 0) runCatching { sp.stop(lastSoundStreamId) }
-            lastSoundStreamId = runCatching { sp.play(sid, 0.55f, 0.55f, 1, 0, pitch) }.getOrDefault(0)
+            lastSoundStreamId = runCatching {
+                sp.play(sid, (baseVol * leftGain).coerceAtMost(1f), (baseVol * rightGain).coerceAtMost(1f), 1, 0, finalPitch)
+            }.getOrDefault(0)
             return
         }
-        val effect = when (action) {
-            KeyAction.SPACE -> AudioManager.FX_KEYPRESS_SPACEBAR
-            KeyAction.BACKSPACE -> AudioManager.FX_KEYPRESS_DELETE
-            KeyAction.ENTER -> AudioManager.FX_KEYPRESS_RETURN
+        if (isRelease) return
+        val effect = when {
+            masked -> AudioManager.FX_KEYPRESS_STANDARD
+            action == KeyAction.SPACE -> AudioManager.FX_KEYPRESS_SPACEBAR
+            action == KeyAction.BACKSPACE -> AudioManager.FX_KEYPRESS_DELETE
+            action == KeyAction.ENTER -> AudioManager.FX_KEYPRESS_RETURN
             else -> AudioManager.FX_KEYPRESS_STANDARD
         }
         runCatching { audioManager?.playSoundEffect(effect, -1f) }
@@ -4113,10 +4201,30 @@ class SecureKeyboardService : InputMethodService() {
         }
     }
 
-    private fun performKeyHaptic(view: View) {
-        if (settings.hapticFeedback) {
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    private fun performKeyHaptic(view: View, styleOverride: KeySoundStyle? = null) {
+        if (!settings.hapticFeedback) return
+        val vib = vibrator
+        if (!isAcousticMaskedContext() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vib != null && vib.hasVibrator()) {
+            val style = styleOverride ?: KeySoundStyle.fromId(settings.soundStyleId)
+            val (durationMs, amplitude) = when (style) {
+                KeySoundStyle.WATER -> 8L to 70
+                KeySoundStyle.REED_PEN -> 7L to 55
+                KeySoundStyle.MEDICAL -> 10L to 85
+                KeySoundStyle.WOOD -> 12L to 115
+                KeySoundStyle.TASBIH -> 13L to 125
+                KeySoundStyle.MECHANICAL -> 14L to 145
+                KeySoundStyle.LUBED_THOCK -> 16L to 155
+                KeySoundStyle.STONE_CHISEL -> 14L to 175
+                KeySoundStyle.TYPEWRITER -> 12L to 190
+            }
+            val played = runCatching {
+                val amp = if (vib.hasAmplitudeControl()) amplitude else VibrationEffect.DEFAULT_AMPLITUDE
+                vib.vibrate(VibrationEffect.createOneShot(durationMs, amp))
+                true
+            }.getOrDefault(false)
+            if (played) return
         }
+        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     }
 
     private fun dp(value: Int): Int =

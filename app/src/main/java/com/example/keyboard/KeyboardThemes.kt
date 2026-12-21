@@ -22,9 +22,13 @@ enum class KeyShapeStyle(val id: String, val labelAr: String) {
 
 enum class KeySoundStyle(val id: String, val labelAr: String) {
     MECHANICAL("mechanical", "ميكانيكي ناعم"),
+    LUBED_THOCK("lubed_thock", "ميكانيكي مدهون"),
     TYPEWRITER("typewriter", "آلة كاتبة"),
     WATER("water", "قطرة ماء"),
     WOOD("wood", "خشبي دافئ"),
+    TASBIH("tasbih", "مسبحة خشبية"),
+    REED_PEN("reed_pen", "قلم قصب"),
+    STONE_CHISEL("stone_chisel", "نقش المسند"),
     MEDICAL("medical", "نبض طبي هادئ");
 
     companion object {
