@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -75,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -615,15 +618,21 @@ private fun SelectionPopupDialog(
     onDismiss: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.78f).dp
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = true
+        )
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth(0.92f)
-                    .padding(vertical = 24.dp),
+                    .systemBarsPadding()
+                    .padding(vertical = 12.dp)
+                    .heightIn(max = maxDialogHeight),
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -646,6 +655,7 @@ private fun SelectionPopupDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .weight(1f, fill = false)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -713,37 +723,34 @@ fun ThemesPopupSheet(
     activeTheme: KeyboardThemeSpec,
     onSelectTheme: (String) -> Unit,
     onSelectAccentHex: (String) -> Unit,
+    onBoardBackgroundChange: (String) -> Unit,
+    onKeyMaterialFinishChange: (String) -> Unit,
     onKeyShapeChange: (String) -> Unit,
     onKeyboardFontChange: (String) -> Unit,
+    onIlluminatedModeChange: (Boolean) -> Unit,
+    onGlowIntensityChange: (Int) -> Unit,
+    onGyroLightingChange: (Boolean) -> Unit,
+    onGhostKeysChange: (Boolean) -> Unit,
+    onNeighborLightRippleChange: (Boolean) -> Unit,
+    onStealthPrivacyModeChange: (Boolean) -> Unit,
     onCustomKeyHeightChange: (Int) -> Unit,
     onHorizontalGapChange: (Int) -> Unit,
     onVerticalGapChange: (Int) -> Unit,
     onCornerRadiusChange: (Int) -> Unit,
     onBorderWidthChange: (Int) -> Unit,
     onFontSizeChange: (Int) -> Unit,
-    onArabicLayoutChange: (String) -> Unit,
-    onCornerHintModeChange: (String) -> Unit,
-    onShowArabicDiacriticsKeyChange: (Boolean) -> Unit,
-    onShowNumberRowChange: (Boolean) -> Unit,
-    onSoundChange: (Boolean) -> Unit,
-    onSoundStyleChange: (String) -> Unit,
-    onHapticChange: (Boolean) -> Unit,
-    onKeyPopupChange: (Boolean) -> Unit,
-    onSuggestionsChange: (Boolean) -> Unit,
-    onTranslatorChange: (Boolean) -> Unit,
-    onMedicalPackChange: (Boolean) -> Unit,
     onPickBackgroundImage: () -> Unit = {},
     onResetDesign: () -> Unit,
+    onTestKeyboardNow: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var activeTab by remember { mutableStateOf(0) }
-    val tabs = listOf("المظهر والخلفيات", "الأشكال والإضاءة", "المقاسات")
+    val tabs = listOf("المظهر", "الشكل والإضاءة", "المقاسات")
     var openPicker by remember { mutableStateOf<String?>(null) }
 
     val bgCtx = LocalContext.current
     val bgScope = rememberCoroutineScope()
-    val bgRepo = remember(bgCtx) { KeyboardPreferencesRepository(bgCtx) }
     val hasCustomBg = KeyboardPreferencesRepository.customBackgroundFile(bgCtx).exists()
 
     val bgLabels = mapOf(
@@ -779,96 +786,43 @@ fun ThemesPopupSheet(
                 ModalSheetHeader(
                     icon = Icons.Rounded.Palette,
                     title = "استوديو الكيبورد",
-                    subtitle = "الثيمات، الخلفيات، الإضاءة، الأشكال، والمقاسات مع معاينة فورية",
+                    subtitle = "الثيمات، الخلفيات، الإضاءة، الأشكال، والمقاسات",
                     onClose = onDismiss
                 )
 
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = activeTheme.boardBg,
-                    border = BorderStroke(
-                        if (settings.illuminatedKeyboardMode && !settings.stealthPrivacyMode) 1.5.dp else 1.dp,
-                        activeTheme.accentColor.copy(alpha = if (settings.illuminatedKeyboardMode) 0.9f else 0.55f)
-                    )
-                ) {
-                    val sampleH = (if (settings.customKeyHeightDp in 34..58) settings.customKeyHeightDp else settings.keyHeightPreset.keyHeightDp).dp
-                    val sampleHGap = (settings.keyHorizontalGapDp.coerceIn(0, 6) * 2).dp
-                    val sampleVGap = (settings.keyVerticalGapDp.coerceIn(0, 6) * 2).dp
-                    val shapeStyle = KeyShapeStyle.fromId(settings.keyShapeId)
-                    val sampleRad = if (settings.keyCornerRadiusDp >= 0) settings.keyCornerRadiusDp.coerceIn(0, 22).dp else when (shapeStyle) {
-                        KeyShapeStyle.SCULPTED_CUBE_3D -> 9.dp
-                        KeyShapeStyle.SHARP_SQUARE -> 2.dp
-                        KeyShapeStyle.ROUNDED -> 14.dp
-                        KeyShapeStyle.SOFT_PILL -> 22.dp
-                        KeyShapeStyle.GLASS -> 12.dp
-                        KeyShapeStyle.NEON_OUTLINE -> 10.dp
-                        else -> 7.dp
-                    }
-                    val sampleBg = when (shapeStyle) {
-                        KeyShapeStyle.BORDERLESS -> Color.Transparent
-                        KeyShapeStyle.GLASS -> activeTheme.keyBg.copy(alpha = if (activeTheme.isDark) 0.55f else 0.72f)
-                        KeyShapeStyle.NEON_OUTLINE -> activeTheme.accentColor.copy(alpha = 0.16f)
-                        else -> activeTheme.keyBg
-                    }
-                    val sampleBorder = when {
-                        settings.illuminatedKeyboardMode && !settings.stealthPrivacyMode -> activeTheme.accentColor.copy(alpha = 0.88f)
-                        shapeStyle == KeyShapeStyle.BORDERLESS -> Color.Transparent
-                        shapeStyle == KeyShapeStyle.GLASS -> Color.White.copy(alpha = 0.45f)
-                        shapeStyle == KeyShapeStyle.NEON_OUTLINE -> activeTheme.accentColor.copy(alpha = 0.8f)
-                        else -> activeTheme.keyBorderColor
-                    }
-                    val sampleBorderW = when {
-                        settings.illuminatedKeyboardMode || shapeStyle == KeyShapeStyle.GLASS || shapeStyle == KeyShapeStyle.NEON_OUTLINE ->
-                            settings.keyBorderWidthDp.coerceAtLeast(1).dp
-                        settings.keyBorderWidthDp <= 0 -> 0.dp
-                        else -> settings.keyBorderWidthDp.dp
-                    }
-
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Column(
+                if (settings.stealthPrivacyMode) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
+                    ) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(sampleVGap)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val row1 = listOf("ض" to "ص", "ص" to "ض", "ث" to "", "ق" to "", "ف" to "ڤ", "غ" to "ع", "ع" to "غ", "ه" to "ة")
-                            val row2 = listOf("ش" to "س", "س" to "ش", "ي" to "ئ", "ب" to "پ", "ل" to "لا", "ا" to "أ", "ت" to "ة", "ء" to "أ")
-                            listOf(row1, row2).forEach { r ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().height(sampleH),
-                                    horizontalArrangement = Arrangement.spacedBy(sampleHGap)
-                                ) {
-                                    r.forEach { (ch, hint) ->
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(sampleH)
-                                                .clip(RoundedCornerShape(sampleRad))
-                                                .background(sampleBg)
-                                                .border(sampleBorderW, sampleBorder, RoundedCornerShape(sampleRad)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (hint.isNotEmpty() && settings.cornerHintMode != "off") {
-                                                Text(
-                                                    text = hint,
-                                                    fontSize = 8.sp,
-                                                    color = activeTheme.secondaryTextColor,
-                                                    modifier = Modifier
-                                                        .align(Alignment.TopEnd)
-                                                        .padding(top = 1.dp, end = 3.dp)
-                                                )
-                                            }
-                                            Text(
-                                                text = ch,
-                                                fontSize = settings.keyFontSizeSp.coerceIn(15, 24).sp,
-                                                color = activeTheme.keyTextColor
-                                            )
-                                        }
-                                    }
-                                }
+                            Text(
+                                text = "وضع التمويه البصري مفعّل ويوقف الألوان والإضاءة مؤقتاً",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { onStealthPrivacyModeChange(false) }) {
+                                Text("إيقاف")
                             }
                         }
                     }
+                }
+
+                OutlinedButton(
+                    onClick = onTestKeyboardNow,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("جرّب الكيبورد الحقيقي الآن بالنتيجة الفورية")
                 }
 
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -879,7 +833,7 @@ fun ThemesPopupSheet(
                             shape = SegmentedButtonDefaults.itemShape(index = idx, count = tabs.size),
                             icon = {}
                         ) {
-                            Text(label, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -940,9 +894,7 @@ fun ThemesPopupSheet(
                                 title = "كيبورد مضيء (RGB)",
                                 subtitle = "إضاءة محيطية وحواف وأحرف متوهجة بلون التمييز",
                                 checked = settings.illuminatedKeyboardMode,
-                                onCheckedChange = { enabled ->
-                                    bgScope.launch { bgRepo.updateIlluminatedKeyboardMode(enabled) }
-                                }
+                                onCheckedChange = onIlluminatedModeChange
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsPickerRow(
@@ -953,21 +905,24 @@ fun ThemesPopupSheet(
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingSwitchRow(
+                                title = "الموجة الضوئية للمفاتيح المجاورة",
+                                subtitle = "انتشار وهج دائري ناعم من المفتاح المضغوط إلى جيرانه",
+                                checked = settings.neighborLightRipple,
+                                onCheckedChange = onNeighborLightRippleChange
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            SettingSwitchRow(
                                 title = "إضاءة الميلان 3D",
                                 subtitle = "انعكاس ضوئي حي يتفاعل مع ميلان الهاتف",
                                 checked = settings.gyroLightingEnabled,
-                                onCheckedChange = { enabled ->
-                                    bgScope.launch { bgRepo.updateGyroLightingEnabled(enabled) }
-                                }
+                                onCheckedChange = onGyroLightingChange
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingSwitchRow(
                                 title = "مفاتيح شبحية (خصوصية)",
                                 subtitle = "تخفيت مظهر الحروف لمنع التطفل البصري",
                                 checked = settings.ghostKeysMode,
-                                onCheckedChange = { enabled ->
-                                    bgScope.launch { bgRepo.updateGhostKeysMode(enabled) }
-                                }
+                                onCheckedChange = onGhostKeysChange
                             )
                         }
                     }
@@ -1091,7 +1046,7 @@ fun ThemesPopupSheet(
                                 withContext(Dispatchers.IO) {
                                     runCatching { KeyboardPreferencesRepository.customBackgroundFile(bgCtx).delete() }
                                 }
-                                bgRepo.updateBoardBackgroundId("theme")
+                                onBoardBackgroundChange("theme")
                             }
                             openPicker = null
                         },
@@ -1114,7 +1069,7 @@ fun ThemesPopupSheet(
                     label = lbl,
                     selected = settings.boardBackgroundId == bgId,
                     onClick = {
-                        bgScope.launch { bgRepo.updateBoardBackgroundId(bgId) }
+                        onBoardBackgroundChange(bgId)
                         openPicker = null
                     }
                 )
@@ -1127,7 +1082,7 @@ fun ThemesPopupSheet(
                     label = mat.labelAr,
                     selected = settings.keyMaterialFinishId == mat.id,
                     onClick = {
-                        bgScope.launch { bgRepo.updateKeyMaterialFinish(mat.id) }
+                        onKeyMaterialFinishChange(mat.id)
                         openPicker = null
                     }
                 )
@@ -1166,7 +1121,7 @@ fun ThemesPopupSheet(
                     label = lbl,
                     selected = settings.glowIntensityLevel == lvl,
                     onClick = {
-                        bgScope.launch { bgRepo.updateGlowIntensityLevel(lvl) }
+                        onGlowIntensityChange(lvl)
                         openPicker = null
                     }
                 )
@@ -1263,34 +1218,30 @@ fun SettingsPopupSheet(
     onDismiss: () -> Unit,
     onDefaultLanguageChange: (KeyboardLanguage) -> Unit,
     onArabicLayoutChange: (String) -> Unit,
-    onKeyboardFontChange: (String) -> Unit,
-    onKeyHeightChange: (KeyHeightPreset) -> Unit,
-    onDefaultArmorChange: (CipherArmorMode) -> Unit,
     onOptionalAutoDeleteMinutesChange: (Int) -> Unit,
-    onClearSystemClipboardAfterEncryptedSaveChange: (Boolean) -> Unit,
     onShowNumberRowChange: (Boolean) -> Unit,
     onKeyPopupChange: (Boolean) -> Unit,
     onHapticChange: (Boolean) -> Unit,
     onSoundChange: (Boolean) -> Unit,
     onSoundStyleChange: (String) -> Unit,
-    onKeyShapeChange: (String) -> Unit,
     onMedicalPackChange: (Boolean) -> Unit,
     onSuggestionsChange: (Boolean) -> Unit,
     onTranslatorChange: (Boolean) -> Unit,
     onScreenShieldChange: (Boolean) -> Unit,
-    onCornerHintModeChange: (String) -> Unit = {},
-    onShowArabicDiacriticsKeyChange: (Boolean) -> Unit = {},
-    backupStatusMessage: String?,
-    isBackupBusy: Boolean,
-    onExportFullBackup: (String) -> Unit,
-    onImportFullBackup: (String) -> Unit,
+    onStealthPrivacyModeChange: (Boolean) -> Unit,
+    onCornerHintModeChange: (String) -> Unit,
+    onShowArabicDiacriticsKeyChange: (Boolean) -> Unit,
     onOpenSecurityGate: () -> Unit,
-    onClearBackupStatus: () -> Unit = {}
+    onTestKeyboardNow: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var openPicker by remember { mutableStateOf<String?>(null) }
 
-    val cornerHintLabels = mapOf("all" to "إظهار الكل", "smart" to "الأساسية فقط", "off" to "إخفاء")
+    val cornerHintLabels = mapOf(
+        "all" to "إظهار الكل",
+        "numbers_only" to "الأرقام فقط",
+        "off" to "إخفاء"
+    )
     val clipDurationLabels = mapOf(
         15 to "15 دقيقة",
         30 to "30 دقيقة",
@@ -1418,6 +1369,13 @@ fun SettingsPopupSheet(
                         onCheckedChange = onScreenShieldChange
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    SettingSwitchRow(
+                        title = "وضع التمويه البصري",
+                        subtitle = "يخفي التأثيرات والألوان والخلفيات مؤقتاً لمزيد من الخصوصية",
+                        checked = settings.stealthPrivacyMode,
+                        onCheckedChange = onStealthPrivacyModeChange
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SettingsPickerRow(
                         title = "المسح التلقائي للحافظة",
                         subtitle = "للنصوص غير المثبتة فقط",
@@ -1431,6 +1389,14 @@ fun SettingsPopupSheet(
                         valueText = "فتح البوابة",
                         onClick = onOpenSecurityGate
                     )
+                }
+
+                OutlinedButton(
+                    onClick = onTestKeyboardNow,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("جرّب الكيبورد الحقيقي الآن")
                 }
             }
         }
@@ -1464,12 +1430,12 @@ fun SettingsPopupSheet(
         }
 
         "corner_hint" -> SelectionPopupDialog(title = "تلميحات زوايا المفاتيح", onDismiss = { openPicker = null }) {
-            listOf("all" to "إظهار الكل", "smart" to "الأساسية فقط", "off" to "إخفاء التلميحات").forEach { (mode, lbl) ->
+            listOf("all" to "إظهار الكل", "numbers_only" to "الأرقام فقط", "off" to "إخفاء").forEach { (id, lbl) ->
                 PopupOptionTile(
                     label = lbl,
-                    selected = settings.cornerHintMode == mode,
+                    selected = settings.cornerHintMode == id,
                     onClick = {
-                        onCornerHintModeChange(mode)
+                        onCornerHintModeChange(id)
                         openPicker = null
                     }
                 )
@@ -1477,70 +1443,57 @@ fun SettingsPopupSheet(
         }
 
         "sound_pack" -> SelectionPopupDialog(title = "اختيار حزمة الصوت (${KeySoundStyle.entries.size} حزمة)", onDismiss = { openPicker = null }) {
-            val medicalPackStyles = setOf(
-                KeySoundStyle.MEDICAL,
-                KeySoundStyle.FEMTO_LASER,
-                KeySoundStyle.BIO_NANO_VALVE,
-                KeySoundStyle.CRYO_MRI,
-                KeySoundStyle.BIOSENSOR_TELEMETRY,
-                KeySoundStyle.ULTRASOUND_GEL
-            )
-            val uniquePackStyles = setOf(
-                KeySoundStyle.OBSIDIAN_PULSE,
-                KeySoundStyle.LIQUID_QUARTZ,
-                KeySoundStyle.ALABASTER_BASALT,
-                KeySoundStyle.VELVET_PLASMA,
-                KeySoundStyle.OUD_PEARL
-            )
-            val coreStyles = KeySoundStyle.entries.filter { it !in medicalPackStyles && it !in uniquePackStyles }
-
-            Text("أصوات أساسية وكلاسيكية", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            coreStyles.forEach { st ->
+            val classic = KeySoundStyle.entries.take(10)
+            val medical = KeySoundStyle.entries.drop(10).take(5)
+            val unique = KeySoundStyle.entries.drop(15)
+            Text("حزم كلاسيكية وحديثة", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            classic.forEach { st ->
                 PopupOptionTile(
                     label = st.labelAr,
                     selected = settings.soundStyleId == st.id,
                     onClick = {
                         onSoundStyleChange(st.id)
-                        if (!settings.soundEnabled) onSoundChange(true)
                         openPicker = null
                     }
                 )
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Text("حزم طبية وحديثة", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            KeySoundStyle.entries.filter { it in medicalPackStyles }.forEach { st ->
-                PopupOptionTile(
-                    label = st.labelAr,
-                    selected = settings.soundStyleId == st.id,
-                    onClick = {
-                        onSoundStyleChange(st.id)
-                        if (!settings.soundEnabled) onSoundChange(true)
-                        openPicker = null
-                    }
-                )
+            if (medical.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("حزم طبية وعصرية", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                medical.forEach { st ->
+                    PopupOptionTile(
+                        label = st.labelAr,
+                        selected = settings.soundStyleId == st.id,
+                        onClick = {
+                            onSoundStyleChange(st.id)
+                            openPicker = null
+                        }
+                    )
+                }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Text("حزم فريدة ومميزة", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            KeySoundStyle.entries.filter { it in uniquePackStyles }.forEach { st ->
-                PopupOptionTile(
-                    label = st.labelAr,
-                    selected = settings.soundStyleId == st.id,
-                    onClick = {
-                        onSoundStyleChange(st.id)
-                        if (!settings.soundEnabled) onSoundChange(true)
-                        openPicker = null
-                    }
-                )
+            if (unique.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("حزم فريدة ومميزة", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                unique.forEach { st ->
+                    PopupOptionTile(
+                        label = st.labelAr,
+                        selected = settings.soundStyleId == st.id,
+                        onClick = {
+                            onSoundStyleChange(st.id)
+                            openPicker = null
+                        }
+                    )
+                }
             }
         }
 
         "clip_auto_delete" -> SelectionPopupDialog(title = "المسح التلقائي للحافظة", onDismiss = { openPicker = null }) {
             listOf(
-                15 to "بعد 15 دقيقة",
-                30 to "بعد 30 دقيقة",
-                60 to "بعد ساعة واحدة",
-                1440 to "بعد 24 ساعة",
-                0 to "إيقاف المسح التلقائي (دائم)"
+                15 to "15 دقيقة",
+                30 to "30 دقيقة",
+                60 to "ساعة واحدة",
+                1440 to "24 ساعة",
+                0 to "إيقاف (دائم)"
             ).forEach { (mins, lbl) ->
                 PopupOptionTile(
                     label = lbl,
@@ -1551,20 +1504,6 @@ fun SettingsPopupSheet(
                     }
                 )
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SettingChipGroup(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            content()
         }
     }
 }

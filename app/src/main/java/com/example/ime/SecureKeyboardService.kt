@@ -306,6 +306,7 @@ class SecureKeyboardService : InputMethodService() {
                 if (langChanged && inputFieldMode == InputFieldMode.TEXT) {
                     currentLanguage = loaded.defaultLanguage
                 }
+                updateTiltSensorRegistration(isKeyboardVisible)
                 rebuildKeyboardUi()
             }
         }
@@ -2092,6 +2093,15 @@ class SecureKeyboardService : InputMethodService() {
                     }.getOrDefault(false)
                     withContext(Dispatchers.Main) {
                         if (moved) {
+                            if (settings.clearSystemClipboardAfterEncryptedSave) {
+                                runCatching {
+                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                                        clipboardManager?.clearPrimaryClip()
+                                    } else {
+                                        clipboardManager?.setPrimaryClip(android.content.ClipData.newPlainText("", ""))
+                                    }
+                                }
+                            }
                             plainClips = PrivateClipboardRepository.plainClips.value
                             encryptedClips = PrivateClipboardRepository.encryptedClips.value
                             clipboardToastMsg = "تم نقل النص إلى الخزنة 🔒"
@@ -3266,7 +3276,7 @@ class SecureKeyboardService : InputMethodService() {
             }
             KeyShapeStyle.SCULPTED_CUBE_3D -> {
                 SculptedCube3DDrawable(
-                    fillArgb = fillArgb,
+                    fillArgb = effectiveFill,
                     accentArgb = activeTheme.accentArgb,
                     isPressed = isPressed,
                     isAccent = isAccent,

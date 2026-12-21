@@ -735,10 +735,6 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
     fun selectTheme(themeId: String) {
         viewModelScope.launch {
             prefsRepo.updateTheme(themeId)
-            if (KeyboardThemes.is3DCubeTheme(themeId)) {
-                prefsRepo.updateKeyShape(com.example.keyboard.KeyShapeStyle.SCULPTED_CUBE_3D.id)
-                prefsRepo.updateKeyCornerRadiusDp(-1)
-            }
         }
     }
 
@@ -847,6 +843,38 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
 
     fun updateShowArabicDiacriticsKey(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.updateShowArabicDiacriticsKey(enabled) }
+    }
+
+    fun updateBoardBackgroundId(bgId: String) {
+        viewModelScope.launch { prefsRepo.updateBoardBackgroundId(bgId) }
+    }
+
+    fun updateKeyMaterialFinish(finishId: String) {
+        viewModelScope.launch { prefsRepo.updateKeyMaterialFinish(finishId) }
+    }
+
+    fun updateIlluminatedKeyboardMode(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.updateIlluminatedKeyboardMode(enabled) }
+    }
+
+    fun updateGlowIntensityLevel(level: Int) {
+        viewModelScope.launch { prefsRepo.updateGlowIntensityLevel(level) }
+    }
+
+    fun updateGyroLightingEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.updateGyroLightingEnabled(enabled) }
+    }
+
+    fun updateGhostKeysMode(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.updateGhostKeysMode(enabled) }
+    }
+
+    fun updateNeighborLightRipple(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.updateNeighborLightRipple(enabled) }
+    }
+
+    fun updateStealthPrivacyMode(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.updateStealthPrivacyMode(enabled) }
     }
 
     fun resetDesignDefaults() {

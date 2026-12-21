@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.crypto.CipherArmorMode
@@ -63,7 +64,8 @@ data class KeyboardSettings(
     val glowIntensityLevel: Int = 2,
     val illuminatedKeyboardMode: Boolean = false,
     val boardBackgroundId: String = "theme",
-    val arabicStyleModeId: String = "normal"
+    val arabicStyleModeId: String = "normal",
+    val boardBackgroundVersion: Long = 0L
 )
 
 class KeyboardPreferencesRepository(context: Context) {
@@ -129,6 +131,7 @@ class KeyboardPreferencesRepository(context: Context) {
         val ILLUMINATED_KEYBOARD_MODE = booleanPreferencesKey("illuminated_keyboard_mode")
         val BOARD_BACKGROUND_ID = stringPreferencesKey("board_background_id")
         val ARABIC_STYLE_MODE_ID = stringPreferencesKey("arabic_style_mode_id")
+        val BOARD_BACKGROUND_VERSION = longPreferencesKey("board_background_version")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = safeContext.deviceProtectedSettingsStore.data.map { prefs ->
@@ -170,7 +173,8 @@ class KeyboardPreferencesRepository(context: Context) {
             glowIntensityLevel = (prefs[Keys.GLOW_INTENSITY_LEVEL] ?: 2).coerceIn(0, 3),
             illuminatedKeyboardMode = prefs[Keys.ILLUMINATED_KEYBOARD_MODE] ?: false,
             boardBackgroundId = prefs[Keys.BOARD_BACKGROUND_ID] ?: "theme",
-            arabicStyleModeId = prefs[Keys.ARABIC_STYLE_MODE_ID] ?: "normal"
+            arabicStyleModeId = prefs[Keys.ARABIC_STYLE_MODE_ID] ?: "normal",
+            boardBackgroundVersion = prefs[Keys.BOARD_BACKGROUND_VERSION] ?: 0L
         )
     }
 
@@ -247,7 +251,12 @@ class KeyboardPreferencesRepository(context: Context) {
     }
 
     suspend fun updateArabicLayout(layoutId: String) {
-        safeContext.deviceProtectedSettingsStore.edit { it[Keys.ARABIC_LAYOUT_ID] = layoutId }
+        safeContext.deviceProtectedSettingsStore.edit {
+            it[Keys.ARABIC_LAYOUT_ID] = layoutId
+            if (layoutId == com.example.keyboard.ArabicLayoutPreset.DOTLESS_ARABIC.id) {
+                it[Keys.ARABIC_STYLE_MODE_ID] = "normal"
+            }
+        }
     }
 
     suspend fun updateKeyHorizontalGapDp(gapDp: Int) {
@@ -311,7 +320,10 @@ class KeyboardPreferencesRepository(context: Context) {
     }
 
     suspend fun updateBoardBackgroundId(bgId: String) {
-        safeContext.deviceProtectedSettingsStore.edit { it[Keys.BOARD_BACKGROUND_ID] = bgId }
+        safeContext.deviceProtectedSettingsStore.edit {
+            it[Keys.BOARD_BACKGROUND_ID] = bgId
+            it[Keys.BOARD_BACKGROUND_VERSION] = System.currentTimeMillis()
+        }
     }
 
     suspend fun updateArabicStyleMode(modeId: String) {

@@ -9,11 +9,15 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.example.data.KeyboardPreferencesRepository
 import com.example.keyboard.KeySoundStyle
 import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.BorderStroke
@@ -31,6 +35,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -70,6 +75,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -152,7 +158,18 @@ fun ShieldKeyboardMainScreen(
 
     val rootCtx = LocalContext.current
     val rootScope = rememberCoroutineScope()
-    val rootPrefsRepo = remember(rootCtx) { KeyboardPreferencesRepository(rootCtx) }
+    val testFieldFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val openRealKeyboardTester: () -> Unit = {
+        viewModel.dismissPopup()
+        rootScope.launch {
+            delay(180L)
+            runCatching {
+                testFieldFocusRequester.requestFocus()
+                keyboardController?.show()
+            }
+        }
+    }
 
     fun handlePickedBackgroundUri(uri: Uri?) {
         if (uri == null) return
@@ -200,7 +217,7 @@ fun ShieldKeyboardMainScreen(
                 }
             }
             if (saved) {
-                rootPrefsRepo.updateBoardBackgroundId("custom_image")
+                viewModel.updateBoardBackgroundId("custom_image")
                 Toast.makeText(rootCtx, "تم تعيين صورة خلفية لوحة المفاتيح بنجاح", Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(rootCtx, "تعذر قراءة الصورة المختارة، جرب صورة أخرى", Toast.LENGTH_SHORT).show()
@@ -269,7 +286,8 @@ fun ShieldKeyboardMainScreen(
                         .fillMaxSize()
                         .widthIn(max = 620.dp)
                         .verticalScroll(rememberScrollState())
-                        .padding(top = 12.dp),
+                        .imePadding()
+                        .padding(top = 12.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Column(
@@ -359,35 +377,18 @@ fun ShieldKeyboardMainScreen(
                         }
                     }
 
-                    // 4. مساحة التجربة الحية (تدعم النقر لفتح كيبورد النظام الفعلي أو التجربة المباشرة بالأسفل)
+                    // 4. مساحة اختبار كيبورد نُون الحقيقي (تفتح كيبورد النظام الفعلي بالإعدادات الحقيقية بالملي)
                     PlaygroundDisplayCard(
                         text = playgroundText,
                         fieldMode = playgroundFieldMode,
+                        focusRequester = testFieldFocusRequester,
+                        isImeSelected = auditReport.isImeSelected,
+                        onOpenImePicker = onOpenImePicker,
                         onTextChange = { viewModel.setPlaygroundText(it) },
                         onSelectFieldMode = { viewModel.setPlaygroundFieldMode(it) },
                         onClear = { viewModel.clearPlaygroundText() }
                     )
                     }
-
-                    InteractiveShieldKeyboard(
-                        theme = activeTheme,
-                        settings = settings,
-                        language = playgroundLang,
-                        inputFieldMode = playgroundFieldMode,
-                        imeAction = previewImeAction,
-                        inlineDecryptPreview = inlineDecryptPreview,
-                        inlineDecryptSecondsLeft = inlineDecryptSeconds,
-                        onLanguageChange = { viewModel.setPlaygroundLanguage(it) },
-                        onCommitText = { viewModel.appendPlaygroundText(it) },
-                        onBackspace = { viewModel.backspacePlayground() },
-                        onOpenClipboard = { viewModel.openPopup(ActivePopup.PRIVATE_CLIPBOARD) },
-                        onOpenPasswordVault = { viewModel.openPopup(ActivePopup.SECURITY_GATE) },
-                        onQuickEncryptOrDecrypt = { viewModel.quickEncryptOrDecryptPlayground() },
-                        onWipeInlineDecrypt = { viewModel.wipeInlineDecryptPreview() },
-                        onOpenThemes = { viewModel.openPopup(ActivePopup.THEMES) }
-                    )
-
-                    Spacer(Modifier.height(4.dp))
                 }
             }
 
@@ -500,27 +501,25 @@ fun ShieldKeyboardMainScreen(
                         activeTheme = activeTheme,
                         onSelectTheme = { viewModel.selectTheme(it) },
                         onSelectAccentHex = { viewModel.updateCustomAccentHex(it) },
+                        onBoardBackgroundChange = { viewModel.updateBoardBackgroundId(it) },
+                        onKeyMaterialFinishChange = { viewModel.updateKeyMaterialFinish(it) },
                         onKeyShapeChange = { viewModel.updateKeyShape(it) },
                         onKeyboardFontChange = { viewModel.updateKeyboardFont(it) },
+                        onIlluminatedModeChange = { viewModel.updateIlluminatedKeyboardMode(it) },
+                        onGlowIntensityChange = { viewModel.updateGlowIntensityLevel(it) },
+                        onGyroLightingChange = { viewModel.updateGyroLightingEnabled(it) },
+                        onGhostKeysChange = { viewModel.updateGhostKeysMode(it) },
+                        onNeighborLightRippleChange = { viewModel.updateNeighborLightRipple(it) },
+                        onStealthPrivacyModeChange = { viewModel.updateStealthPrivacyMode(it) },
                         onCustomKeyHeightChange = { viewModel.updateCustomKeyHeightDp(it) },
                         onHorizontalGapChange = { viewModel.updateKeyHorizontalGapDp(it) },
                         onVerticalGapChange = { viewModel.updateKeyVerticalGapDp(it) },
                         onCornerRadiusChange = { viewModel.updateKeyCornerRadiusDp(it) },
                         onBorderWidthChange = { viewModel.updateKeyBorderWidthDp(it) },
                         onFontSizeChange = { viewModel.updateKeyFontSizeSp(it) },
-                        onArabicLayoutChange = { viewModel.updateArabicLayout(it) },
-                        onCornerHintModeChange = { viewModel.updateCornerHintMode(it) },
-                        onShowArabicDiacriticsKeyChange = { viewModel.updateShowArabicDiacriticsKey(it) },
-                        onShowNumberRowChange = { viewModel.updateShowNumberRow(it) },
-                        onSoundChange = { viewModel.updateSoundEnabled(it) },
-                        onSoundStyleChange = { viewModel.updateSoundStyle(it) },
-                        onHapticChange = { viewModel.updateHapticFeedback(it) },
-                        onKeyPopupChange = { viewModel.updateKeyPopupPreview(it) },
-                        onSuggestionsChange = { viewModel.updateSuggestionsEnabled(it) },
-                        onTranslatorChange = { viewModel.updateTranslatorEnabled(it) },
-                        onMedicalPackChange = { viewModel.updateMedicalPackEnabled(it) },
                         onPickBackgroundImage = launchBackgroundImagePicker,
                         onResetDesign = { viewModel.resetDesignDefaults() },
+                        onTestKeyboardNow = openRealKeyboardTester,
                         onDismiss = { viewModel.dismissPopup() }
                     )
                 }
@@ -531,48 +530,23 @@ fun ShieldKeyboardMainScreen(
                         onDismiss = { viewModel.dismissPopup() },
                         onDefaultLanguageChange = { viewModel.updateDefaultLanguage(it) },
                         onArabicLayoutChange = { viewModel.updateArabicLayout(it) },
-                        onKeyboardFontChange = { viewModel.updateKeyboardFont(it) },
-                        onKeyHeightChange = { viewModel.updateKeyHeight(it) },
-                        onDefaultArmorChange = { viewModel.updateDefaultArmorMode(it) },
                         onOptionalAutoDeleteMinutesChange = {
                             viewModel.updateOptionalClipboardAutoDeleteMinutes(it)
-                        },
-                        onClearSystemClipboardAfterEncryptedSaveChange = {
-                            viewModel.updateClearSystemClipboardAfterEncryptedSave(it)
                         },
                         onShowNumberRowChange = { viewModel.updateShowNumberRow(it) },
                         onKeyPopupChange = { viewModel.updateKeyPopupPreview(it) },
                         onHapticChange = { viewModel.updateHapticFeedback(it) },
                         onSoundChange = { viewModel.updateSoundEnabled(it) },
                         onSoundStyleChange = { viewModel.updateSoundStyle(it) },
-                        onKeyShapeChange = { viewModel.updateKeyShape(it) },
                         onMedicalPackChange = { viewModel.updateMedicalPackEnabled(it) },
                         onSuggestionsChange = { viewModel.updateSuggestionsEnabled(it) },
                         onTranslatorChange = { viewModel.updateTranslatorEnabled(it) },
                         onScreenShieldChange = { viewModel.updateScreenShield(it) },
+                        onStealthPrivacyModeChange = { viewModel.updateStealthPrivacyMode(it) },
                         onCornerHintModeChange = { viewModel.updateCornerHintMode(it) },
                         onShowArabicDiacriticsKeyChange = { viewModel.updateShowArabicDiacriticsKey(it) },
-                        backupStatusMessage = backupStatusMsg,
-                        isBackupBusy = isBackupBusy,
-                        onExportFullBackup = { pass ->
-                            viewModel.prepareFullEncryptedBackup(pass) {
-                                runCatching {
-                                    exportBackupLauncher.launch("Noon_Full_Backup.ukey")
-                                }.onFailure {
-                                    viewModel.savePendingBackupDirectlyToDownloads()
-                                }
-                            }
-                        },
-                        onImportFullBackup = { pass ->
-                            viewModel.prepareFullEncryptedImport(pass) {
-                                runCatching {
-                                    importBackupLauncher.launch(arrayOf("*/*"))
-                                }.onFailure {
-                                    viewModel.reportBackupPickerError("تعذر فتح مدير الملفات على هذا الجهاز")
-                                }
-                            }
-                        },
-                        onOpenSecurityGate = { viewModel.openPopup(ActivePopup.SECURITY_GATE) }
+                        onOpenSecurityGate = { viewModel.openPopup(ActivePopup.SECURITY_GATE) },
+                        onTestKeyboardNow = openRealKeyboardTester
                     )
                 }
 
@@ -928,6 +902,9 @@ private fun PopupHubCard(
 private fun PlaygroundDisplayCard(
     text: String,
     fieldMode: InputFieldMode,
+    focusRequester: FocusRequester,
+    isImeSelected: Boolean,
+    onOpenImePicker: () -> Unit,
     onTextChange: (String) -> Unit,
     onSelectFieldMode: (InputFieldMode) -> Unit,
     onClear: () -> Unit
@@ -1012,11 +989,37 @@ private fun PlaygroundDisplayCard(
                 InputFieldMode.PASSWORD -> KeyboardType.Password
                 InputFieldMode.TEXT -> KeyboardType.Text
             }
+            if (!isImeSelected) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "اختر كيبورد نُون كافتراضي لتظهر إعداداتك هنا فوراً",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onOpenImePicker) {
+                            Text("اختيار نُون")
+                        }
+                    }
+                }
+            }
+
             OutlinedTextField(
                 value = text,
                 onValueChange = onTextChange,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("انقر هنا لاختبار كيبورد نُون الفعلي أو اكتب بالمعاينة بالأسفل...") },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+                placeholder = { Text("انقر هنا للكتابة وتجربة كيبورد نُون الحقيقي...") },
                 keyboardOptions = KeyboardOptions(keyboardType = kbType),
                 visualTransformation = if (fieldMode == InputFieldMode.PASSWORD) {
                     PasswordVisualTransformation()
