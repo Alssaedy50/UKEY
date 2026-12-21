@@ -2,6 +2,7 @@ package com.example.keyboard
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import java.util.Calendar
 
 enum class KeyShapeStyle(val id: String, val labelAr: String) {
     SCULPTED_CUBE_3D("sculpted_cube_3d", "مكعب 3D حقيقي"),
@@ -17,6 +18,19 @@ enum class KeyShapeStyle(val id: String, val labelAr: String) {
     companion object {
         fun fromId(id: String?): KeyShapeStyle =
             entries.firstOrNull { it.id == id } ?: CLASSIC
+    }
+}
+
+enum class KeyMaterialFinish(val id: String, val labelAr: String) {
+    STANDARD("standard", "قياسي ناعم"),
+    FROSTED_GLASS("frosted_glass", "زجاج مصنفر"),
+    BRUSHED_METAL("brushed_metal", "معدن مصقول"),
+    CARBON_WEAVE("carbon_weave", "كربون مخطط"),
+    PAPER_GRAIN("paper_grain", "ورق حبيبي");
+
+    companion object {
+        fun fromId(id: String?): KeyMaterialFinish =
+            entries.firstOrNull { it.id == id } ?: STANDARD
     }
 }
 
@@ -504,9 +518,65 @@ object KeyboardThemes {
         popupTextColor = Color(0xFF6EE7B7)
     )
 
+    val CIRCADIAN_LIVING = KeyboardThemeSpec(
+        id = "circadian_living",
+        nameAr = "الحي التلقائي (حسب الوقت)",
+        subtitleAr = "يتدرج تلقائياً: فجر دافئ، نهار واضح، غروب برونزي، وليل AMOLED",
+        isDark = true,
+        boardBg = Color(0xFF0A0908),
+        toolbarBg = Color(0xFF14120F),
+        keyBg = Color(0xFF1D1A15),
+        keyPressedBg = Color(0xFFD4AF37),
+        actionKeyBg = Color(0xFF16130E),
+        accentColor = Color(0xFFD4AF37),
+        onAccentColor = Color(0xFF1E1603),
+        keyTextColor = Color(0xFFFAF3E0),
+        secondaryTextColor = Color(0xFFB59F6B),
+        keyBorderColor = Color(0xFF332B1D),
+        popupBg = Color(0xFF261F12),
+        popupTextColor = Color(0xFFFDE68A)
+    )
+
+    fun resolveCircadianPalette(hour24: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)): KeyboardThemeSpec {
+        return when (hour24) {
+            in 5..10 -> WARM_PAPER
+            in 11..16 -> CLINICAL_LIGHT
+            in 17..20 -> SABAEAN_GOLD
+            else -> AMOLED_PURE
+        }
+    }
+
+    fun applyStealthPrivacy(base: KeyboardThemeSpec): KeyboardThemeSpec {
+        return base.copy(
+            isDark = true,
+            boardBg = Color(0xFF060607),
+            toolbarBg = Color(0xFF0A0A0C),
+            keyBg = Color(0xFF111214),
+            keyPressedBg = Color(0xFF111214),
+            actionKeyBg = Color(0xFF0D0E10),
+            accentColor = Color(0xFF3A3F45),
+            onAccentColor = Color(0xFF8A9099),
+            keyTextColor = Color(0xFF5D636C),
+            secondaryTextColor = Color(0xFF373B42),
+            keyBorderColor = Color(0xFF1A1C20),
+            popupBg = Color(0xFF111214),
+            popupTextColor = Color(0xFF5D636C)
+        )
+    }
+
+    fun applyMusnadMood(base: KeyboardThemeSpec): KeyboardThemeSpec {
+        val gold = Color(0xFFD4AF37)
+        return base.copy(
+            accentColor = gold,
+            keyPressedBg = gold,
+            onAccentColor = Color(0xFF1E1603)
+        )
+    }
+
     fun is3DCubeTheme(themeId: String): Boolean = themeId.startsWith("cube_")
 
     val allThemes: List<KeyboardThemeSpec> = listOf(
+        CIRCADIAN_LIVING,
         CUBE_OBSIDIAN_GOLD,
         CUBE_FROSTED_CRYSTAL,
         CUBE_WARM_CERAMIC,
@@ -535,7 +605,7 @@ object KeyboardThemes {
         allThemes.firstOrNull { it.id == id } ?: OBSIDIAN_EMERALD
 
     fun resolve(themeId: String, customAccentHex: String): KeyboardThemeSpec {
-        val base = byId(themeId)
+        val base = if (themeId == CIRCADIAN_LIVING.id) resolveCircadianPalette() else byId(themeId)
         if (customAccentHex.isBlank()) return base
         val swatch = accentSwatches.firstOrNull { it.hex.equals(customAccentHex, ignoreCase = true) }
             ?: return base

@@ -58,6 +58,19 @@ class SculptedCube3DDrawable(
     private val keyRect = RectF()
     private val borderRect = RectF()
 
+    private var tiltX: Float = 0f
+    private var tiltY: Float = 0f
+
+    fun updateTilt(tx: Float, ty: Float) {
+        val nx = tx.coerceIn(-1f, 1f)
+        val ny = ty.coerceIn(-1f, 1f)
+        if (kotlin.math.abs(nx - tiltX) >= 0.03f || kotlin.math.abs(ny - tiltY) >= 0.03f) {
+            tiltX = nx
+            tiltY = ny
+            invalidateSelf()
+        }
+    }
+
     private fun dp(value: Float): Float = value * density
 
     private fun withAlpha(argb: Int, alpha: Int): Int {
@@ -198,9 +211,11 @@ class SculptedCube3DDrawable(
             }
         }
 
+        val shiftX = tiltX * keyRect.width() * 0.42f
+        val shiftY = tiltY * keyRect.height() * 0.24f
         bodyPaint.shader = LinearGradient(
-            keyRect.centerX(), keyRect.top,
-            keyRect.centerX(), keyRect.bottom,
+            keyRect.centerX() + shiftX, keyRect.top + shiftY,
+            keyRect.centerX() - shiftX, keyRect.bottom - shiftY,
             intArrayOf(topColor, bottomColor),
             floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP
@@ -236,9 +251,11 @@ class SculptedCube3DDrawable(
 
         val strokePx = if (customBorderPx > dp(1.2f)) customBorderPx else dp(1f)
         borderPaint.strokeWidth = strokePx
+        val rimShiftX = tiltX * keyRect.width() * 0.55f
+        val rimShiftY = tiltY * keyRect.height() * 0.30f
         borderPaint.shader = LinearGradient(
-            keyRect.centerX(), keyRect.top,
-            keyRect.centerX(), keyRect.bottom,
+            keyRect.centerX() + rimShiftX, keyRect.top + rimShiftY,
+            keyRect.centerX() - rimShiftX, keyRect.bottom - rimShiftY,
             intArrayOf(topStroke, sideStroke, sideStroke, bottomStroke),
             floatArrayOf(0f, 0.38f, 0.68f, 1f),
             Shader.TileMode.CLAMP

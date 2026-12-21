@@ -4,6 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
@@ -65,6 +69,8 @@ import com.example.data.OfflineTranslatorEngine
 import com.example.data.TranslationResult
 import com.example.data.PrivateClipboardRepository
 import com.example.keyboard.ArabicDecorators
+import com.example.keyboard.KeyMaterialFinish
+import com.example.keyboard.MaterialSurfaceDrawable
 import com.example.keyboard.SculptedCube3DDrawable
 import android.graphics.Color
 import com.example.keyboard.ArabicLayoutPreset
@@ -135,6 +141,29 @@ class SecureKeyboardService : InputMethodService() {
     private val loadedSoundIds = HashSet<Int>()
     private var lastSoundStreamId: Int = 0
     private var lastKeySoundTimeMs: Long = 0L
+    private var sensorManager: SensorManager? = null
+    private var tiltSensor: Sensor? = null
+    private var tiltSensorRegistered: Boolean = false
+    private var filteredTiltX: Float = 0f
+    private var filteredTiltY: Float = 0f
+    private val activeCubeDrawables = mutableListOf<SculptedCube3DDrawable>()
+    private val keyRippleGrid = mutableListOf<MutableList<View>>()
+    private val tiltSensorListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent?) {
+            val vals = event?.values ?: return
+            if (vals.size < 2 || activeCubeDrawables.isEmpty()) return
+            val rawX = (vals[0] / 6.0f).coerceIn(-1f, 1f)
+            val rawY = ((vals[1] - 4.5f) / 6.0f).coerceIn(-1f, 1f)
+            val nextX = filteredTiltX + 0.18f * (rawX - filteredTiltX)
+            val nextY = filteredTiltY + 0.18f * (rawY - filteredTiltY)
+            if (abs(nextX - filteredTiltX) >= 0.04f || abs(nextY - filteredTiltY) >= 0.04f) {
+                filteredTiltX = nextX
+                filteredTiltY = nextY
+                activeCubeDrawables.forEach { it.updateTilt(filteredTiltX, filteredTiltY) }
+            }
+        }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    }
     private var suggestionBarContainer: LinearLayout? = null
     private var ibmArabicTypeface: Typeface? = null
     private var feedStatusBanner: String? = null
@@ -226,6 +255,9 @@ class SecureKeyboardService : InputMethodService() {
         arabicTypeface = runCatching { ResourcesCompat.getFont(this, R.font.cairo) }.getOrNull()
         ibmArabicTypeface = runCatching { ResourcesCompat.getFont(this, R.font.ibm_plex_sans_arabic) }.getOrNull()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        tiltSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
+            ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         vibrator = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
@@ -246,7 +278,7 @@ class SecureKeyboardService : InputMethodService() {
             prefsRepo.settingsFlow.collectLatest { loaded ->
                 val langChanged = settings.defaultLanguage != loaded.defaultLanguage
                 settings = loaded
-                activeTheme = KeyboardThemes.resolve(loaded.themeId, loaded.customAccentHex)
+                activeTheme = resolveEffectiveTheme(loaded)
                 OfflineSuggestionEngine.setMedicalPackEnabled(applicationContext, loaded.medicalPackEnabled)
                 if (langChanged && inputFieldMode == InputFieldMode.TEXT) {
                     currentLanguage = loaded.defaultLanguage
@@ -481,12 +513,14 @@ class SecureKeyboardService : InputMethodService() {
             runCatching { prefsRepo.currentSettings() }.onSuccess { latest ->
                 if (latest != settings) {
                     settings = latest
-                    activeTheme = KeyboardThemes.resolve(latest.themeId, latest.customAccentHex)
+                    activeTheme = resolveEffectiveTheme(latest)
                     rebuildKeyboardUi()
                 }
             }
         }
+        activeTheme = resolveEffectiveTheme(settings)
         rebuildKeyboardUi()
+        updateTiltSensorRegistration(active = true)
     }
 
     override fun onUpdateSelection(
@@ -534,6 +568,7 @@ class SecureKeyboardService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        updateTiltSensorRegistration(active = false)
         dismissPopups()
         val nowMs = System.currentTimeMillis()
         val keepingVaultForBiometric = (pendingOpenVaultAfterBiometric && (nowMs - pendingOpenVaultTimestampMs <= 60_000L)) ||
@@ -548,6 +583,7 @@ class SecureKeyboardService : InputMethodService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        updateTiltSensorRegistration(active = false)
         mainHandler.removeCallbacks(clipExpiryRunnable)
         runCatching { clipboardManager?.removePrimaryClipChangedListener(clipChangedListener) }
         runCatching { soundPool?.release() }
@@ -678,7 +714,58 @@ class SecureKeyboardService : InputMethodService() {
         WindowInsetsControllerCompat(win, win.decorView).isAppearanceLightNavigationBars = !activeTheme.isDark
     }
 
+    private fun resolveEffectiveTheme(s: KeyboardSettings = settings): KeyboardThemeSpec {
+        val base = KeyboardThemes.resolve(s.themeId, s.customAccentHex)
+        return when {
+            s.stealthPrivacyMode -> KeyboardThemes.applyStealthPrivacy(base)
+            arabicStyleMode == ArabicStyleMode.MUSNAD && currentLanguage == KeyboardLanguage.ARABIC ->
+                KeyboardThemes.applyMusnadMood(base)
+            else -> base
+        }
+    }
+
+    private fun updateTiltSensorRegistration(active: Boolean) {
+        val sm = sensorManager ?: return
+        val sensor = tiltSensor ?: return
+        val shouldRun = active &&
+            isInputViewShown &&
+            settings.gyroLightingEnabled &&
+            !settings.stealthPrivacyMode &&
+            KeyShapeStyle.fromId(settings.keyShapeId) == KeyShapeStyle.SCULPTED_CUBE_3D
+        if (shouldRun && !tiltSensorRegistered) {
+            runCatching {
+                sm.registerListener(tiltSensorListener, sensor, SensorManager.SENSOR_DELAY_UI)
+                tiltSensorRegistered = true
+            }
+        } else if (!shouldRun && tiltSensorRegistered) {
+            runCatching { sm.unregisterListener(tiltSensorListener) }
+            tiltSensorRegistered = false
+        }
+    }
+
+    private fun triggerNeighborRipple(rowIdx: Int, colIdx: Int) {
+        if (!settings.neighborLightRipple || settings.stealthPrivacyMode || isAcousticMaskedContext()) return
+        val targets = listOf(
+            rowIdx to (colIdx - 1),
+            rowIdx to (colIdx + 1),
+            (rowIdx - 1) to colIdx,
+            (rowIdx + 1) to colIdx
+        )
+        targets.forEach { (r, c) ->
+            val overlay = keyRippleGrid.getOrNull(r)?.getOrNull(c) ?: return@forEach
+            overlay.animate().cancel()
+            overlay.visibility = View.VISIBLE
+            overlay.alpha = 0.28f
+            overlay.animate()
+                .alpha(0f)
+                .setDuration(190L)
+                .withEndAction { overlay.visibility = View.INVISIBLE }
+                .start()
+        }
+    }
+
     private fun rebuildKeyboardUi() {
+        activeTheme = resolveEffectiveTheme(settings)
         val root = rootContainer ?: return
         root.setBackgroundColor(activeTheme.boardBgArgb)
         updateNavigationBarTheme()
@@ -1259,8 +1346,19 @@ class SecureKeyboardService : InputMethodService() {
             layoutParams = LinearLayout.LayoutParams(dp(155), dp(36))
         }
 
+        val stealthItem = createToolbarChip(
+            if (settings.stealthPrivacyMode) "🕶 إيقاف التمويه البصري" else "🕶 وضع التمويه البصري",
+            highlighted = settings.stealthPrivacyMode
+        ) {
+            dismissLeftMenu()
+            serviceScope.launch { prefsRepo.updateStealthPrivacyMode(!settings.stealthPrivacyMode) }
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(dp(155), dp(36)).apply { topMargin = dp(6) }
+        }
+
         menuBox.addView(vaultItem)
         menuBox.addView(cryptoItem)
+        menuBox.addView(stealthItem)
 
         val popup = PopupWindow(
             menuBox,
@@ -2846,7 +2944,7 @@ class SecureKeyboardService : InputMethodService() {
             ArabicStyleMode.entries.forEach { mode ->
                 sRow.addView(createToolbarChip(mode.labelAr, highlighted = arabicStyleMode == mode) {
                     arabicStyleMode = mode
-                    buildInlinePanel()
+                    rebuildKeyboardUi()
                 }.apply {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                         setMargins(dp(2), dp(2), dp(2), dp(2))
@@ -2854,6 +2952,74 @@ class SecureKeyboardService : InputMethodService() {
                 })
             }
             card.addView(sRow)
+        }
+
+        // القسم 2.5: التأثيرات البصرية والخصوصية والثيم الحي
+        addSection("التأثيرات البصرية والخصوصية") { card ->
+            val vRow1 = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            vRow1.addView(createToolbarChip(
+                if (settings.stealthPrivacyMode) "التمويه البصري ✓" else "التمويه البصري",
+                highlighted = settings.stealthPrivacyMode
+            ) {
+                serviceScope.launch { prefsRepo.updateStealthPrivacyMode(!settings.stealthPrivacyMode) }
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
+            vRow1.addView(createToolbarChip(
+                if (settings.ghostKeysMode) "مفاتيح شبحية ✓" else "مفاتيح شبحية",
+                highlighted = settings.ghostKeysMode
+            ) {
+                serviceScope.launch { prefsRepo.updateGhostKeysMode(!settings.ghostKeysMode) }
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
+            card.addView(vRow1)
+
+            val vRow2 = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            vRow2.addView(createToolbarChip(
+                if (settings.neighborLightRipple) "موجة التوهج ✓" else "موجة التوهج",
+                highlighted = settings.neighborLightRipple
+            ) {
+                serviceScope.launch { prefsRepo.updateNeighborLightRipple(!settings.neighborLightRipple) }
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
+            vRow2.addView(createToolbarChip(
+                if (settings.gyroLightingEnabled) "إضاءة الميلان 3D ✓" else "إضاءة الميلان 3D",
+                highlighted = settings.gyroLightingEnabled
+            ) {
+                serviceScope.launch { prefsRepo.updateGyroLightingEnabled(!settings.gyroLightingEnabled) }
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
+            card.addView(vRow2)
+
+            val isCircadian = settings.themeId == KeyboardThemes.CIRCADIAN_LIVING.id
+            card.addView(createToolbarChip(
+                if (isCircadian) "الثيم الحي التلقائي (حسب ساعات اليوم) ✓" else "تفعيل الثيم الحي التلقائي (حسب ساعات اليوم)",
+                highlighted = isCircadian
+            ) {
+                serviceScope.launch {
+                    prefsRepo.updateTheme(
+                        if (isCircadian) KeyboardThemes.OBSIDIAN_EMERALD.id else KeyboardThemes.CIRCADIAN_LIVING.id
+                    )
+                }
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    setMargins(dp(2), dp(3), dp(2), dp(2))
+                }
+            })
+        }
+
+        // القسم 2.6: مختبر خامات سطح المفاتيح (أوفلاين)
+        addSection("خامة سطح المفاتيح") { card ->
+            KeyMaterialFinish.entries.chunked(3).forEach { chunk ->
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                chunk.forEach { mat ->
+                    row.addView(createToolbarChip(mat.labelAr, highlighted = settings.keyMaterialFinishId == mat.id) {
+                        serviceScope.launch { prefsRepo.updateKeyMaterialFinish(mat.id) }
+                    })
+                }
+                card.addView(row)
+            }
         }
 
         // القسم 3: أنماط صوت النقر السريعة
@@ -3018,7 +3184,12 @@ class SecureKeyboardService : InputMethodService() {
                     cornerRadiusPx = customRadius ?: dp(8).toFloat(),
                     density = resources.displayMetrics.density,
                     customBorderPx = borderPx.toFloat()
-                )
+                ).also {
+                    if (!isPressed) {
+                        it.updateTilt(filteredTiltX, filteredTiltY)
+                        activeCubeDrawables.add(it)
+                    }
+                }
             }
             KeyShapeStyle.TACTILE_3D -> {
                 val rad = customRadius ?: dp(8).toFloat()
@@ -3034,27 +3205,55 @@ class SecureKeyboardService : InputMethodService() {
                     setLayerInset(1, 0, 0, 0, bottomInset)
                 }
             }
+        }.let { baseDrawable ->
+            val finish = KeyMaterialFinish.fromId(settings.keyMaterialFinishId)
+            if (finish == KeyMaterialFinish.STANDARD || settings.stealthPrivacyMode) {
+                baseDrawable
+            } else {
+                MaterialSurfaceDrawable(
+                    baseDrawable = baseDrawable,
+                    finish = finish,
+                    isDark = activeTheme.isDark,
+                    cornerRadiusPx = customRadius ?: dp(8).toFloat(),
+                    density = resources.displayMetrics.density
+                )
+            }
         }
     }
 
     private fun buildKeyRows() {
         val container = keysContainer ?: return
         container.removeAllViews()
+        activeCubeDrawables.clear()
+        keyRippleGrid.clear()
         container.isMotionEventSplittingEnabled = true
         container.clipChildren = false
         container.clipToPadding = false
 
+        val isSecurityHalo = panelMode == PanelMode.PASSWORDS ||
+            panelMode == PanelMode.CRYPTO_TOOL ||
+            panelMode == PanelMode.CRYPTO_SET_RAM_KEY
+        val isMusnadHalo = arabicStyleMode == ArabicStyleMode.MUSNAD && currentLanguage == KeyboardLanguage.ARABIC
+        val hairlineHeightDp = when {
+            isSecurityHalo -> 2
+            isMusnadHalo && !settings.stealthPrivacyMode -> 2
+            else -> 1
+        }
+        val hairlineColor = when {
+            settings.stealthPrivacyMode -> Color.argb(24, 90, 96, 104)
+            isSecurityHalo -> Color.rgb(0x10, 0xB9, 0x81)
+            isMusnadHalo -> Color.rgb(0xD4, 0xAF, 0x37)
+            activeTheme.isDark -> Color.argb(28, 255, 255, 255)
+            else -> Color.argb(26, 0, 0, 0)
+        }
         val hairline = View(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(1)
+                dp(hairlineHeightDp)
             ).apply {
                 setMargins(dp(8), 0, dp(8), dp(4))
             }
-            setBackgroundColor(
-                if (activeTheme.isDark) Color.argb(28, 255, 255, 255)
-                else Color.argb(26, 0, 0, 0)
-            )
+            setBackgroundColor(hairlineColor)
         }
         container.addView(hairline)
 
@@ -3114,12 +3313,14 @@ class SecureKeyboardService : InputMethodService() {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.32f)
                 })
             }
+            val rowRipples = mutableListOf<View>()
+            keyRippleGrid.add(rowRipples)
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(1f)
             var accWeight = 0f
-            row.forEach { keySpec ->
+            row.forEachIndexed { colIndex, keySpec ->
                 val centerRatio = ((accWeight + keySpec.weight * 0.5f) / totalWeight).coerceIn(0f, 1f)
                 accWeight += keySpec.weight
-                rowLayout.addView(createKeyButton(keySpec, isNumberRow, centerRatio))
+                rowLayout.addView(createKeyButton(keySpec, isNumberRow, centerRatio, rowIndex, colIndex, rowRipples))
             }
             if (isEnglishHomeRow) {
                 rowLayout.addView(View(this).apply {
@@ -3128,10 +3329,19 @@ class SecureKeyboardService : InputMethodService() {
             }
             container.addView(rowLayout)
         }
+        updateTiltSensorRegistration(active = isInputViewShown)
     }
 
-    private fun createKeyButton(spec: KeySpec, isNumberRow: Boolean, keyXRatio: Float = 0.5f): View {
-        val suppressPopups = inputFieldMode == InputFieldMode.PASSWORD ||
+    private fun createKeyButton(
+        spec: KeySpec,
+        isNumberRow: Boolean,
+        keyXRatio: Float = 0.5f,
+        rowIdx: Int = -1,
+        colIdx: Int = -1,
+        rowRippleList: MutableList<View>? = null
+    ): View {
+        val suppressPopups = settings.stealthPrivacyMode ||
+            inputFieldMode == InputFieldMode.PASSWORD ||
             panelMode == PanelMode.CRYPTO_SET_RAM_KEY ||
             (panelMode == PanelMode.PASSWORDS && !vaultLock.isVaultUnlocked)
 
@@ -3159,7 +3369,22 @@ class SecureKeyboardService : InputMethodService() {
         }
 
         val normalBg = makeKeyBackground(bgArgb, isPressed = false, isAccent = spec.isAccent)
-        val pressedBg = makeKeyBackground(activeTheme.keyPressedBgArgb, isPressed = true, isAccent = spec.isAccent)
+        val pressedBg = if (settings.stealthPrivacyMode) normalBg else makeKeyBackground(activeTheme.keyPressedBgArgb, isPressed = true, isAccent = spec.isAccent)
+        val rippleRad = if (settings.keyCornerRadiusDp >= 0) dp(settings.keyCornerRadiusDp.coerceIn(0, 22)).toFloat() else dp(8).toFloat()
+        val rippleOverlay = View(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = rippleRad
+                setColor(activeTheme.accentArgb)
+            }
+            alpha = 0f
+            visibility = View.INVISIBLE
+        }
+        rowRippleList?.add(rippleOverlay)
         val keyCap = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -3172,6 +3397,7 @@ class SecureKeyboardService : InputMethodService() {
             }
             background = normalBg
         }
+        keyCap.addView(rippleOverlay)
         touchCell.addView(keyCap)
 
         val vectorIconRes: Int? = when (spec.action) {
@@ -3237,6 +3463,9 @@ class SecureKeyboardService : InputMethodService() {
                             setShadowLayer(dp(2).toFloat(), 0f, dp(1).toFloat(), if (activeTheme.isDark) Color.argb(165, 0, 0, 0) else Color.argb(65, 255, 255, 255))
                     }
                 }
+            }
+            if (settings.ghostKeysMode && currentLayer == KeyboardLayer.LETTERS && spec.action == KeyAction.CHAR) {
+                labelView.alpha = 0.15f
             }
             keyCap.addView(labelView)
         }
@@ -3323,6 +3552,9 @@ class SecureKeyboardService : InputMethodService() {
                     iconView?.setColorFilter(pressedFg)
                     performKeyHaptic(v)
                     playKeyClickSound(spec.action, xRatio = keyXRatio, isRelease = false)
+                    if (rowIdx >= 0 && colIdx >= 0) {
+                        triggerNeighborRipple(rowIdx, colIdx)
+                    }
                     downSoundPlayed = true
                     downElapsedMs = SystemClock.elapsedRealtime()
                     if (!suppressPopups && settings.keyPopupPreview && spec.action == KeyAction.CHAR) {
@@ -3383,6 +3615,16 @@ class SecureKeyboardService : InputMethodService() {
                         .setDuration(95L)
                         .setInterpolator(OvershootInterpolator(1.6f))
                         .start()
+                    if (settings.neighborLightRipple && !settings.stealthPrivacyMode && !isAcousticMaskedContext()) {
+                        rippleOverlay.animate().cancel()
+                        rippleOverlay.visibility = View.VISIBLE
+                        rippleOverlay.alpha = 0.22f
+                        rippleOverlay.animate()
+                            .alpha(0f)
+                            .setDuration(150L)
+                            .withEndAction { rippleOverlay.visibility = View.INVISIBLE }
+                            .start()
+                    }
                     labelView?.setTextColor(textArgb)
                     iconView?.setColorFilter(textArgb)
                     dismissKeyPreview()

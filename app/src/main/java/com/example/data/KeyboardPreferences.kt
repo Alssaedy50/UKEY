@@ -53,7 +53,12 @@ data class KeyboardSettings(
     val keyFontSizeSp: Int = 19,
     val customAccentHex: String = "",
     val cornerHintMode: String = "all",
-    val showArabicDiacriticsKey: Boolean = false
+    val showArabicDiacriticsKey: Boolean = false,
+    val keyMaterialFinishId: String = "standard",
+    val stealthPrivacyMode: Boolean = false,
+    val ghostKeysMode: Boolean = false,
+    val neighborLightRipple: Boolean = true,
+    val gyroLightingEnabled: Boolean = true
 )
 
 class KeyboardPreferencesRepository(context: Context) {
@@ -107,6 +112,11 @@ class KeyboardPreferencesRepository(context: Context) {
         val CUSTOM_ACCENT_HEX = stringPreferencesKey("custom_accent_hex")
         val CORNER_HINT_MODE = stringPreferencesKey("corner_hint_mode")
         val SHOW_ARABIC_DIACRITICS_KEY = booleanPreferencesKey("show_arabic_diacritics_key")
+        val KEY_MATERIAL_FINISH_ID = stringPreferencesKey("key_material_finish_id")
+        val STEALTH_PRIVACY_MODE = booleanPreferencesKey("stealth_privacy_mode")
+        val GHOST_KEYS_MODE = booleanPreferencesKey("ghost_keys_mode")
+        val NEIGHBOR_LIGHT_RIPPLE = booleanPreferencesKey("neighbor_light_ripple")
+        val GYRO_LIGHTING_ENABLED = booleanPreferencesKey("gyro_lighting_enabled")
     }
 
     val settingsFlow: Flow<KeyboardSettings> = safeContext.deviceProtectedSettingsStore.data.map { prefs ->
@@ -139,7 +149,12 @@ class KeyboardPreferencesRepository(context: Context) {
             keyFontSizeSp = prefs[Keys.KEY_FONT_SIZE_SP] ?: 19,
             customAccentHex = prefs[Keys.CUSTOM_ACCENT_HEX] ?: "",
             cornerHintMode = prefs[Keys.CORNER_HINT_MODE] ?: "all",
-            showArabicDiacriticsKey = prefs[Keys.SHOW_ARABIC_DIACRITICS_KEY] ?: false
+            showArabicDiacriticsKey = prefs[Keys.SHOW_ARABIC_DIACRITICS_KEY] ?: false,
+            keyMaterialFinishId = prefs[Keys.KEY_MATERIAL_FINISH_ID] ?: "standard",
+            stealthPrivacyMode = prefs[Keys.STEALTH_PRIVACY_MODE] ?: false,
+            ghostKeysMode = prefs[Keys.GHOST_KEYS_MODE] ?: false,
+            neighborLightRipple = prefs[Keys.NEIGHBOR_LIGHT_RIPPLE] ?: true,
+            gyroLightingEnabled = prefs[Keys.GYRO_LIGHTING_ENABLED] ?: true
         )
     }
 
@@ -251,6 +266,26 @@ class KeyboardPreferencesRepository(context: Context) {
         safeContext.deviceProtectedSettingsStore.edit { it[Keys.SHOW_ARABIC_DIACRITICS_KEY] = enabled }
     }
 
+    suspend fun updateKeyMaterialFinish(finishId: String) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.KEY_MATERIAL_FINISH_ID] = finishId }
+    }
+
+    suspend fun updateStealthPrivacyMode(enabled: Boolean) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.STEALTH_PRIVACY_MODE] = enabled }
+    }
+
+    suspend fun updateGhostKeysMode(enabled: Boolean) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.GHOST_KEYS_MODE] = enabled }
+    }
+
+    suspend fun updateNeighborLightRipple(enabled: Boolean) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.NEIGHBOR_LIGHT_RIPPLE] = enabled }
+    }
+
+    suspend fun updateGyroLightingEnabled(enabled: Boolean) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.GYRO_LIGHTING_ENABLED] = enabled }
+    }
+
     suspend fun resetDesignDefaults() {
         safeContext.deviceProtectedSettingsStore.edit {
             it[Keys.CUSTOM_KEY_HEIGHT_DP] = 0
@@ -264,6 +299,11 @@ class KeyboardPreferencesRepository(context: Context) {
             it[Keys.CUSTOM_ACCENT_HEX] = ""
             it[Keys.CORNER_HINT_MODE] = "all"
             it[Keys.SHOW_ARABIC_DIACRITICS_KEY] = false
+            it[Keys.KEY_MATERIAL_FINISH_ID] = "standard"
+            it[Keys.STEALTH_PRIVACY_MODE] = false
+            it[Keys.GHOST_KEYS_MODE] = false
+            it[Keys.NEIGHBOR_LIGHT_RIPPLE] = true
+            it[Keys.GYRO_LIGHTING_ENABLED] = true
         }
     }
 
@@ -297,6 +337,11 @@ class KeyboardPreferencesRepository(context: Context) {
             put("customAccentHex", s.customAccentHex)
             put("cornerHintMode", s.cornerHintMode)
             put("showArabicDiacriticsKey", s.showArabicDiacriticsKey)
+            put("keyMaterialFinishId", s.keyMaterialFinishId)
+            put("stealthPrivacyMode", s.stealthPrivacyMode)
+            put("ghostKeysMode", s.ghostKeysMode)
+            put("neighborLightRipple", s.neighborLightRipple)
+            put("gyroLightingEnabled", s.gyroLightingEnabled)
         }
     }
 
@@ -337,6 +382,11 @@ class KeyboardPreferencesRepository(context: Context) {
             if (obj.has("customAccentHex")) prefs[Keys.CUSTOM_ACCENT_HEX] = obj.optString("customAccentHex", "")
             if (obj.has("cornerHintMode")) prefs[Keys.CORNER_HINT_MODE] = obj.optString("cornerHintMode", "all")
             if (obj.has("showArabicDiacriticsKey")) prefs[Keys.SHOW_ARABIC_DIACRITICS_KEY] = obj.optBoolean("showArabicDiacriticsKey", false)
+            if (obj.has("keyMaterialFinishId")) prefs[Keys.KEY_MATERIAL_FINISH_ID] = obj.optString("keyMaterialFinishId", "standard")
+            if (obj.has("stealthPrivacyMode")) prefs[Keys.STEALTH_PRIVACY_MODE] = obj.optBoolean("stealthPrivacyMode", false)
+            if (obj.has("ghostKeysMode")) prefs[Keys.GHOST_KEYS_MODE] = obj.optBoolean("ghostKeysMode", false)
+            if (obj.has("neighborLightRipple")) prefs[Keys.NEIGHBOR_LIGHT_RIPPLE] = obj.optBoolean("neighborLightRipple", true)
+            if (obj.has("gyroLightingEnabled")) prefs[Keys.GYRO_LIGHTING_ENABLED] = obj.optBoolean("gyroLightingEnabled", true)
         }
     }
 }
