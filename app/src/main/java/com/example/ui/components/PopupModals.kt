@@ -1285,7 +1285,7 @@ fun SettingsPopupSheet(
     onExportFullBackup: (String) -> Unit,
     onImportFullBackup: (String) -> Unit,
     onOpenSecurityGate: () -> Unit,
-    onClearBackupStatus: () -> Unit
+    onClearBackupStatus: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var openPicker by remember { mutableStateOf<String?>(null) }
