@@ -3083,7 +3083,7 @@ class SecureKeyboardService : InputMethodService() {
             }.apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) } })
             card.addView(vRowGlow)
 
-            card.addView(makePanelText("شدة الضوء المتوهج:", 10f, false, activeTheme.hintTextArgb).apply {
+            card.addView(makePanelText("شدة الضوء المتوهج:", 10f, false, activeTheme.keyTextArgb).apply {
                 setPadding(dp(2), dp(4), dp(2), dp(2))
             })
             val gRow = LinearLayout(this).apply {
