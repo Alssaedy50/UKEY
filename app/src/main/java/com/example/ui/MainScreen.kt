@@ -3,6 +3,19 @@ package com.example.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.example.data.KeyboardPreferencesRepository
+import com.example.keyboard.KeySoundStyle
+import java.io.FileOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -137,6 +150,86 @@ fun ShieldKeyboardMainScreen(
         viewModel.importBackupFromUri(uri)
     }
 
+    val rootCtx = LocalContext.current
+    val rootScope = rememberCoroutineScope()
+    val rootPrefsRepo = remember(rootCtx) { KeyboardPreferencesRepository(rootCtx) }
+
+    fun handlePickedBackgroundUri(uri: Uri?) {
+        if (uri == null) return
+        rootScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                try {
+                    val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    rootCtx.contentResolver.openInputStream(uri)?.use { s1 ->
+                        BitmapFactory.decodeStream(s1, null, boundsOpts)
+                    }
+                    val srcW = boundsOpts.outWidth
+                    val srcH = boundsOpts.outHeight
+                    if (srcW <= 0 || srcH <= 0) return@withContext false
+                    var sample = 1
+                    val maxTarget = 1080
+                    while (srcW / (sample * 2) >= maxTarget || srcH / (sample * 2) >= maxTarget) {
+                        sample *= 2
+                    }
+                    val decodeOpts = BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.RGB_565
+                    }
+                    val sampled = rootCtx.contentResolver.openInputStream(uri)?.use { s2 ->
+                        BitmapFactory.decodeStream(s2, null, decodeOpts)
+                    } ?: return@withContext false
+                    val scale = minOf(1f, maxTarget.toFloat() / maxOf(sampled.width, sampled.height).toFloat())
+                    val outBmp = if (scale < 1f) {
+                        Bitmap.createScaledBitmap(
+                            sampled,
+                            (sampled.width * scale).toInt().coerceAtLeast(1),
+                            (sampled.height * scale).toInt().coerceAtLeast(1),
+                            true
+                        ).also { if (it !== sampled) sampled.recycle() }
+                    } else {
+                        sampled
+                    }
+                    val outFile = KeyboardPreferencesRepository.customBackgroundFile(rootCtx)
+                    FileOutputStream(outFile).use { fos ->
+                        outBmp.compress(Bitmap.CompressFormat.JPEG, 86, fos)
+                    }
+                    outBmp.recycle()
+                    true
+                } catch (_: Throwable) {
+                    false
+                }
+            }
+            if (saved) {
+                rootPrefsRepo.updateBoardBackgroundId("custom_image")
+                Toast.makeText(rootCtx, "تم تعيين صورة خلفية لوحة المفاتيح بنجاح", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(rootCtx, "تعذر قراءة الصورة المختارة، جرب صورة أخرى", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val pickVisualMediaLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri -> handlePickedBackgroundUri(uri) }
+
+    val openImageDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri -> handlePickedBackgroundUri(uri) }
+
+    val launchBackgroundImagePicker: () -> Unit = {
+        try {
+            pickVisualMediaLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        } catch (_: Throwable) {
+            try {
+                openImageDocLauncher.launch(arrayOf("image/*"))
+            } catch (_: Throwable) {
+                Toast.makeText(rootCtx, "تعذر فتح منتقي الصور على هذا الجهاز", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(snackbarMsg) {
@@ -228,9 +321,9 @@ fun ShieldKeyboardMainScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             PopupHubCard(
-                                title = stringResource(R.string.card_settings_title),
-                                subtitle = activeTheme.nameAr,
-                                badge = settings.keyHeightPreset.labelAr,
+                                title = "إعدادات الكيبورد",
+                                subtitle = "اللغة، الأصوات، الترتيب، والخصوصية",
+                                badge = KeySoundStyle.fromId(settings.soundStyleId).labelAr,
                                 icon = Icons.Rounded.Tune,
                                 isHighlighted = false,
                                 testTag = "hub_settings_card",
@@ -244,8 +337,8 @@ fun ShieldKeyboardMainScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             PopupHubCard(
-                                title = "استوديو التصميم",
-                                subtitle = "الأحجام، الأشكال، الثيمات، والترتيب",
+                                title = "استوديو الكيبورد",
+                                subtitle = "الثيمات، الخلفية، الإضاءة، والأحجام",
                                 badge = activeTheme.nameAr,
                                 icon = Icons.Rounded.Palette,
                                 isHighlighted = false,
@@ -426,6 +519,7 @@ fun ShieldKeyboardMainScreen(
                         onSuggestionsChange = { viewModel.updateSuggestionsEnabled(it) },
                         onTranslatorChange = { viewModel.updateTranslatorEnabled(it) },
                         onMedicalPackChange = { viewModel.updateMedicalPackEnabled(it) },
+                        onPickBackgroundImage = launchBackgroundImagePicker,
                         onResetDesign = { viewModel.resetDesignDefaults() },
                         onDismiss = { viewModel.dismissPopup() }
                     )
@@ -456,6 +550,8 @@ fun ShieldKeyboardMainScreen(
                         onSuggestionsChange = { viewModel.updateSuggestionsEnabled(it) },
                         onTranslatorChange = { viewModel.updateTranslatorEnabled(it) },
                         onScreenShieldChange = { viewModel.updateScreenShield(it) },
+                        onCornerHintModeChange = { viewModel.updateCornerHintMode(it) },
+                        onShowArabicDiacriticsKeyChange = { viewModel.updateShowArabicDiacriticsKey(it) },
                         backupStatusMessage = backupStatusMsg,
                         isBackupBusy = isBackupBusy,
                         onExportFullBackup = { pass ->
