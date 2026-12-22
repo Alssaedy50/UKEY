@@ -746,7 +746,7 @@ fun ThemesPopupSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var activeTab by remember { mutableStateOf(0) }
-    val tabs = listOf("المظهر", "الشكل والإضاءة", "المقاسات")
+    val tabs = listOf("المظهر", "الإضاءة", "المقاسات")
     var openPicker by remember { mutableStateOf<String?>(null) }
 
     val bgCtx = LocalContext.current
@@ -754,13 +754,13 @@ fun ThemesPopupSheet(
     val hasCustomBg = KeyboardPreferencesRepository.customBackgroundFile(bgCtx).exists()
 
     val bgLabels = mapOf(
-        "theme" to "خلفية الثيم",
+        "theme" to "الثيم",
         "aurora_neon" to "شفق نيون",
         "midnight_gold" to "ليل ذهبي",
         "cyber_purple" to "بنفسجي مشع",
         "emerald_matrix" to "زمرد مضيء",
         "sunset_amber" to "غروب دافئ",
-        "custom_image" to "صورتي من المعرض"
+        "custom_image" to "المعرض"
     )
     val glowLabels = mapOf(0 to "إيقاف", 1 to "هادئ", 2 to "قوي", 3 to "فائق")
     val activeAccentSwatch = KeyboardThemes.accentSwatches.firstOrNull {
@@ -785,8 +785,8 @@ fun ThemesPopupSheet(
             ) {
                 ModalSheetHeader(
                     icon = Icons.Rounded.Palette,
-                    title = "استوديو الكيبورد",
-                    subtitle = "الثيمات، الخلفيات، الإضاءة، الأشكال، والمقاسات",
+                    title = "الاستوديو",
+                    subtitle = "المظهر والإضاءة والمقاسات",
                     onClose = onDismiss
                 )
 
@@ -800,12 +800,12 @@ fun ThemesPopupSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "وضع التمويه البصري مفعّل ويوقف الألوان والإضاءة مؤقتاً",
+                                text = "التمويه البصري مفعّل",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.weight(1f)
@@ -822,7 +822,7 @@ fun ThemesPopupSheet(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("جرّب الكيبورد الحقيقي الآن بالنتيجة الفورية")
+                    Text("جرّب الكيبورد الآن")
                 }
 
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -833,94 +833,84 @@ fun ThemesPopupSheet(
                             shape = SegmentedButtonDefaults.itemShape(index = idx, count = tabs.size),
                             icon = {}
                         ) {
-                            Text(label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(label, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
 
                 when (activeTab) {
                     0 -> {
-                        SettingsSectionCard(title = "الثيم والألوان والخلفية") {
+                        SettingsSectionCard(title = "الألوان والخلفية") {
                             SettingsPickerRow(
-                                title = "الثيم النشط",
-                                subtitle = "${KeyboardThemes.allThemes.size} ثيماً داكناً وفاتحاً وثلاثي الأبعاد",
+                                title = "الثيم",
                                 valueText = activeTheme.nameAr,
                                 leadingDotColor = activeTheme.accentColor,
                                 onClick = { openPicker = "theme" }
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsPickerRow(
-                                title = "لون التمييز والتوهج",
-                                subtitle = "ينطبق فوق أي ثيم تختاره",
+                                title = "لون التوهج",
                                 valueText = activeAccentSwatch.labelAr,
                                 leadingDotColor = activeAccentSwatch.color,
                                 onClick = { openPicker = "accent" }
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsPickerRow(
-                                title = "خلفية لوحة المفاتيح",
-                                subtitle = "تدرجات مضيئة أو صورة خاصة من المعرض",
-                                valueText = bgLabels[settings.boardBackgroundId] ?: "خلفية الثيم",
+                                title = "الخلفية",
+                                valueText = bgLabels[settings.boardBackgroundId] ?: "الثيم",
                                 onClick = { openPicker = "background" }
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsPickerRow(
-                                title = "خامة سطح المفاتيح",
-                                subtitle = "ملمس بصري أوفلاين للمفاتيح",
+                                title = "الخامة",
                                 valueText = KeyMaterialFinish.fromId(settings.keyMaterialFinishId).labelAr,
                                 onClick = { openPicker = "material" }
                             )
                         }
-                    }
 
-                    1 -> {
-                        SettingsSectionCard(title = "شكل المفاتيح والخط") {
+                        SettingsSectionCard(title = "الشكل والخط") {
                             SettingsPickerRow(
-                                title = "شكل القطع والمفاتيح",
-                                subtitle = "${KeyShapeStyle.entries.size} أشكال احترافية (منها مكعب 3D)",
+                                title = "الشكل",
                                 valueText = KeyShapeStyle.fromId(settings.keyShapeId).labelAr,
                                 onClick = { openPicker = "shape" }
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsPickerRow(
-                                title = "الخط العربي للوحة",
+                                title = "الخط",
                                 valueText = KeyboardFontStyle.fromId(settings.keyboardFontId).labelAr,
                                 onClick = { openPicker = "font" }
                             )
                         }
+                    }
 
-                        SettingsSectionCard(title = "الإضاءة والتأثيرات البصرية") {
+                    1 -> {
+                        SettingsSectionCard(title = "الإضاءة والتأثيرات") {
                             SettingSwitchRow(
-                                title = "كيبورد مضيء (RGB)",
-                                subtitle = "إضاءة محيطية وحواف وأحرف متوهجة بلون التمييز",
+                                title = "وضع RGB",
                                 checked = settings.illuminatedKeyboardMode,
                                 onCheckedChange = onIlluminatedModeChange
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingsPickerRow(
-                                title = "شدة الضوء المتوهج",
-                                subtitle = "التحكم بقوة وهج الضغط والإضاءة التفاعلية",
+                                title = "قوة التوهج",
                                 valueText = glowLabels[settings.glowIntensityLevel] ?: "قوي",
                                 onClick = { openPicker = "glow" }
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingSwitchRow(
-                                title = "الموجة الضوئية للمفاتيح المجاورة",
-                                subtitle = "انتشار وهج دائري ناعم من المفتاح المضغوط إلى جيرانه",
+                                title = "موجة الوهج",
                                 checked = settings.neighborLightRipple,
                                 onCheckedChange = onNeighborLightRippleChange
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingSwitchRow(
-                                title = "إضاءة الميلان 3D",
-                                subtitle = "انعكاس ضوئي حي يتفاعل مع ميلان الهاتف",
+                                title = "إضاءة 3D",
                                 checked = settings.gyroLightingEnabled,
                                 onCheckedChange = onGyroLightingChange
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             SettingSwitchRow(
-                                title = "مفاتيح شبحية (خصوصية)",
-                                subtitle = "تخفيت مظهر الحروف لمنع التطفل البصري",
+                                title = "مفاتيح شبحية",
                                 checked = settings.ghostKeysMode,
                                 onCheckedChange = onGhostKeysChange
                             )
@@ -929,16 +919,16 @@ fun ThemesPopupSheet(
 
                     else -> {
                         val effectiveH = if (settings.customKeyHeightDp in 34..58) settings.customKeyHeightDp else settings.keyHeightPreset.keyHeightDp
-                        SettingsSectionCard(title = "أبعاد المفاتيح والمسافات") {
+                        SettingsSectionCard(title = "الأبعاد") {
                             DesignSliderRow(
-                                title = "ارتفاع المفتاح",
+                                title = "الارتفاع",
                                 valueLabel = "${effectiveH}dp",
                                 value = effectiveH.toFloat(),
                                 range = 34f..58f,
                                 onValueChange = { onCustomKeyHeightChange(it.roundToInt()) }
                             )
                             DesignSliderRow(
-                                title = "حجم خط الحروف",
+                                title = "حجم الخط",
                                 valueLabel = "${settings.keyFontSizeSp}sp",
                                 value = settings.keyFontSizeSp.coerceIn(15, 24).toFloat(),
                                 range = 15f..24f,
@@ -946,28 +936,28 @@ fun ThemesPopupSheet(
                             )
                             val radDisplay = if (settings.keyCornerRadiusDp < 0) "تلقائي" else "${settings.keyCornerRadiusDp}dp"
                             DesignSliderRow(
-                                title = "استدارة حواف المفاتيح",
+                                title = "الاستدارة",
                                 valueLabel = radDisplay,
                                 value = settings.keyCornerRadiusDp.coerceIn(-1, 22).toFloat(),
                                 range = -1f..22f,
                                 onValueChange = { onCornerRadiusChange(it.roundToInt()) }
                             )
                             DesignSliderRow(
-                                title = "سماكة إطار المفتاح",
+                                title = "الإطار",
                                 valueLabel = if (settings.keyBorderWidthDp <= 0) "بدون" else "${settings.keyBorderWidthDp}dp",
                                 value = settings.keyBorderWidthDp.coerceIn(0, 3).toFloat(),
                                 range = 0f..3f,
                                 onValueChange = { onBorderWidthChange(it.roundToInt()) }
                             )
                             DesignSliderRow(
-                                title = "التباعد الأفقي بين المفاتيح",
+                                title = "تباعد أفقي",
                                 valueLabel = "${settings.keyHorizontalGapDp}dp",
                                 value = settings.keyHorizontalGapDp.coerceIn(0, 6).toFloat(),
                                 range = 0f..6f,
                                 onValueChange = { onHorizontalGapChange(it.roundToInt()) }
                             )
                             DesignSliderRow(
-                                title = "التباعد العمودي بين الصفوف",
+                                title = "تباعد عمودي",
                                 valueLabel = "${settings.keyVerticalGapDp}dp",
                                 value = settings.keyVerticalGapDp.coerceIn(0, 6).toFloat(),
                                 range = 0f..6f,
@@ -979,7 +969,7 @@ fun ThemesPopupSheet(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("استعادة الأبعاد والمظهر الافتراضي")
+                            Text("استعادة الافتراضي")
                         }
                     }
                 }
@@ -1268,125 +1258,111 @@ fun SettingsPopupSheet(
             ) {
                 ModalSheetHeader(
                     icon = Icons.Rounded.Tune,
-                    title = "إعدادات الكيبورد",
-                    subtitle = "اللغة، ترتيب الحروف، الأصوات، الذكاء، والخصوصية",
+                    title = "الإعدادات",
+                    subtitle = "اللغة والصوت والخصوصية",
                     onClose = onDismiss
                 )
 
-                SettingsSectionCard(title = "اللغة وترتيب الأحرف") {
+                SettingsSectionCard(title = "اللغة والتخطيط") {
                     SettingsPickerRow(
-                        title = "لغة بدء الكتابة",
+                        title = "اللغة",
                         valueText = settings.defaultLanguage.labelAr,
                         onClick = { openPicker = "lang" }
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SettingsPickerRow(
-                        title = "ترتيب الأحرف العربية",
-                        subtitle = "يشمل لوحة الحروف العربية بدون نقاط كخيار مستقل",
+                        title = "الترتيب",
                         valueText = ArabicLayoutPreset.fromId(settings.arabicLayoutId).labelAr,
                         onClick = { openPicker = "arabic_layout" }
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SettingsPickerRow(
-                        title = "تلميحات زوايا المفاتيح",
-                        valueText = cornerHintLabels[settings.cornerHintMode] ?: "إظهار الكل",
+                        title = "التلميحات",
+                        valueText = cornerHintLabels[settings.cornerHintMode] ?: "الكل",
                         onClick = { openPicker = "corner_hint" }
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SettingSwitchRow(
-                        title = "صف الأرقام العلوي",
-                        subtitle = "إظهار صف الأرقام بشكل دائم أعلى الحروف",
+                        title = "صف الأرقام",
                         checked = settings.showNumberRow,
                         onCheckedChange = onShowNumberRowChange
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SettingSwitchRow(
-                        title = "مفتاح التشكيل في الصف السفلي",
-                        subtitle = "إظهار مفتاح سريع للتشكيل العربي",
+                        title = "مفتاح التشكيل",
                         checked = settings.showArabicDiacriticsKey,
                         onCheckedChange = onShowArabicDiacriticsKeyChange
                     )
                 }
 
-                SettingsSectionCard(title = "الصوت والاهتزاز") {
+                SettingsSectionCard(title = "الصوت واللمس") {
                     SettingSwitchRow(
-                        title = "أصوات النقر على المفاتيح",
-                        subtitle = "تشغيل صوت النقر الفوري مع تمييز المسافة والحذف والإدخال",
+                        title = "الأصوات",
                         checked = settings.soundEnabled,
                         onCheckedChange = onSoundChange
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SettingsPickerRow(
-                        title = "حزمة الصوت النشطة",
-                        subtitle = "${KeySoundStyle.entries.size} حزمة صوتية مصنّفة",
+                        title = "حزمة الصوت",
                         valueText = KeySoundStyle.fromId(settings.soundStyleId).labelAr,
                         onClick = { openPicker = "sound_pack" }
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SettingSwitchRow(
-                        title = "الاهتزاز اللمسي للمفاتيح",
-                        subtitle = "بصمة اهتزاز متناغمة مع حزمة الصوت المختارة",
+                        title = "الاهتزاز",
                         checked = settings.hapticFeedback,
                         onCheckedChange = onHapticChange
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SettingSwitchRow(
-                        title = "معاينة الحرف المنبثقة",
-                        subtitle = "تكبير الحرف أعلى المفتاح عند الضغط (تُعطَّل في كلمات المرور)",
+                        title = "معاينة الحرف",
                         checked = settings.keyPopupPreview,
                         onCheckedChange = onKeyPopupChange
                     )
                 }
 
-                SettingsSectionCard(title = "الذكاء والكتابة (أوفلاين)") {
+                SettingsSectionCard(title = "الذكاء أوفلاين") {
                     SettingSwitchRow(
-                        title = "الاقتراحات والتوقّع الذكي",
-                        subtitle = "توقّع الكلمة التالية وتصحيح الأخطاء بدون إنترنت",
+                        title = "الاقتراحات",
                         checked = settings.suggestionsEnabled,
                         onCheckedChange = onSuggestionsChange
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SettingSwitchRow(
-                        title = "الترجمة الفورية (إنجليزي ⇄ عربي)",
-                        subtitle = "ترجمة فورية في الشريط العلوي وعند نسخ الكلمات",
+                        title = "الترجمة",
                         checked = settings.translatorEnabled,
                         onCheckedChange = onTranslatorChange
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SettingSwitchRow(
-                        title = "الهوية الطبية (المعجم السريري)",
-                        subtitle = "تفعيل المصطلحات والاختصارات الطبية مثل dx و bp و ضغ",
+                        title = "المعجم الطبي",
                         checked = settings.medicalPackEnabled,
                         onCheckedChange = onMedicalPackChange
                     )
                 }
 
-                SettingsSectionCard(title = "الخصوصية والحافظة") {
+                SettingsSectionCard(title = "الخصوصية") {
                     SettingSwitchRow(
-                        title = "منع لقطات الشاشة (اختياري)",
-                        subtitle = "عند إيقافه يمكنك التقاط لقطات شاشة بحرية في التطبيق والكيبورد",
+                        title = "منع اللقطات",
                         checked = settings.screenShieldEnabled,
                         onCheckedChange = onScreenShieldChange
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SettingSwitchRow(
-                        title = "وضع التمويه البصري",
-                        subtitle = "يخفي التأثيرات والألوان والخلفيات مؤقتاً لمزيد من الخصوصية",
+                        title = "التمويه البصري",
                         checked = settings.stealthPrivacyMode,
                         onCheckedChange = onStealthPrivacyModeChange
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SettingsPickerRow(
-                        title = "المسح التلقائي للحافظة",
-                        subtitle = "للنصوص غير المثبتة فقط",
-                        valueText = clipDurationLabels[settings.optionalClipboardAutoDeleteMinutes] ?: "ساعة واحدة",
+                        title = "مسح الحافظة",
+                        valueText = clipDurationLabels[settings.optionalClipboardAutoDeleteMinutes] ?: "ساعة",
                         onClick = { openPicker = "clip_auto_delete" }
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SettingsPickerRow(
-                        title = "بوابة الأمان والخصوصية",
-                        subtitle = "الخزنة، التشفير، إخفاء التطبيق، والنسخة الاحتياطية",
-                        valueText = "فتح البوابة",
+                        title = "الأمان",
+                        valueText = "فتح",
                         onClick = onOpenSecurityGate
                     )
                 }
@@ -1396,7 +1372,7 @@ fun SettingsPopupSheet(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("جرّب الكيبورد الحقيقي الآن")
+                    Text("جرّب الكيبورد الآن")
                 }
             }
         }
@@ -1511,7 +1487,7 @@ fun SettingsPopupSheet(
 @Composable
 private fun SettingSwitchRow(
     title: String,
-    subtitle: String,
+    subtitle: String = "",
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
@@ -1523,12 +1499,21 @@ private fun SettingSwitchRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
             Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Spacer(Modifier.width(10.dp))
         Switch(checked = checked, onCheckedChange = onCheckedChange)

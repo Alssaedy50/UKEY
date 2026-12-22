@@ -105,7 +105,6 @@ import com.example.crypto.LocalCryptoEngine
 import com.example.keyboard.ImeActionType
 import com.example.keyboard.InputFieldMode
 import com.example.ui.components.CryptoWorkbenchBottomSheet
-import com.example.ui.components.InteractiveShieldKeyboard
 import com.example.ui.components.OfflineAuditPopupCard
 import com.example.ui.components.PasswordVaultBottomSheet
 import com.example.ui.components.PrivateClipboardBottomSheet
@@ -311,12 +310,12 @@ fun ShieldKeyboardMainScreen(
                         onSelectClick = onOpenImePicker
                     )
 
-                    // 3. بطائق رئيسية منظمة مع بوابة أمان موحّدة محمية بكلمة المرور فقط
+                    // 3. بطائق رئيسية منظمة بمصطلحات مختصرة واضحة بدون تداخل
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         PopupHubCard(
-                            title = "بوابة الأمان والخصوصية",
-                            subtitle = "الخزنة، التشفير، إخفاء التطبيق، منع الحذف، والنسخة المشفّرة",
-                            badge = "بكلمة المرور فقط 🔒",
+                            title = "الأمان",
+                            subtitle = "الخزنة والتشفير",
+                            badge = "محمي 🔒",
                             icon = Icons.Rounded.Security,
                             isHighlighted = true,
                             testTag = "hub_security_gate_card",
@@ -329,9 +328,9 @@ fun ShieldKeyboardMainScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             PopupHubCard(
-                                title = stringResource(R.string.card_clipboard_title),
-                                subtitle = stringResource(R.string.card_clipboard_sub),
-                                badge = "${plainClips.size} عادي",
+                                title = "الحافظة",
+                                subtitle = "النصوص المحفوظة",
+                                badge = "${plainClips.size}",
                                 icon = Icons.Rounded.ContentPaste,
                                 isHighlighted = false,
                                 testTag = "hub_clipboard_card",
@@ -339,9 +338,9 @@ fun ShieldKeyboardMainScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             PopupHubCard(
-                                title = "إعدادات الكيبورد",
-                                subtitle = "اللغة، الأصوات، الترتيب، والخصوصية",
-                                badge = KeySoundStyle.fromId(settings.soundStyleId).labelAr,
+                                title = "الإعدادات",
+                                subtitle = "اللغة والصوت",
+                                badge = "التحكم",
                                 icon = Icons.Rounded.Tune,
                                 isHighlighted = false,
                                 testTag = "hub_settings_card",
@@ -355,9 +354,9 @@ fun ShieldKeyboardMainScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             PopupHubCard(
-                                title = "استوديو الكيبورد",
-                                subtitle = "الثيمات، الخلفية، الإضاءة، والأحجام",
-                                badge = activeTheme.nameAr,
+                                title = "الاستوديو",
+                                subtitle = "الثيم والإضاءة",
+                                badge = "التصميم",
                                 icon = Icons.Rounded.Palette,
                                 isHighlighted = false,
                                 testTag = "hub_design_studio_card",
@@ -365,9 +364,9 @@ fun ShieldKeyboardMainScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             PopupHubCard(
-                                title = "الاختصارات النصية",
-                                subtitle = "إضافة اختصارات عربية وإنجليزية",
-                                badge = "${userShortcuts.size} مخصّص",
+                                title = "الاختصارات",
+                                subtitle = "نصوص سريعة",
+                                badge = "${userShortcuts.size}",
                                 icon = Icons.Rounded.AutoFixHigh,
                                 isHighlighted = false,
                                 testTag = "hub_shortcuts_card",
@@ -868,12 +867,15 @@ private fun PopupHubCard(
                         modifier = Modifier.size(19.dp)
                     )
                 }
+                Spacer(Modifier.width(8.dp))
                 Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape) {
                     Text(
                         text = badge,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -940,7 +942,7 @@ private fun PlaygroundDisplayCard(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = if (isCipher) "نص مشفر (DR2:)" else stringResource(R.string.playground_title),
+                    text = if (isCipher) "نص مشفر" else "اختبار الكيبورد",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f)
@@ -1019,7 +1021,7 @@ private fun PlaygroundDisplayCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester),
-                placeholder = { Text("انقر هنا للكتابة وتجربة كيبورد نُون الحقيقي...") },
+                placeholder = { Text("اكتب هنا لتجربة كيبورد نُون...") },
                 keyboardOptions = KeyboardOptions(keyboardType = kbType),
                 visualTransformation = if (fieldMode == InputFieldMode.PASSWORD) {
                     PasswordVisualTransformation()
