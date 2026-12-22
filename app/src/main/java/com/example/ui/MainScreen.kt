@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Security
@@ -80,6 +81,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,6 +115,7 @@ import com.example.data.OfflineSuggestionEngine
 import com.example.ui.components.SecurityGateBottomSheet
 import com.example.ui.components.SettingsPopupSheet
 import com.example.ui.components.ShortcutsManagerBottomSheet
+import com.example.ui.components.StickerStudioBottomSheet
 import com.example.ui.components.ThemesPopupSheet
 
 @Composable
@@ -246,6 +250,27 @@ fun ShieldKeyboardMainScreen(
         }
     }
 
+    var pickedStickerPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    val pickStickerPhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri -> if (uri != null) pickedStickerPhotoUri = uri }
+    val openStickerPhotoDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) pickedStickerPhotoUri = uri }
+    val launchStickerPhotoPicker: () -> Unit = {
+        try {
+            pickStickerPhotoLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        } catch (_: Throwable) {
+            try {
+                openStickerPhotoDocLauncher.launch(arrayOf("image/*"))
+            } catch (_: Throwable) {
+                Toast.makeText(rootCtx, "تعذر فتح منتقي الصور على هذا الجهاز", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(snackbarMsg) {
@@ -374,6 +399,17 @@ fun ShieldKeyboardMainScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+
+                        PopupHubCard(
+                            title = "الملصقات",
+                            subtitle = "ثابتة ومتحركة",
+                            badge = "${stickers.size}",
+                            icon = Icons.Rounded.AutoAwesome,
+                            isHighlighted = false,
+                            testTag = "hub_stickers_card",
+                            onClick = { viewModel.openPopup(ActivePopup.STICKERS) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
                     // 4. مساحة اختبار كيبورد نُون الحقيقي (تفتح كيبورد النظام الفعلي بالإعدادات الحقيقية بالملي)
@@ -560,6 +596,17 @@ fun ShieldKeyboardMainScreen(
                         },
                         onDeleteShortcut = { trig -> viewModel.deleteUserShortcut(trig) },
                         onToggleBuiltInDisabled = { trig -> viewModel.toggleBuiltInShortcutDisabled(trig) },
+                        onDismiss = { viewModel.dismissPopup() }
+                    )
+                }
+
+                ActivePopup.STICKERS -> {
+                    StickerStudioBottomSheet(
+                        stickers = stickers,
+                        pickedPhotoUri = pickedStickerPhotoUri,
+                        onPickPhoto = launchStickerPhotoPicker,
+                        onClearPickedPhoto = { pickedStickerPhotoUri = null },
+                        onStickersChanged = { viewModel.refreshStickers() },
                         onDismiss = { viewModel.dismissPopup() }
                     )
                 }

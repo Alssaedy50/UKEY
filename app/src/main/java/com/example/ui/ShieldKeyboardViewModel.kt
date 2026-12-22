@@ -28,6 +28,8 @@ import com.example.security.OfflineAuditEngine
 import com.example.security.OfflineAuditReport
 import com.example.security.VaultLockManager
 import com.example.security.VaultLockState
+import com.example.stickers.StickerItem
+import com.example.stickers.StickerRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -50,6 +52,7 @@ enum class ActivePopup {
     THEMES,
     SETTINGS,
     SHORTCUTS,
+    STICKERS,
     AUDIT
 }
 
@@ -88,6 +91,7 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
     val passwordEntries: StateFlow<List<PasswordEntry>> = PasswordVaultRepository.entries
     val plainClips: StateFlow<List<ClipboardClip>> = PrivateClipboardRepository.plainClips
     val encryptedClips: StateFlow<List<ClipboardClip>> = PrivateClipboardRepository.encryptedClips
+    val stickers: StateFlow<List<StickerItem>> = StickerRepository.stickers
     private val _userShortcuts = MutableStateFlow<Map<String, String>>(emptyMap())
     val userShortcuts: StateFlow<Map<String, String>> = _userShortcuts.asStateFlow()
     private val _disabledShortcuts = MutableStateFlow<Set<String>>(emptySet())
@@ -149,6 +153,7 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 OfflineSuggestionEngine.setMedicalPackEnabled(ctx, settings.value.medicalPackEnabled)
+            StickerRepository.refresh(ctx)
             }
         }
     }
@@ -871,6 +876,12 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
 
     fun updateNeighborLightRipple(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.updateNeighborLightRipple(enabled) }
+    }
+
+    fun refreshStickers() {
+        viewModelScope.launch(Dispatchers.IO) {
+            StickerRepository.refresh(getApplication())
+        }
     }
 
     fun updateStealthPrivacyMode(enabled: Boolean) {

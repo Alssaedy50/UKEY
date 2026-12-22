@@ -99,6 +99,17 @@
                 android:name="android.view.im"
                 android:resource="@xml/method" />
         </service>
+
+        <!-- مزود ملفات محلي آمن لإرسال الملصقات الثابتة والمتحركة (WebP) مباشرة إلى واتساب وتيليجرام أوفلاين -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.stickers"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/sticker_file_paths" />
+        </provider>
     </application>
 
 </manifest>

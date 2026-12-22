@@ -53,6 +53,11 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.inputmethod.EditorInfoCompat
+import androidx.core.view.inputmethod.InputConnectionCompat
+import androidx.core.view.inputmethod.InputContentInfoCompat
+import com.example.stickers.StickerItem
+import com.example.stickers.StickerRepository
 import com.example.MainActivity
 import com.example.R
 import com.example.crypto.CryptoResult
@@ -1518,9 +1523,50 @@ class SecureKeyboardService : InputMethodService() {
         }
     }
 
+    private fun sendStickerViaCommitContent(item: StickerItem) {
+        val ic = currentInputConnection
+        val info = currentInputEditorInfo
+        if (ic == null || info == null) {
+            Toast.makeText(this, "افتح محادثة لإرسال الملصق", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val mimeTypes = EditorInfoCompat.getContentMimeTypes(info)
+        val supportsWebp = mimeTypes.any {
+            it.equals("image/webp", ignoreCase = true) ||
+                it.equals("image/*", ignoreCase = true) ||
+                it.equals("*/*", ignoreCase = true)
+        }
+        if (!supportsWebp) {
+            Toast.makeText(this, "هذا الحقل يقبل النصوص فقط — جرّب الإرسال في واتساب أو تيليجرام", Toast.LENGTH_SHORT).show()
+            return
+        }
+        runCatching {
+            val uri = StickerRepository.stickerUri(applicationContext, item)
+            val pkg = info.packageName
+            if (!pkg.isNullOrBlank()) {
+                grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val desc = android.content.ClipDescription(item.label, arrayOf("image/webp"))
+            val contentInfo = InputContentInfoCompat(uri, desc, null)
+            val sent = InputConnectionCompat.commitContent(
+                ic,
+                info,
+                contentInfo,
+                InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
+                null
+            )
+            if (!sent) {
+                Toast.makeText(this, "لم يقبل التطبيق استلام الملصق هنا", Toast.LENGTH_SHORT).show()
+            }
+        }.onFailure {
+            Toast.makeText(this, "تعذر إرسال الملصق", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun buildEmojiPanel(panel: LinearLayout) {
         val categories = listOf(
             "🕒" to (if (recentEmojis.isNotEmpty()) recentEmojis.toList() else listOf("😊", "😂", "❤️", "👍", "🙏", "🔥", "🎉", "🌹", "✨", "🤲", "😍", "🥰", "🫡", "💯")),
+            "🎨" to emptyList(),
             "🩺" to listOf(
                 "°C", "°F", "μg", "mg", "mL", "mmHg", "bpm",
                 "SpO₂", "±", "≥", "≤", "≈", "≠", "↑",
@@ -1612,7 +1658,6 @@ class SecureKeyboardService : InputMethodService() {
         headerBar.addView(closeBtn)
         panel.addView(headerBar)
 
-        val emojis = categories.getOrElse(selectedEmojiCategory) { categories[1] }.second
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1620,6 +1665,98 @@ class SecureKeyboardService : InputMethodService() {
                 1f
             ).apply { topMargin = dp(3) }
         }
+        if (selectedEmojiCategory == 1) {
+            val savedStickers = StickerRepository.refresh(applicationContext)
+            val stkContainer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(4), dp(4), dp(4), dp(6))
+            }
+            val openStudioBtn = createToolbarChip("صناعة ملصق جديد (نص / صورة / متحرك) +", highlighted = true) {
+                runCatching {
+                    val intent = Intent(this, com.example.MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                }
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(6) }
+            }
+            stkContainer.addView(openStudioBtn)
+            if (savedStickers.isEmpty()) {
+                stkContainer.addView(
+                    makePanelText(
+                        "لا توجد ملصقات بعد — افتح بطاقة «الملصقات» في التطبيق لصنع ملصقاتك الثابتة والمتحركة.",
+                        12f,
+                        false,
+                        activeTheme.secondaryTextArgb
+                    ).apply { setPadding(dp(8), dp(16), dp(8), dp(16)) }
+                )
+            } else {
+                savedStickers.chunked(4).forEach { chunk ->
+                    val sRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = dp(6) }
+                    }
+                    chunk.forEach { item ->
+                        val card = FrameLayout(this).apply {
+                            background = roundedRect(activeTheme.keyBgArgb, dp(10).toFloat(), activeTheme.keyBorderArgb)
+                            setPadding(dp(4), dp(4), dp(4), dp(4))
+                            layoutParams = LinearLayout.LayoutParams(0, dp(72), 1f).apply {
+                                setMargins(dp(3), 0, dp(3), 0)
+                            }
+                            setOnClickListener {
+                                performKeyHaptic(it)
+                                sendStickerViaCommitContent(item)
+                            }
+                        }
+                        val img = ImageView(this).apply {
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            layoutParams = FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                            val f = StickerRepository.stickerFile(applicationContext, item)
+                            if (f.exists()) {
+                                runCatching { BitmapFactory.decodeFile(f.absolutePath) }?.let { setImageBitmap(it) }
+                            }
+                        }
+                        card.addView(img)
+                        if (item.animated) {
+                            val badge = TextView(this).apply {
+                                text = "▶"
+                                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+                                setTextColor(Color.WHITE)
+                                background = roundedRect(activeTheme.accentArgb, dp(6).toFloat(), Color.TRANSPARENT)
+                                setPadding(dp(4), dp(1), dp(4), dp(1))
+                                layoutParams = FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    Gravity.TOP or Gravity.END
+                                )
+                            }
+                            card.addView(badge)
+                        }
+                        sRow.addView(card)
+                    }
+                    repeat(4 - chunk.size) {
+                        sRow.addView(View(this).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, dp(72), 1f)
+                        })
+                    }
+                    stkContainer.addView(sRow)
+                }
+            }
+            scroll.addView(stkContainer)
+            panel.addView(scroll)
+            return
+        }
+        val emojis = categories.getOrElse(selectedEmojiCategory) { categories[2] }.second
         val grid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
