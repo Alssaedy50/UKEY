@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.cos
@@ -71,13 +72,52 @@ object StickerRepository {
     fun stickerFile(context: Context, item: StickerItem): File =
         File(stickersDir(context), item.fileName)
 
-    fun stickerUri(context: Context, item: StickerItem): Uri {
+    fun stickerUri(context: Context, item: StickerItem): Uri =
+        stickerUriForFile(context, stickerFile(context, item))
+
+    fun stickerUriForFile(context: Context, file: File): Uri {
         val appCtx = context.applicationContext
         return FileProvider.getUriForFile(
             appCtx,
             "${appCtx.packageName}.stickers",
-            stickerFile(appCtx, item)
+            file
         )
+    }
+
+    private fun companionFile(context: Context, item: StickerItem, ext: String): File {
+        val base = item.fileName.substringBeforeLast('.')
+        return File(stickersDir(context), "$base.$ext")
+    }
+
+    private fun savePngFile(bitmap: Bitmap, outFile: File): Boolean = runCatching {
+        FileOutputStream(outFile).use { fos ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
+        }
+    }.getOrDefault(false)
+
+    /**
+     * يُرجع الملف الأنسب لصيغة MIME المطلوبة (WebP لتيليجرام، GIF/PNG لواتساب وبقية التطبيقات)،
+     * ويولّد ملف PNG مرافقاً تلقائياً عند الحاجة للملصقات المحفوظة مسبقاً.
+     */
+    fun stickerFileForMime(context: Context, item: StickerItem, mimeType: String): File? {
+        return when (mimeType.lowercase()) {
+            "image/webp" -> stickerFile(context, item).takeIf { it.exists() && it.length() > 0L }
+            "image/gif" -> {
+                val gif = companionFile(context, item, "gif")
+                if (gif.exists() && gif.length() > 0L) gif else null
+            }
+            "image/png" -> {
+                val png = companionFile(context, item, "png")
+                if (png.exists() && png.length() > 0L) return png
+                val webp = stickerFile(context, item)
+                if (!webp.exists()) return null
+                val bmp = runCatching { BitmapFactory.decodeFile(webp.absolutePath) }.getOrNull() ?: return null
+                val ok = savePngFile(bmp, png)
+                bmp.recycle()
+                if (ok && png.exists() && png.length() > 0L) png else null
+            }
+            else -> null
+        }
     }
 
     fun refresh(context: Context): List<StickerItem> {
@@ -131,6 +171,8 @@ object StickerRepository {
         val current = refresh(context).toMutableList()
         val target = current.firstOrNull { it.id == id } ?: return
         runCatching { stickerFile(context, target).delete() }
+        runCatching { companionFile(context, target, "png").delete() }
+        runCatching { companionFile(context, target, "gif").delete() }
         current.removeAll { it.id == id }
         saveIndex(context, current)
     }
@@ -311,9 +353,12 @@ object StickerRepository {
         val fileName = "stk_${id}.webp"
         val outFile = File(stickersDir(context), fileName)
 
+        val pngFile = File(stickersDir(context), "stk_${id}.png")
+        val gifFile = File(stickersDir(context), "stk_${id}.gif")
         val ok = if (!animated) {
             val bmp = renderTextStickerFrame(text, style, colorArgb, StickerAnimation.NONE, 0f, SIZE)
             val encoded = AnimatedWebpMuxer.encodeStaticWebp(bmp, outFile)
+            savePngFile(bmp, pngFile)
             bmp.recycle()
             encoded
         } else {
@@ -322,6 +367,8 @@ object StickerRepository {
                 renderTextStickerFrame(text, style, colorArgb, animation, idx.toFloat() / frameCount, SIZE)
             }
             val encoded = AnimatedWebpMuxer.encodeAnimatedWebp(frames, frameDurationMs = 80, outputFile = outFile)
+            AnimatedGifEncoder.encodeAnimatedGif(frames, delayMs = 80, outputFile = gifFile)
+            frames.firstOrNull()?.let { savePngFile(it, pngFile) }
             frames.forEach { it.recycle() }
             encoded
         }
@@ -479,10 +526,13 @@ object StickerRepository {
         val fileName = "stk_${id}.webp"
         val outFile = File(stickersDir(context), fileName)
 
+        val pngFile = File(stickersDir(context), "stk_${id}.png")
+        val gifFile = File(stickersDir(context), "stk_${id}.gif")
         val ok = try {
             if (!animated) {
                 val bmp = renderPhotoStickerFrame(src, shape, whiteBorder, caption, StickerAnimation.NONE, 0f, SIZE)
                 val enc = AnimatedWebpMuxer.encodeStaticWebp(bmp, outFile)
+                savePngFile(bmp, pngFile)
                 bmp.recycle()
                 enc
             } else {
@@ -491,6 +541,8 @@ object StickerRepository {
                     renderPhotoStickerFrame(src, shape, whiteBorder, caption, animation, idx.toFloat() / frameCount, SIZE)
                 }
                 val enc = AnimatedWebpMuxer.encodeAnimatedWebp(frames, frameDurationMs = 85, outputFile = outFile)
+                AnimatedGifEncoder.encodeAnimatedGif(frames, delayMs = 85, outputFile = gifFile)
+                frames.firstOrNull()?.let { savePngFile(it, pngFile) }
                 frames.forEach { it.recycle() }
                 enc
             }

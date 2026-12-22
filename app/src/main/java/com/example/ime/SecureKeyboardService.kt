@@ -1531,35 +1531,53 @@ class SecureKeyboardService : InputMethodService() {
             return
         }
         val mimeTypes = EditorInfoCompat.getContentMimeTypes(info)
-        val supportsWebp = mimeTypes.any {
-            it.equals("image/webp", ignoreCase = true) ||
+        fun acceptsMime(target: String): Boolean = mimeTypes.any {
+            it.equals(target, ignoreCase = true) ||
                 it.equals("image/*", ignoreCase = true) ||
                 it.equals("*/*", ignoreCase = true)
         }
-        if (!supportsWebp) {
+
+        val pkg = info.packageName.orEmpty()
+        val isWhatsApp = pkg.startsWith("com.whatsapp", ignoreCase = true)
+        val preferred = if (isWhatsApp) {
+            if (item.animated) listOf("image/gif", "image/png", "image/webp")
+            else listOf("image/png", "image/webp")
+        } else {
+            if (item.animated) listOf("image/webp", "image/gif", "image/png")
+            else listOf("image/webp", "image/png")
+        }
+
+        val candidates = preferred.filter { acceptsMime(it) }
+        if (candidates.isEmpty()) {
             Toast.makeText(this, "هذا الحقل يقبل النصوص فقط — جرّب الإرسال في واتساب أو تيليجرام", Toast.LENGTH_SHORT).show()
             return
         }
-        runCatching {
-            val uri = StickerRepository.stickerUri(applicationContext, item)
-            val pkg = info.packageName
-            if (!pkg.isNullOrBlank()) {
-                grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+        var delivered = false
+        for (mime in candidates) {
+            val file = StickerRepository.stickerFileForMime(applicationContext, item, mime) ?: continue
+            val ok = runCatching {
+                val uri = StickerRepository.stickerUriForFile(applicationContext, file)
+                if (pkg.isNotBlank()) {
+                    grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val desc = android.content.ClipDescription(item.label, arrayOf(mime))
+                val contentInfo = InputContentInfoCompat(uri, desc, null)
+                InputConnectionCompat.commitContent(
+                    ic,
+                    info,
+                    contentInfo,
+                    InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
+                    null
+                )
+            }.getOrDefault(false)
+            if (ok) {
+                delivered = true
+                break
             }
-            val desc = android.content.ClipDescription(item.label, arrayOf("image/webp"))
-            val contentInfo = InputContentInfoCompat(uri, desc, null)
-            val sent = InputConnectionCompat.commitContent(
-                ic,
-                info,
-                contentInfo,
-                InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
-                null
-            )
-            if (!sent) {
-                Toast.makeText(this, "لم يقبل التطبيق استلام الملصق هنا", Toast.LENGTH_SHORT).show()
-            }
-        }.onFailure {
-            Toast.makeText(this, "تعذر إرسال الملصق", Toast.LENGTH_SHORT).show()
+        }
+        if (!delivered) {
+            Toast.makeText(this, "لم يقبل التطبيق استلام الملصق هنا", Toast.LENGTH_SHORT).show()
         }
     }
 

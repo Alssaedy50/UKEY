@@ -5,7 +5,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.runtime.rememberCoroutineScope
@@ -229,46 +231,105 @@ fun ShieldKeyboardMainScreen(
         }
     }
 
+    val bgIntentPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = result.data?.data ?: result.data?.clipData?.let { clip ->
+            if (clip.itemCount > 0) clip.getItemAt(0).uri else null
+        }
+        if (uri != null) handlePickedBackgroundUri(uri)
+    }
+
     val pickVisualMediaLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri -> handlePickedBackgroundUri(uri) }
 
-    val openImageDocLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri -> handlePickedBackgroundUri(uri) }
-
     val launchBackgroundImagePicker: () -> Unit = {
-        try {
-            pickVisualMediaLauncher.launch(
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-            )
-        } catch (_: Throwable) {
-            try {
-                openImageDocLauncher.launch(arrayOf("image/*"))
-            } catch (_: Throwable) {
-                Toast.makeText(rootCtx, "تعذر فتح منتقي الصور على هذا الجهاز", Toast.LENGTH_SHORT).show()
+        val launched = runCatching {
+            val pickGallery = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI).apply {
+                type = "image/*"
             }
+            bgIntentPickerLauncher.launch(pickGallery)
+            true
+        }.getOrElse {
+            runCatching {
+                val getContent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    type = "image/*"
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                }
+                bgIntentPickerLauncher.launch(Intent.createChooser(getContent, "اختيار صورة"))
+                true
+            }.getOrElse {
+                runCatching {
+                    pickVisualMediaLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                    true
+                }.getOrElse {
+                    runCatching {
+                        val openDoc = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            type = "image/*"
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                        }
+                        bgIntentPickerLauncher.launch(openDoc)
+                        true
+                    }.getOrDefault(false)
+                }
+            }
+        }
+        if (!launched) {
+            Toast.makeText(rootCtx, "تعذر فتح المعرض على هذا الجهاز", Toast.LENGTH_SHORT).show()
         }
     }
 
     var pickedStickerPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    val stickerIntentPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = result.data?.data ?: result.data?.clipData?.let { clip ->
+            if (clip.itemCount > 0) clip.getItemAt(0).uri else null
+        }
+        if (uri != null) pickedStickerPhotoUri = uri
+    }
     val pickStickerPhotoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri -> if (uri != null) pickedStickerPhotoUri = uri }
-    val openStickerPhotoDocLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) pickedStickerPhotoUri = uri }
+
     val launchStickerPhotoPicker: () -> Unit = {
-        try {
-            pickStickerPhotoLauncher.launch(
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-            )
-        } catch (_: Throwable) {
-            try {
-                openStickerPhotoDocLauncher.launch(arrayOf("image/*"))
-            } catch (_: Throwable) {
-                Toast.makeText(rootCtx, "تعذر فتح منتقي الصور على هذا الجهاز", Toast.LENGTH_SHORT).show()
+        val launched = runCatching {
+            val pickGallery = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI).apply {
+                type = "image/*"
             }
+            stickerIntentPickerLauncher.launch(pickGallery)
+            true
+        }.getOrElse {
+            runCatching {
+                val getContent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                    type = "image/*"
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                }
+                stickerIntentPickerLauncher.launch(Intent.createChooser(getContent, "اختيار صورة للملصق"))
+                true
+            }.getOrElse {
+                runCatching {
+                    pickStickerPhotoLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                    true
+                }.getOrElse {
+                    runCatching {
+                        val openDoc = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            type = "image/*"
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                        }
+                        stickerIntentPickerLauncher.launch(openDoc)
+                        true
+                    }.getOrDefault(false)
+                }
+            }
+        }
+        if (!launched) {
+            Toast.makeText(rootCtx, "تعذر فتح المعرض على هذا الجهاز", Toast.LENGTH_SHORT).show()
         }
     }
 
