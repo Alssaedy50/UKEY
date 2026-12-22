@@ -1723,7 +1723,7 @@ class SecureKeyboardService : InputMethodService() {
                             )
                             val f = StickerRepository.stickerFile(applicationContext, item)
                             if (f.exists()) {
-                                runCatching { BitmapFactory.decodeFile(f.absolutePath) }?.let { setImageBitmap(it) }
+                                runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull()?.let { setImageBitmap(it) }
                             }
                         }
                         card.addView(img)

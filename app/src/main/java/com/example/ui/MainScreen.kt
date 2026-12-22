@@ -133,6 +133,7 @@ fun ShieldKeyboardMainScreen(
     val plainClips by viewModel.plainClips.collectAsStateWithLifecycle()
     val encryptedClips by viewModel.encryptedClips.collectAsStateWithLifecycle()
     val userShortcuts by viewModel.userShortcuts.collectAsStateWithLifecycle()
+    val stickers by viewModel.stickers.collectAsStateWithLifecycle()
     val disabledShortcuts by viewModel.disabledShortcuts.collectAsStateWithLifecycle()
     val medicalShortcuts by viewModel.medicalShortcuts.collectAsStateWithLifecycle()
     val keyVault by viewModel.keyVaultSnapshot.collectAsStateWithLifecycle()
