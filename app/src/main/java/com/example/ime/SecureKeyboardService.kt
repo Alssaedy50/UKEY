@@ -1103,9 +1103,10 @@ class SecureKeyboardService : InputMethodService() {
                     gravity = Gravity.CENTER
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
-                    setPadding(dp(6), 0, dp(6), 0)
+                    setPadding(dp(10), 0, dp(10), 0)
+                    maxWidth = dp(96)
                     setBackgroundColor(Color.TRANSPARENT)
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.9f)
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     setOnClickListener {
                         performKeyHaptic(it)
                         playKeyClickSound(KeyAction.SPACE)
