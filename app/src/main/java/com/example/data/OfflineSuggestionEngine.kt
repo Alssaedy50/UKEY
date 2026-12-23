@@ -56,7 +56,7 @@ object OfflineSuggestionEngine {
     private const val MAX_USER_TRIGRAMS = 6000
     private const val MAX_USER_SHORTCUTS = 500
     private const val MIN_UNLISTED_WORD_FREQ = 2
-    private const val SYMSPELL_INDEX_LIMIT = 45000
+    private const val SYMSPELL_INDEX_LIMIT = 24000
 
     val PACK_CREATOR_PROMPT: String = """
 أنشئ لي حزمة مصطلحات واختصارات مخصصة للوحة مفاتيح «نُون» بصيغة نص عادي (UTF-8) جاهزة للحفظ كملف .txt أو للصق المباشر، وفق القواعد التالية بدقة:
@@ -156,7 +156,7 @@ object OfflineSuggestionEngine {
     private val baseWordSet = HashSet<String>(80000)
     private val baseNormToIndex = HashMap<String, Int>(72000)
     private val basePrefixIndex = HashMap<String, MutableList<Int>>(4096)
-    private val deleteIndex = HashMap<String, MutableList<Int>>(160000)
+    private val deleteIndex = HashMap<String, MutableList<Int>>(65536)
     private val baseBigrams = HashMap<String, LinkedHashMap<String, Int>>()
     private val baseTrigrams = HashMap<String, LinkedHashMap<String, Int>>()
     private var baseLinkCount = 0
@@ -237,7 +237,7 @@ object OfflineSuggestionEngine {
             sb.append(norm, i + 1, len)
             val del = sb.toString()
             val bucket = deleteIndex.getOrPut(del) { ArrayList(2) }
-            if (bucket.size < 14 && (bucket.isEmpty() || bucket.last() != wordIdx)) {
+            if (bucket.size < 10 && (bucket.isEmpty() || bucket.last() != wordIdx)) {
                 bucket.add(wordIdx)
             }
         }
@@ -257,9 +257,9 @@ object OfflineSuggestionEngine {
                             val f = rawLine.substring(tab + 1).trim().toIntOrNull() ?: 1
                             val isAr = w.isNotEmpty() && w[0] in '\u0600'..'\u06FF'
                             val shouldIndex = if (isAr) {
-                                arIndexed < 35000
+                                arIndexed < 18000
                             } else {
-                                enIndexed < 10000
+                                enIndexed < 6000
                             }
                             if (shouldIndex) {
                                 if (isAr) arIndexed++ else enIndexed++
@@ -721,154 +721,287 @@ object OfflineSuggestionEngine {
         return (userWordFreq[word] ?: 0) >= MIN_UNLISTED_WORD_FREQ
     }
 
+    // توقعات محادثة عربية ويومية سريعة (فصحى + دارج شائع) لضمان عدم فراغ الشريط بعد المسافة
+    private val everydayArabicNextWords: Map<String, List<String>> = mapOf(
+        "السلام" to listOf("عليكم", "ورحمة"),
+        "وعليكم" to listOf("السلام"),
+        "صباح" to listOf("الخير", "النور", "الورد"),
+        "مساء" to listOf("الخير", "النور", "الورد"),
+        "كيف" to listOf("حالك", "الوضع", "أمورك", "الأخبار"),
+        "الله" to listOf("يعطيك", "يسعدك", "يبارك", "يحفظك", "يجزاك"),
+        "جزاك" to listOf("الله"),
+        "الحمد" to listOf("لله"),
+        "ان" to listOf("شاء", "كان", "الله"),
+        "ما" to listOf("شاء", "في", "عندي", "أدري"),
+        "شكرا" to listOf("لك", "جزيلاً", "يا"),
+        "الف" to listOf("مبروك", "سلامة", "شكر"),
+        "مبروك" to listOf("عليك", "الله", "يا"),
+        "اهلا" to listOf("وسهلاً", "بك", "فيك"),
+        "يا" to listOf("غالي", "رب", "أخي", "حبيبي", "الله"),
+        "وين" to listOf("أنت", "رايح", "وصلت"),
+        "ايش" to listOf("الأخبار", "صار", "في", "رأيك"),
+        "متي" to listOf("نلتقي", "الوقت", "بتجي"),
+        "بكره" to listOf("إن شاء الله", "الصباح", "المساء"),
+        "اليوم" to listOf("إن شاء الله", "في", "المساء"),
+        "تمام" to listOf("الحمدلله", "الله", "إن شاء الله"),
+        "مع" to listOf("السلامة", "بعض", "أن"),
+        "في" to listOf("البيت", "الطريق", "الوقت", "العمل"),
+        "علي" to listOf("طول", "خير", "راسي", "بركة"),
+        "لا" to listOf("تنسى", "بأس", "مشكلة", "تقلق"),
+        "هل" to listOf("أنت", "يمكن", "تستطيع"),
+        "كل" to listOf("عام", "شيء", "خير")
+    )
+
+    // ربط ذكي بين الكلمات الشائعة والإيموجي المناسب لعرضه كشريحة سريعة داخل شريط الاقتراحات
+    private val smartEmojiSuggestions: Map<String, String> = mapOf(
+        "مبروك" to "🎉", "تهانينا" to "🎉", "الفرح" to "🎉", "نجاح" to "🎓", "تخرج" to "🎓",
+        "شكرا" to "🙏", "مشكور" to "🙏", "تسلم" to "🙏", "يعطيك" to "🙏", "جزاك" to "🤲",
+        "امين" to "🤲", "يارب" to "🤲", "دعاء" to "🤲", "الله" to "🤲", "الحمدلله" to "🤲",
+        "حبيبي" to "❤️", "قلبي" to "❤️", "احبك" to "❤️", "حب" to "❤️", "غالي" to "❤️",
+        "ضحك" to "😂", "ههه" to "😂", "هههه" to "😂", "ههههه" to "😂", "مضحك" to "😂",
+        "صباح" to "☀️", "الشمس" to "☀️", "مساء" to "🌙", "ليل" to "🌙", "رمضان" to "🌙",
+        "ورد" to "🌹", "ورده" to "🌹", "زهور" to "🌹", "جميل" to "✨", "رائع" to "✨",
+        "نار" to "🔥", "روعه" to "🔥", "ممتاز" to "🔥", "اسطوري" to "🔥", "قوي" to "💪",
+        "تمام" to "👍", "اوكي" to "👍", "حاضر" to "👍", "موافق" to "👍", "صح" to "✅",
+        "اسف" to "😔", "معذره" to "😔", "زعلان" to "😔", "حزين" to "😢", "تعبان" to "😓",
+        "قهوه" to "☕", "شاي" to "🍵", "غداء" to "🍽️", "عشاء" to "🍽️", "اكل" to "🍽️",
+        "مريض" to "🩺", "طبيب" to "🩺", "دكتور" to "🩺", "دواء" to "💊", "مستشفي" to "🏥",
+        "سفر" to "✈️", "طياره" to "✈️", "سياره" to "🚗", "بيت" to "🏠", "عمل" to "💼",
+        "وقت" to "⏰", "ساعه" to "⏰", "موعد" to "📅", "فلوس" to "💰", "راتب" to "💰",
+        "عيد" to "🎊", "هديه" to "🎁", "مفاجاه" to "🎁", "تصفيق" to "👏", "كفو" to "👏",
+        "thanks" to "🙏", "thank" to "🙏", "love" to "❤️", "congrats" to "🎉",
+        "happy" to "😊", "lol" to "😂", "haha" to "😂", "fire" to "🔥",
+        "ok" to "👍", "yes" to "✅", "sorry" to "😔", "coffee" to "☕", "doctor" to "🩺"
+    )
+
+    fun isEmojiChip(token: String): Boolean {
+        if (token.isEmpty() || token.length > 6) return false
+        val cp = token.codePointAt(0)
+        return cp >= 0x2600 && !Character.isLetterOrDigit(cp)
+    }
+
+    private fun lookupSmartEmoji(rawWord: String?): String? {
+        if (rawWord.isNullOrBlank()) return null
+        val norm = normalize(rawWord.trim())
+        if (norm.isEmpty()) return null
+        smartEmojiSuggestions[norm]?.let { return it }
+        if (norm.startsWith("ال") && norm.length > 3) {
+            smartEmojiSuggestions[norm.substring(2)]?.let { return it }
+        }
+        return null
+    }
+
     fun suggest(
         context: Context,
         prefix: String,
         previousWord: String?,
         previousWord2: String? = null,
-        limit: Int = 3,
+        limit: Int = 5,
         arabicLayoutId: String = "gboard"
     ): List<String> {
         ensureLoaded(context)
         val cleanPrefix = prefix.trim()
-        val results = LinkedHashSet<String>()
 
         synchronized(lock) {
             val normPrev1 = previousWord?.trim()?.takeIf { it.isNotEmpty() }?.let { normalize(it) }
             val normPrev2 = previousWord2?.trim()?.takeIf { it.isNotEmpty() }?.let { normalize(it) }
             val triKey = if (normPrev2 != null && normPrev1 != null) "$normPrev2|$normPrev1" else null
 
-            if (cleanPrefix.isEmpty()) {
-                if (triKey != null) {
-                    addRankedEntries(userTrigrams[triKey], results, limit, useRecency = true)
-                    if (results.size < limit) {
-                        addRankedEntries(baseTrigrams[triKey], results, limit, useRecency = false)
-                    }
-                }
-                if (results.size < limit && normPrev1 != null) {
-                    addRankedEntries(userBigrams[normPrev1], results, limit, useRecency = true)
-                }
-                if (results.size < limit && normPrev1 != null) {
-                    addRankedEntries(baseBigrams[normPrev1], results, limit, useRecency = false)
-                }
-                return results.toList()
+            val scores = HashMap<String, Double>(32)
+            fun addScore(word: String, points: Double) {
+                if (word.isBlank()) return
+                val nw = normalize(word)
+                if (nw in blockedUserWords) return
+                scores[word] = (scores[word] ?: 0.0) + points
             }
 
-            // إذا طابق البادئة اختصاراً جاهزاً نعرضه كأول اقتراح فوري
+            // حالة توقع الكلمة التالية (بعد المسافة مباشرة)
+            if (cleanPrefix.isEmpty()) {
+                val maxRecency = recencyClock.coerceAtLeast(1L).toDouble()
+                if (triKey != null) {
+                    userTrigrams[triKey]?.forEach { (w, cnt) ->
+                        if (isEligibleSuggestionLocked(w, fromUserLayer = true)) {
+                            val rec = ((userWordRecency[w] ?: 0L).toDouble() / maxRecency) * 80.0
+                            addScore(w, 600.0 + ln(cnt + 1.0) * 65.0 + rec)
+                        }
+                    }
+                    baseTrigrams[triKey]?.forEach { (w, cnt) ->
+                        addScore(w, 420.0 + ln(cnt + 1.0) * 45.0)
+                    }
+                }
+                if (normPrev1 != null) {
+                    userBigrams[normPrev1]?.forEach { (w, cnt) ->
+                        if (isEligibleSuggestionLocked(w, fromUserLayer = true)) {
+                            val rec = ((userWordRecency[w] ?: 0L).toDouble() / maxRecency) * 60.0
+                            addScore(w, 450.0 + ln(cnt + 1.0) * 55.0 + rec)
+                        }
+                    }
+                    baseBigrams[normPrev1]?.forEach { (w, cnt) ->
+                        addScore(w, 280.0 + ln(cnt + 1.0) * 38.0)
+                    }
+                    everydayArabicNextWords[normPrev1]?.forEachIndexed { idx, w ->
+                        addScore(w, 240.0 - idx * 18.0)
+                    }
+                }
+
+                val ranked = scores.entries
+                    .sortedByDescending { it.value }
+                    .map { it.key }
+                    .take(limit)
+                    .toMutableList()
+
+                // اقتراح إيموجي ذكي بعد المسافة للكلمة السابقة
+                val emoji = lookupSmartEmoji(previousWord)
+                if (emoji != null && emoji !in ranked) {
+                    if (ranked.size >= limit) ranked[ranked.lastIndex] = emoji else ranked.add(emoji)
+                }
+                return ranked
+            }
+
+            // 1. اختصار نصي فوري (أعلى أولوية مطلقة)
             resolveShortcut(context, cleanPrefix, medicalEnabled)?.let { expanded ->
-                results.add(expanded)
+                addScore(expanded, 2500.0)
             }
 
             val normPrefix = normalize(cleanPrefix)
-            if (normPrefix.isEmpty()) return results.toList()
+            if (normPrefix.isEmpty()) return scores.keys.take(limit)
 
-            // 0. أولوية تصحيح الهمزات والتاء المربوطة والياء عند تطابق الكلمة تطبيعياً (مثل المدرسه -> المدرسة)
-            if (results.size < limit && normPrefix !in blockedUserWords) {
-                baseNormToIndex[normPrefix]?.let { exactIdx ->
-                    val canonical = baseWords[exactIdx]
-                    if (canonical != cleanPrefix && cleanPrefix !in baseWordSet) {
-                        results.add(canonical)
+            val maxRecency = recencyClock.coerceAtLeast(1L).toDouble()
+            val exactDictIdx = baseNormToIndex[normPrefix]
+
+            // 2. تصحيح إملائي تطبيعي فوري (مثل المدرسه -> المدرسة، او الهمزات)
+            if (exactDictIdx != null) {
+                val canonical = baseWords[exactDictIdx]
+                val freqBonus = ln(baseFreqs[exactDictIdx].toDouble() + 1.0) * 26.0
+                if (canonical != cleanPrefix && cleanPrefix !in baseWordSet) {
+                    addScore(canonical, 780.0 + freqBonus)
+                } else {
+                    addScore(canonical, 260.0 + freqBonus)
+                }
+            }
+
+            // 3. التطابق السياقي الموزون (Trigram ثم Bigram)
+            if (triKey != null) {
+                userTrigrams[triKey]?.forEach { (w, cnt) ->
+                    if (isEligibleSuggestionLocked(w, fromUserLayer = true) && normalize(w).startsWith(normPrefix)) {
+                        val rec = ((userWordRecency[w] ?: 0L).toDouble() / maxRecency) * 60.0
+                        addScore(w, 560.0 + ln(cnt + 1.0) * 55.0 + rec)
+                    }
+                }
+                baseTrigrams[triKey]?.forEach { (w, cnt) ->
+                    if (normalize(w).startsWith(normPrefix)) {
+                        addScore(w, 380.0 + ln(cnt + 1.0) * 40.0)
+                    }
+                }
+            }
+            if (normPrev1 != null) {
+                userBigrams[normPrev1]?.forEach { (w, cnt) ->
+                    if (isEligibleSuggestionLocked(w, fromUserLayer = true) && normalize(w).startsWith(normPrefix)) {
+                        val rec = ((userWordRecency[w] ?: 0L).toDouble() / maxRecency) * 50.0
+                        addScore(w, 420.0 + ln(cnt + 1.0) * 48.0 + rec)
+                    }
+                }
+                baseBigrams[normPrev1]?.forEach { (w, cnt) ->
+                    if (normalize(w).startsWith(normPrefix)) {
+                        addScore(w, 260.0 + ln(cnt + 1.0) * 32.0)
                     }
                 }
             }
 
-            // 1. تطابق سياقي (Trigram ثم Bigram) يبدأ بنفس البادئة
-            if (triKey != null && results.size < limit) {
-                addRankedPrefixEntries(userTrigrams[triKey], normPrefix, results, limit, useRecency = true)
-                if (results.size < limit) {
-                    addRankedPrefixEntries(baseTrigrams[triKey], normPrefix, results, limit, useRecency = false)
-                }
-            }
-            if (results.size < limit && normPrev1 != null) {
-                addRankedPrefixEntries(userBigrams[normPrev1], normPrefix, results, limit, useRecency = true)
-                if (results.size < limit) {
-                    addRankedPrefixEntries(baseBigrams[normPrev1], normPrefix, results, limit, useRecency = false)
+            // 4. كلمات المستخدم المتعلّمة
+            var userHits = 0
+            for ((w, cnt) in userWordFreq) {
+                if (!isEligibleSuggestionLocked(w, fromUserLayer = true)) continue
+                val nw = userWordNorm.getOrPut(w) { normalize(w) }
+                if (nw.startsWith(normPrefix)) {
+                    val rec = ((userWordRecency[w] ?: 0L).toDouble() / maxRecency) * 55.0
+                    val lenBonus = if (nw.length == normPrefix.length) 90.0 else (20.0 / (1 + (nw.length - normPrefix.length)))
+                    addScore(w, 250.0 + ln(cnt + 1.0) * 42.0 + rec + lenBonus)
+                    userHits++
+                    if (userHits >= 24) break
                 }
             }
 
-            // 2. كلمات المستخدم المتعلّمة
-            if (results.size < limit) {
-                userWordFreq.entries
-                    .asSequence()
-                    .filter { (w, _) ->
-                        val nw = userWordNorm.getOrPut(w) { normalize(w) }
-                        isEligibleSuggestionLocked(w, fromUserLayer = true) &&
-                            nw.startsWith(normPrefix)
-                    }
-                    .sortedWith(
-                        compareByDescending<Map.Entry<String, Int>> { it.value }
-                            .thenByDescending { userWordRecency[it.key] ?: 0L }
-                    )
-                    .forEach { (w, _) ->
-                        if (results.size < limit) results.add(w)
-                    }
-            }
-
-            // 3. الحزمة الطبية الاختيارية
-            if (medicalEnabled && results.size < limit) {
+            // 5. الحزمة الطبية الاختيارية
+            if (medicalEnabled) {
+                var medHits = 0
                 for (i in medicalWords.indices) {
-                    if (medicalNormalized[i].startsWith(normPrefix) && medicalNormalized[i] !in blockedUserWords) {
-                        results.add(medicalWords[i])
-                        if (results.size >= limit) break
+                    val mn = medicalNormalized[i]
+                    if (mn.startsWith(normPrefix)) {
+                        addScore(medicalWords[i], 230.0 - medHits * 8.0)
+                        medHits++
+                        if (medHits >= 6) break
                     }
                 }
             }
 
-            // 4. القاموس الترددي العام (مرتب مسبقاً من الأكثر شيوعاً إلى الأقل)
-            if (results.size < limit) {
-                // أولوية للمطابقة التامة
-                baseNormToIndex[normPrefix]?.let { exactIdx ->
-                    if (normPrefix !in blockedUserWords) {
-                        results.add(baseWords[exactIdx])
+            // 6. القاموس الترددي العام (بنقاط لوغاريتمية حقيقية + أفضلية الإكمال الأقرب)
+            val bucketKey = if (normPrefix.length >= 2) normPrefix.substring(0, 2) else normPrefix.substring(0, 1)
+            val bucket = basePrefixIndex[bucketKey]
+            var baseHits = 0
+            if (bucket != null) {
+                for (idx in bucket) {
+                    val candNorm = baseNormalized[idx]
+                    if (candNorm.startsWith(normPrefix)) {
+                        val freqScore = ln(baseFreqs[idx].toDouble() + 1.0) * 28.0
+                        val extraLen = (candNorm.length - normPrefix.length).coerceAtLeast(0)
+                        val tightness = 35.0 / (1.0 + extraLen * 0.45)
+                        addScore(baseWords[idx], 110.0 + freqScore + tightness)
+                        baseHits++
+                        if (baseHits >= 18) break
                     }
                 }
-                if (results.size < limit) {
-                    val bucketKey = if (normPrefix.length >= 2) normPrefix.substring(0, 2) else normPrefix.substring(0, 1)
-                    val bucket = basePrefixIndex[bucketKey]
-                    if (bucket != null) {
-                        for (idx in bucket) {
-                            val candNorm = baseNormalized[idx]
-                            if (candNorm.startsWith(normPrefix) && candNorm !in blockedUserWords) {
-                                results.add(baseWords[idx])
-                                if (results.size >= limit) break
-                            }
-                        }
-                    }
-                    if (results.size < limit && (bucket == null || bucket.size >= 600)) {
-                        for (i in baseWords.indices) {
-                            if (baseNormalized[i].startsWith(normPrefix) && baseNormalized[i] !in blockedUserWords) {
-                                results.add(baseWords[i])
-                                if (results.size >= limit) break
-                            }
-                        }
+            }
+            if (baseHits < limit && (bucket == null || bucket.size >= 600)) {
+                for (i in baseWords.indices) {
+                    val candNorm = baseNormalized[i]
+                    if (candNorm.startsWith(normPrefix)) {
+                        val freqScore = ln(baseFreqs[i].toDouble() + 1.0) * 28.0
+                        addScore(baseWords[i], 100.0 + freqScore)
+                        baseHits++
+                        if (baseHits >= 12) break
                     }
                 }
             }
 
-            // 5. فصل الكلمات الملتصقة بدون مسافة (مثل السلامعليكم -> السلام عليكم)
-            if (results.size < limit && normPrefix.length in 5..24 && normPrefix !in baseNormToIndex) {
+            // 7. فصل الكلمات الملتصقة بدون مسافة (مثل السلامعليكم -> السلام عليكم)
+            if (normPrefix.length in 5..24 && exactDictIdx == null) {
                 findBestWordSplitLocked(normPrefix)?.let { splitPhrase ->
-                    results.add(splitPhrase)
+                    addScore(splitPhrase, 620.0)
                 }
             }
 
-            // 6. التصحيح الإملائي الذكي الموزون بمواقع الحروف (مثل السللم -> السلام + اقتراحات أخرى قريبة)
-            if (results.size < limit && normPrefix.length in 3..18) {
+            // 8. التصحيح الإملائي الذكي الموزون مكانياً — يعمل دائماً عند كتابة كلمة غير موجودة تماماً حتى لو وُجدت إكمالات نادرة
+            val isKnownExact = exactDictIdx != null || cleanPrefix in baseWordSet || (userWordFreq[cleanPrefix] ?: 0) >= MIN_UNLISTED_WORD_FREQ
+            if (!isKnownExact && normPrefix.length in 3..18) {
                 val fuzzyMatches = scoreKeyboardProximityCorrectionsLocked(
                     rawQuery = cleanPrefix,
                     normQuery = normPrefix,
                     normPrev1 = normPrev1,
                     triKey = triKey,
                     arabicLayoutId = arabicLayoutId,
-                    exclude = results
+                    exclude = emptySet()
                 )
-                for (cand in fuzzyMatches) {
-                    results.add(cand.word)
-                    if (results.size >= limit) break
+                fuzzyMatches.take(4).forEach { cand ->
+                    // تحويل درجة التصحيح الإملائي لتنافس الإكمالات الضعيفة بعدالة
+                    val proxPoints = (520.0 - cand.dist * 170.0).coerceAtLeast(130.0) + cand.score * 6.5
+                    addScore(cand.word, proxPoints)
                 }
             }
+
+            val ranked = scores.entries
+                .sortedByDescending { it.value }
+                .map { it.key }
+                .take(limit)
+                .toMutableList()
+
+            // 9. شريحة الإيموجي الذكي المرافقة للكلمة المكتوبة
+            val emoji = lookupSmartEmoji(cleanPrefix) ?: ranked.firstOrNull()?.let { lookupSmartEmoji(it) }
+            if (emoji != null && emoji !in ranked) {
+                if (ranked.size >= limit) ranked[ranked.lastIndex] = emoji else ranked.add(emoji)
+            }
+            return ranked
         }
-        return results.toList()
     }
 
     /**

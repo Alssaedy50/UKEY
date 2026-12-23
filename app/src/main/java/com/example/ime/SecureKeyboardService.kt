@@ -1133,7 +1133,22 @@ class SecureKeyboardService : InputMethodService() {
                 toolbar.addView(sep)
             }
 
+            val hScroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                isFillViewport = true
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            }
+            val stripRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            }
+            val useWeighted = currentSuggestions.size <= 3
             currentSuggestions.forEachIndexed { idx, word ->
+                val isEmoji = OfflineSuggestionEngine.isEmojiChip(word)
                 if (idx > 0) {
                     val divider = View(this).apply {
                         setBackgroundColor(activeTheme.keyBorderArgb)
@@ -1141,57 +1156,84 @@ class SecureKeyboardService : InputMethodService() {
                             gravity = Gravity.CENTER_VERTICAL
                         }
                     }
-                    toolbar.addView(divider)
+                    stripRow.addView(divider)
                 }
                 val tv = TextView(this).apply {
                     text = word
                     typeface = resolveActiveTypeface()
-                    setTextColor(if (idx == 0) activeTheme.accentArgb else activeTheme.keyTextArgb)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    setTextColor(if (idx == 0 && !isEmoji) activeTheme.accentArgb else activeTheme.keyTextArgb)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isEmoji) 17f else 14f)
                     gravity = Gravity.CENTER
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                     isClickable = true
-                    isLongClickable = true
+                    isLongClickable = !isEmoji
+                    setPadding(dp(if (isEmoji) 12 else 14), 0, dp(if (isEmoji) 12 else 14), 0)
                     setBackgroundColor(Color.TRANSPARENT)
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                    layoutParams = if (useWeighted) {
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, if (isEmoji) 0.65f else 1f)
+                    } else {
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    }
                     setOnClickListener {
                         performKeyHaptic(it)
                         playKeyClickSound(KeyAction.SPACE)
                         if (panelMode == PanelMode.TRANSLATOR) {
-                            val prefLen = currentSuggestionPrefix.length
-                            if (prefLen > 0 && inlineInputBuffer.length >= prefLen) {
-                                inlineInputBuffer.delete(inlineInputBuffer.length - prefLen, inlineInputBuffer.length)
+                            if (isEmoji) {
+                                inlineInputBuffer.append(" $word ")
+                            } else {
+                                val prefLen = currentSuggestionPrefix.length
+                                if (prefLen > 0 && inlineInputBuffer.length >= prefLen) {
+                                    inlineInputBuffer.delete(inlineInputBuffer.length - prefLen, inlineInputBuffer.length)
+                                }
+                                inlineInputBuffer.append("$word ")
                             }
-                            inlineInputBuffer.append("$word ")
                             buildInlinePanel()
                         } else {
                             val ic = currentInputConnection ?: return@setOnClickListener
-                            if (currentSuggestionPrefix.isNotEmpty()) {
-                                ic.deleteSurroundingText(currentSuggestionPrefix.length, 0)
+                            val beforeText = ic.getTextBeforeCursor(44, 0)?.toString().orEmpty()
+                            if (isEmoji) {
+                                val lead = if (beforeText.isNotEmpty() && !beforeText.last().isWhitespace()) " " else ""
+                                ic.commitText("$lead$word ", 1)
+                            } else {
+                                if (currentSuggestionPrefix.isNotEmpty()) {
+                                    ic.deleteSurroundingText(currentSuggestionPrefix.length, 0)
+                                }
+                                ic.commitText("$word ", 1)
+                                // تعلّم فوري عند قبول الاقتراح لتحسين الترتيب الشخصي
+                                val prevTokens = beforeText.trim().split(Regex("\\s+")).filter { t -> t.isNotEmpty() }
+                                val shift = if (currentSuggestionPrefix.isNotEmpty()) 1 else 0
+                                val p1 = prevTokens.getOrNull(prevTokens.size - 1 - shift)
+                                val p2 = prevTokens.getOrNull(prevTokens.size - 2 - shift)
+                                serviceScope.launch(Dispatchers.IO) {
+                                    OfflineSuggestionEngine.learnCommittedWord(applicationContext, word, p1, p2)
+                                }
                             }
-                            ic.commitText("$word ", 1)
                         }
                         updateSuggestionStrip()
                     }
-                    setOnLongClickListener {
-                        performKeyHaptic(it)
-                        currentSuggestions = currentSuggestions.filterNot { item -> item == word }
-                        OfflineSuggestionEngine.forgetWord(applicationContext, word)
-                        inlineSuggestionNotice = "🗑 تم حذف «$word» من الاقتراحات نهائياً"
-                        buildToolbar()
-                        suggestionNoticeJob?.cancel()
-                        suggestionNoticeJob = serviceScope.launch {
-                            delay(2000L)
-                            inlineSuggestionNotice = null
-                            updateSuggestionStrip()
+                    if (!isEmoji) {
+                        setOnLongClickListener {
+                            performKeyHaptic(it)
+                            currentSuggestions = currentSuggestions.filterNot { item -> item == word }
+                            OfflineSuggestionEngine.forgetWord(applicationContext, word)
+                            inlineSuggestionNotice = "🗑 تم حذف «$word» من الاقتراحات نهائياً"
                             buildToolbar()
+                            suggestionNoticeJob?.cancel()
+                            suggestionNoticeJob = serviceScope.launch {
+                                delay(2000L)
+                                inlineSuggestionNotice = null
+                                updateSuggestionStrip()
+                                buildToolbar()
+                            }
+                            true
                         }
-                        true
                     }
                 }
-                toolbar.addView(tv)
+                stripRow.addView(tv)
             }
+            hScroll.addView(stripRow)
+            toolbar.addView(hScroll)
             return
         }
 
@@ -4155,7 +4197,7 @@ class SecureKeyboardService : InputMethodService() {
         }
         showToolbarOverride = false
         suggestionJob = serviceScope.launch {
-            delay(65L)
+            delay(18L)
             val computed = withContext(Dispatchers.Default) {
                 val endsWithSpace = before.isEmpty() || before.last().isWhitespace()
                 val words = before.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -4171,7 +4213,7 @@ class SecureKeyboardService : InputMethodService() {
                     prefix = prefix,
                     previousWord = prevWord,
                     previousWord2 = prevWord2,
-                    limit = 3,
+                    limit = 5,
                     arabicLayoutId = settings.arabicLayoutId
                 )
                 prefix to list
