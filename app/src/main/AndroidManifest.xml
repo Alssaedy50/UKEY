@@ -13,6 +13,12 @@
     <!-- صلاحية الاهتزاز المحلي فقط للاستجابة اللمسية للمفاتيح -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- صلاحية قراءة الصور المحلية فقط للمعرض الداخلي الأوفلاين (خلفية الكيبورد وصناعة الملصقات) -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
     <!-- السماح بالوصول إلى المعرض ومنتقي الصور المحلي على أندرويد 11+ وواجهات شاومي MIUI/HyperOS -->
     <queries>
         <intent>

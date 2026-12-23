@@ -116,6 +116,9 @@ import com.example.keyboard.KeySoundStyle
 import com.example.keyboard.KeyboardThemes
 import com.example.security.OfflineAuditReport
 import com.example.ui.CryptoWorkbenchState
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import com.example.R
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import kotlin.math.roundToInt
 
@@ -672,6 +675,8 @@ private fun PopupOptionTile(
     label: String,
     selected: Boolean,
     dotColor: Color? = null,
+    previewText: String? = null,
+    previewFontFamily: FontFamily? = null,
     onClick: () -> Unit
 ) {
     Surface(
@@ -702,7 +707,21 @@ private fun PopupOptionTile(
                             .background(dotColor)
                     )
                 }
-                Text(label, style = MaterialTheme.typography.bodyMedium)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = previewFontFamily ?: MaterialTheme.typography.bodyMedium.fontFamily
+                    )
+                    if (!previewText.isNullOrBlank()) {
+                        Text(
+                            text = previewText,
+                            fontSize = 15.sp,
+                            fontFamily = previewFontFamily ?: MaterialTheme.typography.bodyMedium.fontFamily,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
             if (selected) {
                 Icon(
@@ -1094,9 +1113,24 @@ fun ThemesPopupSheet(
 
         "font" -> SelectionPopupDialog(title = "الخط العربي للوحة المفاتيح", onDismiss = { openPicker = null }) {
             KeyboardFontStyle.entries.forEach { font ->
+                val family = remember(font) {
+                    FontFamily(
+                        Font(
+                            when (font) {
+                                KeyboardFontStyle.CAIRO -> R.font.cairo
+                                KeyboardFontStyle.IBM_ARABIC -> R.font.ibm_plex_sans_arabic
+                                KeyboardFontStyle.AMIRI_NASKH -> R.font.amiri
+                                KeyboardFontStyle.RUQAA -> R.font.aref_ruqaa
+                                KeyboardFontStyle.KUFI -> R.font.reem_kufi
+                            }
+                        )
+                    )
+                }
                 PopupOptionTile(
                     label = font.labelAr,
                     selected = settings.keyboardFontId == font.id,
+                    previewText = "نُون • أبجد هوز ١٢٣",
+                    previewFontFamily = family,
                     onClick = {
                         onKeyboardFontChange(font.id)
                         openPicker = null

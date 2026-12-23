@@ -5,6 +5,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import com.example.ui.components.OfflineGalleryPickerDialog
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
@@ -231,6 +236,10 @@ fun ShieldKeyboardMainScreen(
         }
     }
 
+    var pickedStickerPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var offlineGalleryTarget by remember { mutableStateOf<String?>(null) }
+    var pendingPermissionTarget by remember { mutableStateOf<String?>(null) }
+
     val bgIntentPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -244,45 +253,6 @@ fun ShieldKeyboardMainScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri -> handlePickedBackgroundUri(uri) }
 
-    val launchBackgroundImagePicker: () -> Unit = {
-        val launched = runCatching {
-            val pickGallery = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI).apply {
-                type = "image/*"
-            }
-            bgIntentPickerLauncher.launch(pickGallery)
-            true
-        }.getOrElse {
-            runCatching {
-                val getContent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                    type = "image/*"
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                }
-                bgIntentPickerLauncher.launch(Intent.createChooser(getContent, "اختيار صورة"))
-                true
-            }.getOrElse {
-                runCatching {
-                    pickVisualMediaLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
-                    true
-                }.getOrElse {
-                    runCatching {
-                        val openDoc = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                            type = "image/*"
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                        }
-                        bgIntentPickerLauncher.launch(openDoc)
-                        true
-                    }.getOrDefault(false)
-                }
-            }
-        }
-        if (!launched) {
-            Toast.makeText(rootCtx, "تعذر فتح المعرض على هذا الجهاز", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    var pickedStickerPhotoUri by remember { mutableStateOf<Uri?>(null) }
     val stickerIntentPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -291,16 +261,20 @@ fun ShieldKeyboardMainScreen(
         }
         if (uri != null) pickedStickerPhotoUri = uri
     }
+
     val pickStickerPhotoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri -> if (uri != null) pickedStickerPhotoUri = uri }
 
-    val launchStickerPhotoPicker: () -> Unit = {
+    fun launchSystemImagePicker(isSticker: Boolean) {
+        val intentLauncher = if (isSticker) stickerIntentPickerLauncher else bgIntentPickerLauncher
+        val visualLauncher = if (isSticker) pickStickerPhotoLauncher else pickVisualMediaLauncher
+        val chooserTitle = if (isSticker) "اختيار صورة للملصق" else "اختيار صورة للخلفية"
         val launched = runCatching {
-            val pickGallery = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI).apply {
-                type = "image/*"
+            val pickGallery = Intent(Intent.ACTION_PICK).apply {
+                setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
             }
-            stickerIntentPickerLauncher.launch(pickGallery)
+            intentLauncher.launch(pickGallery)
             true
         }.getOrElse {
             runCatching {
@@ -308,30 +282,56 @@ fun ShieldKeyboardMainScreen(
                     type = "image/*"
                     addCategory(Intent.CATEGORY_OPENABLE)
                 }
-                stickerIntentPickerLauncher.launch(Intent.createChooser(getContent, "اختيار صورة للملصق"))
+                intentLauncher.launch(Intent.createChooser(getContent, chooserTitle))
                 true
             }.getOrElse {
                 runCatching {
-                    pickStickerPhotoLauncher.launch(
+                    visualLauncher.launch(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                     )
                     true
-                }.getOrElse {
-                    runCatching {
-                        val openDoc = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                            type = "image/*"
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                        }
-                        stickerIntentPickerLauncher.launch(openDoc)
-                        true
-                    }.getOrDefault(false)
-                }
+                }.getOrDefault(false)
             }
         }
         if (!launched) {
-            Toast.makeText(rootCtx, "تعذر فتح المعرض على هذا الجهاز", Toast.LENGTH_SHORT).show()
+            Toast.makeText(rootCtx, "امنح صلاحية الصور لفتح المعرض الداخلي", Toast.LENGTH_LONG).show()
         }
     }
+
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val target = pendingPermissionTarget
+        pendingPermissionTarget = null
+        if (granted && target != null) {
+            offlineGalleryTarget = target
+        } else if (target != null) {
+            launchSystemImagePicker(isSticker = target == "sticker")
+        }
+    }
+
+    fun requestImageFor(target: String) {
+        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_IMAGES
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        val hasPerm = ContextCompat.checkSelfPermission(rootCtx, perm) == PackageManager.PERMISSION_GRANTED
+        if (hasPerm) {
+            offlineGalleryTarget = target
+        } else {
+            pendingPermissionTarget = target
+            runCatching {
+                mediaPermissionLauncher.launch(perm)
+            }.onFailure {
+                pendingPermissionTarget = null
+                launchSystemImagePicker(isSticker = target == "sticker")
+            }
+        }
+    }
+
+    val launchBackgroundImagePicker: () -> Unit = { requestImageFor("background") }
+    val launchStickerPhotoPicker: () -> Unit = { requestImageFor("sticker") }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -682,6 +682,23 @@ fun ShieldKeyboardMainScreen(
                 }
 
                 ActivePopup.NONE -> Unit
+            }
+
+            offlineGalleryTarget?.let { target ->
+                OfflineGalleryPickerDialog(
+                    title = if (target == "sticker") "اختر صورة للملصق" else "اختر خلفية للكيبورد",
+                    onSelectUri = { uri ->
+                        if (target == "sticker") {
+                            pickedStickerPhotoUri = uri
+                        } else {
+                            handlePickedBackgroundUri(uri)
+                        }
+                    },
+                    onOpenSystemPicker = {
+                        launchSystemImagePicker(isSticker = target == "sticker")
+                    },
+                    onDismiss = { offlineGalleryTarget = null }
+                )
             }
         }
     }

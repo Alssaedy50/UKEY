@@ -13,10 +13,12 @@ enum class ArabicStyleMode(val id: String, val labelAr: String) {
     }
 }
 
-enum class KeyboardFontStyle(val id: String, val labelAr: String) {
-    CAIRO("cairo", "القاهرة"),
-    IBM_ARABIC("ibm_arabic", "IBM عربي"),
-    SYSTEM_NASKH("system", "النسخ");
+enum class KeyboardFontStyle(val id: String, val labelAr: String, val assetPath: String) {
+    CAIRO("cairo", "القاهرة", "fonts/cairo.ttf"),
+    IBM_ARABIC("ibm_arabic", "IBM عربي", "fonts/ibm_plex_sans_arabic.ttf"),
+    AMIRI_NASKH("system", "أميري نسخ", "fonts/amiri.ttf"),
+    RUQAA("ruqaa", "الرقعة", "fonts/aref_ruqaa.ttf"),
+    KUFI("kufi", "الكوفي", "fonts/reem_kufi.ttf");
 
     companion object {
         fun fromId(id: String?): KeyboardFontStyle =

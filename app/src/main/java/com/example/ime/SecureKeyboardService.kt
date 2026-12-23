@@ -191,7 +191,7 @@ class SecureKeyboardService : InputMethodService() {
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
     }
     private var suggestionBarContainer: LinearLayout? = null
-    private var ibmArabicTypeface: Typeface? = null
+    private val fontCache = mutableMapOf<KeyboardFontStyle, Typeface>()
     private var feedStatusBanner: String? = null
     private var suggestionJob: Job? = null
     private var currentSuggestions: List<String> = emptyList()
@@ -272,14 +272,12 @@ class SecureKeyboardService : InputMethodService() {
 
     private var keyPreviewPopup: PopupWindow? = null
     private var variantPopup: PopupWindow? = null
-    private var arabicTypeface: Typeface? = null
 
     override fun onCreate() {
         super.onCreate()
         prefsRepo = KeyboardPreferencesRepository(applicationContext)
         VaultLockManager.initialize(applicationContext)
-        arabicTypeface = runCatching { ResourcesCompat.getFont(this, R.font.cairo) }.getOrNull()
-        ibmArabicTypeface = runCatching { ResourcesCompat.getFont(this, R.font.ibm_plex_sans_arabic) }.getOrNull()
+        preloadKeyboardFonts()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         tiltSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
@@ -2938,12 +2936,34 @@ class SecureKeyboardService : InputMethodService() {
         }
     }
 
-    private fun resolveActiveTypeface(): Typeface {
-        return when (KeyboardFontStyle.fromId(settings.keyboardFontId)) {
-            KeyboardFontStyle.CAIRO -> arabicTypeface ?: Typeface.DEFAULT_BOLD
-            KeyboardFontStyle.IBM_ARABIC -> ibmArabicTypeface ?: arabicTypeface ?: Typeface.DEFAULT_BOLD
-            KeyboardFontStyle.SYSTEM_NASKH -> Typeface.SERIF
+    private fun loadTypefaceForStyle(style: KeyboardFontStyle): Typeface? {
+        fontCache[style]?.let { return it }
+        val fromAssets = runCatching { Typeface.createFromAsset(assets, style.assetPath) }.getOrNull()
+        val fromRes = fromAssets ?: runCatching {
+            val resId = when (style) {
+                KeyboardFontStyle.CAIRO -> R.font.cairo
+                KeyboardFontStyle.IBM_ARABIC -> R.font.ibm_plex_sans_arabic
+                KeyboardFontStyle.AMIRI_NASKH -> R.font.amiri
+                KeyboardFontStyle.RUQAA -> R.font.aref_ruqaa
+                KeyboardFontStyle.KUFI -> R.font.reem_kufi
+            }
+            ResourcesCompat.getFont(this, resId)
+        }.getOrNull()
+        if (fromRes != null) {
+            fontCache[style] = fromRes
         }
+        return fromRes
+    }
+
+    private fun preloadKeyboardFonts() {
+        KeyboardFontStyle.entries.forEach { loadTypefaceForStyle(it) }
+    }
+
+    private fun resolveActiveTypeface(): Typeface {
+        val style = KeyboardFontStyle.fromId(settings.keyboardFontId)
+        return loadTypefaceForStyle(style)
+            ?: loadTypefaceForStyle(KeyboardFontStyle.CAIRO)
+            ?: Typeface.DEFAULT
     }
 
     private fun currentKeyHeightDp(): Int {
@@ -4725,8 +4745,8 @@ class SecureKeyboardService : InputMethodService() {
             this.text = text
             setTextColor(colorArgb)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
-            typeface = if (bold) Typeface.create(arabicTypeface, Typeface.BOLD)
-            else arabicTypeface ?: Typeface.DEFAULT
+            val activeTf = resolveActiveTypeface()
+            typeface = if (bold) Typeface.create(activeTf, Typeface.BOLD) else activeTf
             setPadding(dp(4), dp(2), dp(4), dp(4))
         }
     }
