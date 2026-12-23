@@ -839,13 +839,48 @@ class SecureKeyboardService : InputMethodService() {
                         }
                     }
                     cachedCustomBgBitmap?.let { bmp ->
-                        val bmpDrawable = BitmapDrawable(resources, bmp).apply {
-                            gravity = Gravity.FILL
+                        val scrimColor = Color.argb(if (activeTheme.isDark) 105 else 55, 0, 0, 0)
+                        object : Drawable() {
+                            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+                            private val scrimPaint = android.graphics.Paint().apply { color = scrimColor }
+                            private val srcRect = android.graphics.Rect()
+
+                            override fun getIntrinsicWidth(): Int = -1
+                            override fun getIntrinsicHeight(): Int = -1
+                            override fun getMinimumWidth(): Int = 0
+                            override fun getMinimumHeight(): Int = 0
+
+                            override fun draw(canvas: android.graphics.Canvas) {
+                                if (bmp.isRecycled) return
+                                val dst = bounds
+                                val dstW = dst.width()
+                                val dstH = dst.height()
+                                if (dstW <= 0 || dstH <= 0) return
+
+                                val bw = bmp.width
+                                val bh = bmp.height
+                                if (bw <= 0 || bh <= 0) return
+
+                                val dstAspect = dstW.toFloat() / dstH.toFloat()
+                                val bmpAspect = bw.toFloat() / bh.toFloat()
+                                if (bmpAspect > dstAspect) {
+                                    val cropW = (bh * dstAspect).toInt().coerceIn(1, bw)
+                                    val left = (bw - cropW) / 2
+                                    srcRect.set(left, 0, left + cropW, bh)
+                                } else {
+                                    val cropH = (bw / dstAspect).toInt().coerceIn(1, bh)
+                                    val top = (bh - cropH) / 2
+                                    srcRect.set(0, top, bw, top + cropH)
+                                }
+                                canvas.drawBitmap(bmp, srcRect, dst, paint)
+                                canvas.drawRect(dst, scrimPaint)
+                            }
+
+                            override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+                            override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
+                            @Deprecated("Deprecated in Java")
+                            override fun getOpacity(): Int = android.graphics.PixelFormat.OPAQUE
                         }
-                        val scrim = GradientDrawable().apply {
-                            setColor(Color.argb(if (activeTheme.isDark) 105 else 55, 0, 0, 0))
-                        }
-                        LayerDrawable(arrayOf(bmpDrawable, scrim))
                     }
                 } else null
             }
