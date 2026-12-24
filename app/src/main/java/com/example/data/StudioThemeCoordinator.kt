@@ -39,7 +39,7 @@ object StudioThemeCoordinator {
         context: Context,
         prefsRepo: KeyboardPreferencesRepository
     ) {
-        PerKeyStyleRepository.resetAll(context)
+        PerKeyStyleRepository.resetAllGlobalAndPieces(context)
         prefsRepo.updateCustomAccentHex("")
         prefsRepo.updateBoardBackgroundId("theme")
     }
