@@ -3347,7 +3347,7 @@ class SecureKeyboardService : InputMethodService() {
                             serviceScope.launch(Dispatchers.IO) {
                                 SavedThemesRepository.applyRecipe(applicationContext, recipe, prefsRepo)
                             }
-                            showInlineNotice("تم تطبيق ثيم «${recipe.name}»")
+                            android.widget.Toast.makeText(applicationContext, "تم تطبيق ثيم «${recipe.name}»", android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }
                     row.addView(chip)
