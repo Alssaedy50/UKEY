@@ -89,7 +89,7 @@ object PerKeyStyleRepository {
         KeyAction.BACKSPACE -> "BACKSPACE"
         KeyAction.SHIFT -> "SHIFT"
         KeyAction.EMOJI_TOGGLE -> "EMOJI"
-        KeyAction.SWITCH_SYMBOLS -> "SYMBOLS"
+        KeyAction.SYMBOLS_TOGGLE -> "SYMBOLS"
         KeyAction.SWITCH_LANG -> "LANG"
         else -> "CHAR:${label.trim()}"
     }
