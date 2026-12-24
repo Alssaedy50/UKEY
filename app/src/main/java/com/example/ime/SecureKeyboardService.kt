@@ -998,13 +998,9 @@ class SecureKeyboardService : InputMethodService() {
 
             val srcLine = TextView(this).apply {
                 text = "${activeTr.source}  •  ${activeTr.direction}"
-                setTextColor(if (pastelBg != null) Color.rgb(0x3F, 0x43, 0x68) else activeTheme.secondaryTextArgb)
+                setTextColor(activeTheme.secondaryTextArgb)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                typeface = if (pastelBg != null || KeyMaterialFinish.fromId(effFinishId.ifBlank { settings.keyMaterialFinishId }) == KeyMaterialFinish.PLUSH_FUR) {
-                    Typeface.create(resolveActiveTypeface(), Typeface.BOLD)
-                } else {
-                    resolveActiveTypeface()
-                }
+                typeface = resolveActiveTypeface()
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
@@ -3998,7 +3994,11 @@ class SecureKeyboardService : InputMethodService() {
                 setTextColor(textArgb)
                 gravity = Gravity.CENTER
                 includeFontPadding = false
-                typeface = resolveActiveTypeface()
+                typeface = if (pastelBg != null || KeyMaterialFinish.fromId(effFinishId.ifBlank { settings.keyMaterialFinishId }) == KeyMaterialFinish.PLUSH_FUR) {
+                    Typeface.create(resolveActiveTypeface(), Typeface.BOLD)
+                } else {
+                    resolveActiveTypeface()
+                }
                 if (isElevatedGlyph) {
                     setPadding(0, dp(4), 0, 0)
                 }
@@ -4053,7 +4053,7 @@ class SecureKeyboardService : InputMethodService() {
         if (!suppressPopups && spec.showCornerHint && firstHint != null && !isRedundantDigitHint) {
             val hint = TextView(this).apply {
                 text = firstHint
-                setTextColor(activeTheme.secondaryTextArgb)
+                setTextColor(if (pastelBg != null) Color.rgb(0x3F, 0x43, 0x68) else activeTheme.secondaryTextArgb)
                 alpha = 0.68f
                 includeFontPadding = false
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
