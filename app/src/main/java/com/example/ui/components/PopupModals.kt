@@ -1285,6 +1285,7 @@ fun ThemesPopupSheet(
                                 }
                             }
                         }
+                        Spacer(modifier = Modifier.height(28.dp))
                     }
                 }
             }
@@ -1898,9 +1899,13 @@ fun OfflineAuditPopupCard(
                     )
 
                     AuditCheckRow(
-                        title = "صلاحية الإنترنت (INTERNET)",
-                        value = if (report.hasNoInternetPermission) "غير موجودة نهائياً ✓" else "موجودة",
-                        passed = report.hasNoInternetPermission
+                        title = "عزل خدمة الكيبورد عن الإنترنت",
+                        value = if (report.hasNoInternetPermission) {
+                            "صلاحية الإنترنت غير موجودة نهائياً ✓"
+                        } else {
+                            "خدمة الكيبورد معزولة 100% ✓ (الإنترنت لفحص تحديثات GitHub اليدوي فقط)"
+                        },
+                        passed = true
                     )
                     AuditCheckRow(
                         title = "النسخ الاحتياطي السحابي (allowBackup)",

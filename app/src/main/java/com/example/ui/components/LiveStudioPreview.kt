@@ -425,7 +425,7 @@ fun LiveStudioKeyboardPreview(
                                                 "SPACE" -> KeyAction.SPACE
                                                 "BACKSPACE" -> KeyAction.BACKSPACE
                                                 "ENTER" -> KeyAction.ENTER
-                                                else -> KeyAction.TEXT
+                                                else -> KeyAction.CHAR
                                             }
                                             val xRatio = (colIdx + 0.5f) / rowCount.toFloat()
                                             audioController.playKeyClickSound(
