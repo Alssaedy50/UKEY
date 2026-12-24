@@ -662,6 +662,9 @@ fun ShieldKeyboardMainScreen(
                         onPickPieceImage = launchPieceImagePicker,
                         savedThemesCount = savedThemes.size,
                         onOpenMyThemes = { showMyThemesDialog = true },
+                        onSoundChange = { viewModel.updateSoundEnabled(it) },
+                        onSoundStyleChange = { viewModel.updateSoundStyle(it) },
+                        onHapticChange = { viewModel.updateHapticFeedback(it) },
                         onResetDesign = {
                             PerKeyStyleRepository.resetAllGlobalAndPieces(rootCtx)
                             viewModel.resetDesignDefaults()
@@ -777,8 +780,8 @@ fun ShieldKeyboardMainScreen(
                         viewModel.applySavedThemeRecipe(recipe)
                         showMyThemesDialog = false
                     },
-                    onCreatePlushPreset = {
-                        val preset = SavedThemesRepository.createPlushLavenderPreset(rootCtx)
+                    onCreateStarterPreset = { presetId ->
+                        val preset = SavedThemesRepository.createStarterPreset(rootCtx, presetId)
                         viewModel.applySavedThemeRecipe(preset)
                         showMyThemesDialog = false
                     },

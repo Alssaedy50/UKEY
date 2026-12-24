@@ -74,6 +74,7 @@ import com.example.data.PasswordVaultRepository
 import com.example.data.KeyPieceOverride
 import com.example.data.OfflineSuggestionEngine
 import com.example.data.PerKeyStyleRepository
+import com.example.data.SavedThemesRepository
 import com.example.data.StudioProState
 import com.example.data.OfflineTranslatorEngine
 import com.example.data.TranslationResult
@@ -164,6 +165,7 @@ class SecureKeyboardService : InputMethodService() {
     private var themeSettingsScrollY: Int = 0
     private var cachedCustomBgBitmap: android.graphics.Bitmap? = null
     private var cachedCustomBgLastMod: Long = -1L
+    private var cachedCustomBgBlurLevel: Int = -1
     private var studioProState: StudioProState = StudioProState()
     private val pieceBitmapCache = HashMap<String, android.graphics.Bitmap>()
     private var lastSoundStreamId: Int = 0
@@ -862,14 +864,20 @@ class SecureKeyboardService : InputMethodService() {
                 val file = KeyboardPreferencesRepository.customBackgroundFile(this)
                 if (file.exists()) {
                     val lastMod = file.lastModified()
-                    if (cachedCustomBgBitmap == null || cachedCustomBgBitmap?.isRecycled == true || cachedCustomBgLastMod != lastMod) {
+                    val reqBlur = studioProState.bgBlurLevel.coerceIn(0, 4)
+                    if (cachedCustomBgBitmap == null || cachedCustomBgBitmap?.isRecycled == true || cachedCustomBgLastMod != lastMod || cachedCustomBgBlurLevel != reqBlur) {
                         runCatching {
-                            cachedCustomBgBitmap = BitmapFactory.decodeFile(file.absolutePath)
+                            val raw = BitmapFactory.decodeFile(file.absolutePath)
+                            cachedCustomBgBitmap = if (raw != null && reqBlur > 0) {
+                                PerKeyStyleRepository.applyFastBlur(raw, reqBlur).also { if (it !== raw) raw.recycle() }
+                            } else raw
                             cachedCustomBgLastMod = lastMod
+                            cachedCustomBgBlurLevel = reqBlur
                         }
                     }
                     cachedCustomBgBitmap?.let { bmp ->
-                        val scrimColor = Color.argb(if (activeTheme.isDark) 105 else 55, 0, 0, 0)
+                        val dimAlpha = ((studioProState.bgDimPercent.coerceIn(0, 85) / 100f) * 255f).toInt()
+                        val scrimColor = Color.argb(dimAlpha, 0, 0, 0)
                         object : Drawable() {
                             private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
                             private val scrimPaint = android.graphics.Paint().apply { color = scrimColor }
@@ -949,7 +957,10 @@ class SecureKeyboardService : InputMethodService() {
             KeyMaterialFinish.fromId(settings.keyMaterialFinishId) == KeyMaterialFinish.PLUSH_FUR
         )
         val hasCustomBg = settings.boardBackgroundId != "theme" && !settings.stealthPrivacyMode
-        if (isPlushBoard) {
+        val customTbBg = if (!settings.stealthPrivacyMode) PerKeyStyleRepository.parseColorOrNull(studioProState.customToolbarBgHex) else null
+        if (customTbBg != null) {
+            toolbar.setBackgroundColor(customTbBg)
+        } else if (isPlushBoard) {
             toolbar.setBackgroundColor(Color.TRANSPARENT)
         } else if (hasCustomBg) {
             toolbar.setBackgroundColor(
@@ -1449,7 +1460,9 @@ class SecureKeyboardService : InputMethodService() {
     ): View {
         val isPlushToolbar = !settings.stealthPrivacyMode &&
             KeyMaterialFinish.fromId(settings.keyMaterialFinishId) == KeyMaterialFinish.PLUSH_FUR
+        val customTbIcon = if (!settings.stealthPrivacyMode) PerKeyStyleRepository.parseColorOrNull(studioProState.customToolbarIconHex) else null
         val fgColor = when {
+            customTbIcon != null -> customTbIcon
             isPlushToolbar -> Color.rgb(0x16, 0x17, 0x2E)
             highlighted -> activeTheme.accentArgb
             else -> activeTheme.keyTextArgb
@@ -3300,6 +3313,48 @@ class SecureKeyboardService : InputMethodService() {
             card.addView(makePanelText(title, 11f, true, titleColor))
             buildContent(card)
             box.addView(card)
+        }
+
+        val savedRecipes = SavedThemesRepository.ensureLoaded(applicationContext)
+        if (savedRecipes.isNotEmpty()) {
+            addSection("ثيماتي المحفوظة (${savedRecipes.size})") { card ->
+                val hsv = HorizontalScrollView(this).apply {
+                    isHorizontalScrollBarEnabled = false
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(4) }
+                }
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                savedRecipes.forEach { recipe ->
+                    val pillColor = PerKeyStyleRepository.parseColorOrNull(recipe.accentPreviewHex) ?: activeTheme.accentArgb
+                    val chip = TextView(this).apply {
+                        text = recipe.name
+                        setTextColor(activeTheme.keyTextArgb)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                        setTypeface(resolveActiveTypeface(), Typeface.BOLD)
+                        setPadding(dp(10), dp(6), dp(10), dp(6))
+                        background = roundedRect(activeTheme.actionKeyBgArgb, dp(10).toFloat(), pillColor)
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { marginEnd = dp(6) }
+                        setOnClickListener { v ->
+                            performKeyHaptic(v)
+                            serviceScope.launch(Dispatchers.IO) {
+                                SavedThemesRepository.applyRecipe(applicationContext, recipe, prefsRepo)
+                            }
+                            showInlineNotice("تم تطبيق ثيم «${recipe.name}»")
+                        }
+                    }
+                    row.addView(chip)
+                }
+                hsv.addView(row)
+                card.addView(hsv)
+            }
         }
 
         // لوحة التحكم السريعة المختصرة أثناء الكتابة (التخصيص العميق موحّد داخل استوديو التطبيق)

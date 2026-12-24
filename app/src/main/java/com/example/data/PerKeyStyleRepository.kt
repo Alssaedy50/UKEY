@@ -54,6 +54,10 @@ data class StudioProState(
     val customEnterKeyBgHex: String = "",
     val customKeyTextHex: String = "",
     val pastelMultiColorMode: Boolean = false,
+    val bgDimPercent: Int = 30,
+    val bgBlurLevel: Int = 0,
+    val customToolbarBgHex: String = "",
+    val customToolbarIconHex: String = "",
     val perKey: Map<String, KeyPieceOverride> = emptyMap(),
     val version: Long = 0L
 )
@@ -337,6 +341,10 @@ object PerKeyStyleRepository {
         put("customEnterKeyBgHex", next.customEnterKeyBgHex)
         put("customKeyTextHex", next.customKeyTextHex)
         put("pastelMultiColorMode", next.pastelMultiColorMode)
+        put("bgDimPercent", next.bgDimPercent.coerceIn(0, 85))
+        put("bgBlurLevel", next.bgBlurLevel.coerceIn(0, 4))
+        put("customToolbarBgHex", next.customToolbarBgHex)
+        put("customToolbarIconHex", next.customToolbarIconHex)
         val mapObj = JSONObject()
         next.perKey.forEach { (k, v) ->
             mapObj.put(
@@ -396,6 +404,10 @@ object PerKeyStyleRepository {
             customEnterKeyBgHex = root.optString("customEnterKeyBgHex", ""),
             customKeyTextHex = root.optString("customKeyTextHex", ""),
             pastelMultiColorMode = root.optBoolean("pastelMultiColorMode", false),
+            bgDimPercent = root.optInt("bgDimPercent", 30).coerceIn(0, 85),
+            bgBlurLevel = root.optInt("bgBlurLevel", 0).coerceIn(0, 4),
+            customToolbarBgHex = root.optString("customToolbarBgHex", ""),
+            customToolbarIconHex = root.optString("customToolbarIconHex", ""),
             perKey = map
         )
     }
@@ -448,5 +460,27 @@ object PerKeyStyleRepository {
             }
             persistLocked(context, parsed.copy(perKey = restoredPerKey, version = System.currentTimeMillis()))
         }
+    }
+
+    /**
+     * ضبابية سريعة وخفيفة لصورة خلفية الكيبورد أوفلاين (تعمل على جميع إصدارات أندرويد دون RenderScript).
+     */
+    fun applyFastBlur(src: Bitmap, level: Int): Bitmap {
+        val lvl = level.coerceIn(0, 4)
+        if (lvl == 0 || src.isRecycled || src.width < 16 || src.height < 16) return src
+        val factor = when (lvl) {
+            1 -> 4
+            2 -> 7
+            3 -> 11
+            else -> 16
+        }
+        val smallW = (src.width / factor).coerceAtLeast(12)
+        val smallH = (src.height / factor).coerceAtLeast(12)
+        return runCatching {
+            val down = Bitmap.createScaledBitmap(src, smallW, smallH, true)
+            val up = Bitmap.createScaledBitmap(down, src.width, src.height, true)
+            if (down !== up) down.recycle()
+            up
+        }.getOrDefault(src)
     }
 }

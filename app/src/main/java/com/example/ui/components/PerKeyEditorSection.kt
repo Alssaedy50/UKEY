@@ -170,6 +170,38 @@ fun PerKeyStudioTabContent(
                     )
                 }
 
+                CompactSliderRow(
+                    label = "تعتيم صورة الخلفية",
+                    valueText = "${studioState.bgDimPercent}%",
+                    value = studioState.bgDimPercent.toFloat(),
+                    range = 0f..85f,
+                    onChange = { v ->
+                        PerKeyStyleRepository.updateGlobal(ctx) { it.copy(bgDimPercent = v.roundToInt().coerceIn(0, 85)) }
+                    }
+                )
+
+                CompactSliderRow(
+                    label = "ضبابية صورة الخلفية",
+                    valueText = if (studioState.bgBlurLevel == 0) "إيقاف" else "مستوى ${studioState.bgBlurLevel}",
+                    value = studioState.bgBlurLevel.toFloat(),
+                    range = 0f..4f,
+                    onChange = { v ->
+                        PerKeyStyleRepository.updateGlobal(ctx) { it.copy(bgBlurLevel = v.roundToInt().coerceIn(0, 4)) }
+                    }
+                )
+
+                SwatchRowSelector(
+                    title = "لون خلفية الشريط العلوي",
+                    selectedHex = studioState.customToolbarBgHex,
+                    onSelect = { hex -> PerKeyStyleRepository.updateGlobal(ctx) { it.copy(customToolbarBgHex = hex) } }
+                )
+
+                SwatchRowSelector(
+                    title = "لون أيقونات الشريط العلوي",
+                    selectedHex = studioState.customToolbarIconHex,
+                    onSelect = { hex -> PerKeyStyleRepository.updateGlobal(ctx) { it.copy(customToolbarIconHex = hex) } }
+                )
+
                 // Auto extract palette from background photo
                 OutlinedButton(
                     onClick = {
@@ -548,6 +580,18 @@ private fun SwatchRowSelector(
     selectedHex: String,
     onSelect: (String) -> Unit
 ) {
+    var showHsvPicker by remember { mutableStateOf(false) }
+    if (showHsvPicker) {
+        HsvColorPickerDialog(
+            title = title,
+            initialHex = selectedHex,
+            onColorSelected = { pickedHex ->
+                onSelect(pickedHex)
+                showHsvPicker = false
+            },
+            onDismiss = { showHsvPicker = false }
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         Row(
@@ -587,6 +631,20 @@ private fun SwatchRowSelector(
                             .clickable { onSelect(sw.hex) }
                     )
                 }
+            }
+            Surface(
+                onClick = { showHsvPicker = true },
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+            ) {
+                Text(
+                    text = "لون حر 🎨",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
             }
         }
     }

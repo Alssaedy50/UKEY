@@ -766,13 +766,16 @@ fun ThemesPopupSheet(
     onPickPieceImage: (String) -> Unit = {},
     savedThemesCount: Int = 0,
     onOpenMyThemes: () -> Unit = {},
+    onSoundChange: (Boolean) -> Unit = {},
+    onSoundStyleChange: (String) -> Unit = {},
+    onHapticChange: (Boolean) -> Unit = {},
     onResetDesign: () -> Unit,
     onTestKeyboardNow: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var activeTab by remember { mutableStateOf(0) }
-    val tabs = listOf("المظهر", "القطع", "الإضاءة", "المقاسات")
+    val tabs = listOf("المظهر", "القطع", "إضاءة وصوت", "المقاسات")
     var openPicker by remember { mutableStateOf<String?>(null) }
     var selectedPieceId by remember { mutableStateOf("SPACE") }
     var selectedPieceLabel by remember { mutableStateOf("المسافة") }
@@ -1005,6 +1008,25 @@ fun ThemesPopupSheet(
                                 onCheckedChange = onGhostKeysChange
                             )
                         }
+                        SettingsSectionCard(title = "الصوت والاهتزاز") {
+                            SettingSwitchRow(
+                                title = "أصوات النقر",
+                                checked = settings.soundEnabled,
+                                onCheckedChange = onSoundChange
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            SettingsPickerRow(
+                                title = "حزمة الصوت",
+                                valueText = KeySoundStyle.fromId(settings.soundStyleId).labelAr,
+                                onClick = { openPicker = "studio_sound_pack" }
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            SettingSwitchRow(
+                                title = "الاهتزاز اللمسي",
+                                checked = settings.hapticFeedback,
+                                onCheckedChange = onHapticChange
+                            )
+                        }
                     }
 
                     else -> {
@@ -1206,6 +1228,19 @@ fun ThemesPopupSheet(
                     previewFontFamily = family,
                     onClick = {
                         onKeyboardFontChange(font.id)
+                        openPicker = null
+                    }
+                )
+            }
+        }
+
+        "studio_sound_pack" -> SelectionPopupDialog(title = "حزمة صوت النقر (${KeySoundStyle.entries.size})", onDismiss = { openPicker = null }) {
+            KeySoundStyle.entries.forEach { st ->
+                PopupOptionTile(
+                    label = st.labelAr,
+                    selected = settings.soundStyleId == st.id,
+                    onClick = {
+                        onSoundStyleChange(st.id)
                         openPicker = null
                     }
                 )

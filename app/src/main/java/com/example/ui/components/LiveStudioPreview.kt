@@ -100,13 +100,16 @@ fun LiveStudioKeyboardPreview(
             (globalFinish == KeyMaterialFinish.PLUSH_FUR && settings.boardBackgroundId == "theme")
     )
 
-    val customBgBitmap: Bitmap? = remember(settings.boardBackgroundId, settings.boardBackgroundVersion) {
+    val customBgBitmap: Bitmap? = remember(settings.boardBackgroundId, settings.boardBackgroundVersion, studioProState.bgBlurLevel) {
         if (settings.boardBackgroundId == "custom_image") {
             val file = KeyboardPreferencesRepository.customBackgroundFile(ctx)
             if (file.exists()) {
                 runCatching {
                     val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
-                    BitmapFactory.decodeFile(file.absolutePath, opts)
+                    val raw = BitmapFactory.decodeFile(file.absolutePath, opts)
+                    if (raw != null && studioProState.bgBlurLevel > 0) {
+                        PerKeyStyleRepository.applyFastBlur(raw, studioProState.bgBlurLevel)
+                    } else raw
                 }.getOrNull()
             } else null
         } else null
@@ -171,8 +174,13 @@ fun LiveStudioKeyboardPreview(
                             val top = (bh - ch) / 2
                             Rect(0, top, bw, top + ch)
                         }
+                        val dimAlpha = ((studioProState.bgDimPercent.coerceIn(0, 85) / 100f) * 255f).toInt()
+                        val dimPaint = android.graphics.Paint().apply { color = AndroidColor.argb(dimAlpha, 0, 0, 0) }
                         drawIntoCanvas { c ->
                             c.nativeCanvas.drawBitmap(customBgBitmap, src, Rect(0, 0, w, h), null)
+                            if (dimAlpha > 0) {
+                                c.nativeCanvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), dimPaint)
+                            }
                         }
                     } else if (boardDrawable != null) {
                         drawIntoCanvas { c ->
@@ -190,10 +198,14 @@ fun LiveStudioKeyboardPreview(
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 // شريط معاينة مصغّر يوضح تفاعل النقر
+                val customTbBg = PerKeyStyleRepository.parseColorOrNull(studioProState.customToolbarBgHex)
+                val customTbIcon = PerKeyStyleRepository.parseColorOrNull(studioProState.customToolbarIconHex)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                        .clip(RoundedCornerShape(8.dp))
+                        .then(if (customTbBg != null) Modifier.background(Color(customTbBg)) else Modifier)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -201,7 +213,9 @@ fun LiveStudioKeyboardPreview(
                         text = "معاينة حية • انقر أي زر لتعديله",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isPlushBoard || activeTheme.isDark || customBgBitmap != null) {
+                        color = if (customTbIcon != null) {
+                            Color(customTbIcon)
+                        } else if (isPlushBoard || activeTheme.isDark || customBgBitmap != null) {
                             Color.White.copy(alpha = 0.85f)
                         } else {
                             Color(0xFF1F2437).copy(alpha = 0.82f)

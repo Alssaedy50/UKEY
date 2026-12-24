@@ -386,6 +386,10 @@ object SavedThemesRepository {
                 put("customEnterKeyBgHex", r.studioPro.customEnterKeyBgHex)
                 put("customKeyTextHex", r.studioPro.customKeyTextHex)
                 put("pastelMultiColorMode", r.studioPro.pastelMultiColorMode)
+                put("bgDimPercent", r.studioPro.bgDimPercent)
+                put("bgBlurLevel", r.studioPro.bgBlurLevel)
+                put("customToolbarBgHex", r.studioPro.customToolbarBgHex)
+                put("customToolbarIconHex", r.studioPro.customToolbarIconHex)
                 val pk = JSONObject()
                 r.studioPro.perKey.forEach { (k, v) ->
                     pk.put(
@@ -442,6 +446,10 @@ object SavedThemesRepository {
             customEnterKeyBgHex = spObj?.optString("customEnterKeyBgHex", "") ?: "",
             customKeyTextHex = spObj?.optString("customKeyTextHex", "") ?: "",
             pastelMultiColorMode = spObj?.optBoolean("pastelMultiColorMode", false) ?: false,
+            bgDimPercent = spObj?.optInt("bgDimPercent", 30)?.coerceIn(0, 85) ?: 30,
+            bgBlurLevel = spObj?.optInt("bgBlurLevel", 0)?.coerceIn(0, 4) ?: 0,
+            customToolbarBgHex = spObj?.optString("customToolbarBgHex", "") ?: "",
+            customToolbarIconHex = spObj?.optString("customToolbarIconHex", "") ?: "",
             perKey = perKeyMap
         )
         return SavedThemeRecipe(
@@ -499,5 +507,117 @@ object SavedThemesRepository {
             }
         }
         return count
+    }
+
+    fun createStarterPreset(context: Context, presetId: String): SavedThemeRecipe {
+        if (presetId == "plush_lavender") return createPlushLavenderPreset(context)
+        synchronized(lock) {
+            ensureLoaded(context)
+            val id = "${presetId}_${UUID.randomUUID().toString().take(6)}"
+            val recipe = when (presetId) {
+                "crystal_glass" -> SavedThemeRecipe(
+                    id = id,
+                    name = "كريستال زجاجي",
+                    createdAt = System.currentTimeMillis(),
+                    accentPreviewHex = "#38BDF8",
+                    themeId = "cyber_glass",
+                    customAccentHex = "#38BDF8",
+                    boardBackgroundId = "aurora_neon",
+                    keyMaterialFinishId = "frosted_glass",
+                    keyShapeId = "glass",
+                    keyboardFontId = "ibm_plex_sans_arabic",
+                    illuminatedKeyboardMode = true,
+                    glowIntensityLevel = 2,
+                    customKeyHeightDp = 46,
+                    keyHorizontalGapDp = 2,
+                    keyVerticalGapDp = 2,
+                    keyCornerRadiusDp = 12,
+                    keyBorderWidthDp = 1,
+                    keyFontSizeSp = 19,
+                    soundEnabled = true,
+                    soundStyleId = "crystal_chime",
+                    hapticFeedback = true,
+                    studioPro = StudioProState(keyOpacityPercent = 82)
+                )
+                "neon_mech" -> SavedThemeRecipe(
+                    id = id,
+                    name = "ميكانيكي نيون",
+                    createdAt = System.currentTimeMillis(),
+                    accentPreviewHex = "#10B981",
+                    themeId = "cube_carbon_emerald",
+                    customAccentHex = "#10B981",
+                    boardBackgroundId = "emerald_matrix",
+                    keyMaterialFinishId = "carbon_weave",
+                    keyShapeId = "sculpted_cube_3d",
+                    keyboardFontId = "cairo",
+                    illuminatedKeyboardMode = true,
+                    glowIntensityLevel = 3,
+                    customKeyHeightDp = 48,
+                    keyHorizontalGapDp = 2,
+                    keyVerticalGapDp = 2,
+                    keyCornerRadiusDp = 8,
+                    keyBorderWidthDp = 1,
+                    keyFontSizeSp = 19,
+                    soundEnabled = true,
+                    soundStyleId = "mechanical",
+                    hapticFeedback = true,
+                    studioPro = StudioProState(keyOpacityPercent = 96)
+                )
+                "luxury_gold" -> SavedThemeRecipe(
+                    id = id,
+                    name = "معدن ذهبي فاخر",
+                    createdAt = System.currentTimeMillis(),
+                    accentPreviewHex = "#F59E0B",
+                    themeId = "sabaean_gold",
+                    customAccentHex = "#F59E0B",
+                    boardBackgroundId = "midnight_gold",
+                    keyMaterialFinishId = "brushed_metal",
+                    keyShapeId = "tactile_3d",
+                    keyboardFontId = "reem_kufi",
+                    illuminatedKeyboardMode = false,
+                    glowIntensityLevel = 1,
+                    customKeyHeightDp = 47,
+                    keyHorizontalGapDp = 2,
+                    keyVerticalGapDp = 2,
+                    keyCornerRadiusDp = 6,
+                    keyBorderWidthDp = 1,
+                    keyFontSizeSp = 19,
+                    soundEnabled = true,
+                    soundStyleId = "typewriter",
+                    hapticFeedback = true,
+                    studioPro = StudioProState(
+                        keyOpacityPercent = 98,
+                        customEnterKeyBgHex = "#F59E0B"
+                    )
+                )
+                else -> SavedThemeRecipe(
+                    id = id,
+                    name = "ورق كلاسيكي هادئ",
+                    createdAt = System.currentTimeMillis(),
+                    accentPreviewHex = "#B45309",
+                    themeId = "warm_paper",
+                    customAccentHex = "#B45309",
+                    boardBackgroundId = "theme",
+                    keyMaterialFinishId = "paper_grain",
+                    keyShapeId = "rounded",
+                    keyboardFontId = "amiri",
+                    illuminatedKeyboardMode = false,
+                    glowIntensityLevel = 0,
+                    customKeyHeightDp = 46,
+                    keyHorizontalGapDp = 2,
+                    keyVerticalGapDp = 2,
+                    keyCornerRadiusDp = 10,
+                    keyBorderWidthDp = 1,
+                    keyFontSizeSp = 20,
+                    soundEnabled = false,
+                    soundStyleId = "soft_tap",
+                    hapticFeedback = true,
+                    studioPro = StudioProState(keyOpacityPercent = 100)
+                )
+            }
+            val updated = _recipes.value.toMutableList().apply { add(0, recipe) }
+            persistLocked(context, updated)
+            return recipe
+        }
     }
 }

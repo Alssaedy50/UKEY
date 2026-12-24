@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -62,7 +63,7 @@ fun MyThemesLibraryDialog(
     recipes: List<SavedThemeRecipe>,
     onSaveCurrentTheme: (String) -> Unit,
     onApplyRecipe: (SavedThemeRecipe) -> Unit,
-    onCreatePlushPreset: () -> Unit,
+    onCreateStarterPreset: (String) -> Unit,
     onDeleteRecipe: (String) -> Unit,
     onImportJsonText: (String) -> Boolean,
     onDismiss: () -> Unit
@@ -159,29 +160,45 @@ fun MyThemesLibraryDialog(
                     }
                 }
 
-                // قوالب سريعة واستيراد
+                // قوالب بداية جاهزة بضغطة واحدة
+                Text(
+                    text = "قوالب بداية جاهزة (ضغطة واحدة)",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = onCreatePlushPreset,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("ثيم فرو لافندر", fontSize = 12.sp)
+                    listOf(
+                        "plush_lavender" to "فرو لافندر ليلي",
+                        "crystal_glass" to "كريستال زجاجي",
+                        "neon_mech" to "ميكانيكي نيون",
+                        "luxury_gold" to "معدن ذهبي فاخر",
+                        "calm_paper" to "ورق كلاسيكي"
+                    ).forEach { (pid, plbl) ->
+                        OutlinedButton(
+                            onClick = { onCreateStarterPreset(pid) },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(plbl, fontSize = 11.5.sp)
+                        }
                     }
-                    OutlinedButton(
-                        onClick = { showPasteImport = !showPasteImport },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("استيراد وصفة", fontSize = 12.sp)
-                    }
+                }
+
+                OutlinedButton(
+                    onClick = { showPasteImport = !showPasteImport },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("استيراد وصفة ثيم (JSON)", fontSize = 12.sp)
                 }
 
                 if (showPasteImport) {
