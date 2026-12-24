@@ -552,7 +552,7 @@ fun ShieldKeyboardMainScreen(
             // --- البطائق والنوافذ المنبثقة ---
             when (activePopup) {
                 ActivePopup.UPDATES -> {
-                    GitHubUpdateBottomSheet(onDismiss = { viewModel.closePopup() })
+                    GitHubUpdateBottomSheet(onDismiss = { viewModel.openPopup(ActivePopup.NONE) })
                 }
 
                 ActivePopup.SECURITY_GATE -> {
