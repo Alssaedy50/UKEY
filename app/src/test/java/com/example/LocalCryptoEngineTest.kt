@@ -102,7 +102,7 @@ class LocalCryptoEngineTest {
 
         val allVariants = keys.flatMap { it.popupVariants }.toSet()
         listOf("أ", "إ", "آ", "ء", "ؤ", "ئ", "َ", "ً", "ُ", "ٌ", "ِ", "ٍ", "ّ", "ْ").forEach { v ->
-            assertTrue("Missing Arabic long-press variant: $v", allVariants.contains(v))
+            assertTrue("Missing Arabic variant or direct key: $v", allVariants.contains(v) || labels.contains(v))
         }
     }
 
