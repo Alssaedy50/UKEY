@@ -861,7 +861,7 @@ class SecureKeyboardService : InputMethodService() {
                 val file = KeyboardPreferencesRepository.customBackgroundFile(this)
                 if (file.exists()) {
                     val lastMod = file.lastModified()
-                    val reqBlur = studioProState.bgBlurLevel.coerceIn(0, 4)
+                    val reqBlur = studioProState.bgBlurLevel.coerceIn(0, if (studioProState.economyPerformanceMode) 2 else 4)
                     if (cachedCustomBgBitmap == null || cachedCustomBgBitmap?.isRecycled == true || cachedCustomBgLastMod != lastMod || cachedCustomBgBlurLevel != reqBlur) {
                         val gen = ++customBgLoadGen
                         serviceScope.launch(Dispatchers.IO) {
@@ -4144,7 +4144,7 @@ class SecureKeyboardService : InputMethodService() {
                             val parentRowFx = touchCell.parent as? View
                             val fxX = touchCell.left + touchCell.width * 0.5f + (keysContainer?.paddingLeft ?: 0)
                             val fxY = (parentRowFx?.top ?: 0) + touchCell.top + touchCell.height * 0.5f + (keysContainer?.paddingTop ?: 0)
-                            glowOverlayView?.spawnTapParticles(fxX, fxY, activeTheme.accentArgb, studioProState.tapFxId)
+                            glowOverlayView?.spawnTapParticles(fxX, fxY, activeTheme.accentArgb, studioProState.tapFxId, studioProState.economyPerformanceMode)
                         }
                         if (studioProState.floatingDecorId != "none") {
                             glowOverlayView?.nudgeDecor()

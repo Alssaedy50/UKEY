@@ -61,6 +61,7 @@ data class StudioProState(
     val keyGradientEndHex: String = "",
     val tapFxId: String = "none",
     val floatingDecorId: String = "none",
+    val economyPerformanceMode: Boolean = false,
     val perKey: Map<String, KeyPieceOverride> = emptyMap(),
     val version: Long = 0L
 )
@@ -351,6 +352,7 @@ object PerKeyStyleRepository {
         put("keyGradientEndHex", next.keyGradientEndHex)
         put("tapFxId", next.tapFxId)
         put("floatingDecorId", next.floatingDecorId)
+        put("economyMode", next.economyPerformanceMode)
         val mapObj = JSONObject()
         next.perKey.forEach { (k, v) ->
             mapObj.put(
@@ -417,6 +419,7 @@ object PerKeyStyleRepository {
             keyGradientEndHex = root.optString("keyGradientEndHex", ""),
             tapFxId = root.optString("tapFxId", "none"),
             floatingDecorId = root.optString("floatingDecorId", "none"),
+            economyPerformanceMode = root.optBoolean("economyMode", false),
             perKey = map
         )
     }

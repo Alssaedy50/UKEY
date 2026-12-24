@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Security
@@ -122,6 +123,7 @@ import com.example.ui.components.PasswordVaultBottomSheet
 import com.example.ui.components.PrivateClipboardBottomSheet
 import com.example.data.OfflineSuggestionEngine
 import com.example.data.SavedThemesRepository
+import com.example.ui.components.GitHubUpdateBottomSheet
 import com.example.ui.components.SecurityGateBottomSheet
 import com.example.ui.components.SettingsPopupSheet
 import com.example.ui.components.ShortcutsManagerBottomSheet
@@ -505,16 +507,31 @@ fun ShieldKeyboardMainScreen(
                             )
                         }
 
-                        PopupHubCard(
-                            title = "الملصقات",
-                            subtitle = "ثابتة ومتحركة",
-                            badge = "${stickers.size}",
-                            icon = Icons.Rounded.AutoAwesome,
-                            isHighlighted = false,
-                            testTag = "hub_stickers_card",
-                            onClick = { viewModel.openPopup(ActivePopup.STICKERS) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            PopupHubCard(
+                                title = "الملصقات",
+                                subtitle = "ثابتة ومتحركة",
+                                badge = "${stickers.size}",
+                                icon = Icons.Rounded.AutoAwesome,
+                                isHighlighted = false,
+                                testTag = "hub_stickers_card",
+                                onClick = { viewModel.openPopup(ActivePopup.STICKERS) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            PopupHubCard(
+                                title = "التحديثات",
+                                subtitle = "فحص وتحميل GitHub",
+                                badge = "v${com.example.BuildConfig.VERSION_NAME}",
+                                icon = Icons.Rounded.CloudDownload,
+                                isHighlighted = false,
+                                testTag = "hub_updates_card",
+                                onClick = { viewModel.openPopup(ActivePopup.UPDATES) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
 
                     // 4. مساحة اختبار كيبورد نُون الحقيقي (تفتح كيبورد النظام الفعلي بالإعدادات الحقيقية بالملي)
@@ -534,6 +551,10 @@ fun ShieldKeyboardMainScreen(
 
             // --- البطائق والنوافذ المنبثقة ---
             when (activePopup) {
+                ActivePopup.UPDATES -> {
+                    GitHubUpdateBottomSheet(onDismiss = { viewModel.closePopup() })
+                }
+
                 ActivePopup.SECURITY_GATE -> {
                     SecurityGateBottomSheet(
                         lockState = vaultLock,

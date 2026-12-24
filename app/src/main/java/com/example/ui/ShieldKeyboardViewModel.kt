@@ -55,6 +55,7 @@ enum class ActivePopup {
     SETTINGS,
     SHORTCUTS,
     STICKERS,
+    UPDATES,
     AUDIT
 }
 

@@ -423,6 +423,45 @@ fun LiveStudioKeyboardPreview(
                     }
                 }
             }
+            if (studioProState.floatingDecorId != "none") {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val w = size.width
+                    val h = size.height
+                    when (studioProState.floatingDecorId) {
+                        "stars_night" -> {
+                            val pts = listOf(0.08f to 0.14f, 0.92f to 0.16f, 0.14f to 0.84f, 0.88f to 0.82f)
+                            pts.forEach { (fx, fy) ->
+                                val cx = w * fx
+                                val cy = h * fy
+                                val s = 4.dp.toPx()
+                                drawLine(Color.White.copy(alpha = 0.65f), androidx.compose.ui.geometry.Offset(cx - s, cy), androidx.compose.ui.geometry.Offset(cx + s, cy), strokeWidth = 1.4.dp.toPx())
+                                drawLine(Color.White.copy(alpha = 0.65f), androidx.compose.ui.geometry.Offset(cx, cy - s), androidx.compose.ui.geometry.Offset(cx, cy + s), strokeWidth = 1.4.dp.toPx())
+                            }
+                        }
+                        "neon_rings" -> {
+                            drawCircle(Color(activeTheme.accentArgb).copy(alpha = 0.45f), radius = 14.dp.toPx(), center = androidx.compose.ui.geometry.Offset(w * 0.08f, h * 0.20f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx()))
+                            drawCircle(Color(activeTheme.accentArgb).copy(alpha = 0.45f), radius = 16.dp.toPx(), center = androidx.compose.ui.geometry.Offset(w * 0.92f, h * 0.80f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx()))
+                        }
+                        "sakura_petals" -> {
+                            listOf(0.09f to 0.18f, 0.91f to 0.20f, 0.12f to 0.82f, 0.89f to 0.82f).forEach { (fx, fy) ->
+                                drawOval(
+                                    color = Color(0xFFF9A8D4).copy(alpha = 0.55f),
+                                    topLeft = androidx.compose.ui.geometry.Offset(w * fx - 5.dp.toPx(), h * fy - 3.dp.toPx()),
+                                    size = androidx.compose.ui.geometry.Size(10.dp.toPx(), 6.dp.toPx())
+                                )
+                            }
+                        }
+                        "aurora_waves" -> {
+                            val wavePath = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(0f, h * 0.16f)
+                                quadraticBezierTo(w * 0.30f, h * 0.04f, w * 0.60f, h * 0.14f)
+                                quadraticBezierTo(w * 0.82f, h * 0.22f, w, h * 0.09f)
+                            }
+                            drawPath(wavePath, Color(activeTheme.accentArgb).copy(alpha = 0.50f), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                        }
+                    }
+                }
+            }
         }
     }
 }

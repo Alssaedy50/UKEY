@@ -297,6 +297,31 @@ fun PerKeyStudioTabContent(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "الوضع الاقتصادي السلس",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "يخفف كثافة الجزيئات والضبابية للأجهزة المتوسطة",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = studioState.economyPerformanceMode,
+                        onCheckedChange = { enabled ->
+                            PerKeyStyleRepository.updateGlobal(ctx) { it.copy(economyPerformanceMode = enabled) }
+                        }
+                    )
+                }
+
                 SwatchRowSelector(
                     title = "لون مفاتيح الحروف",
                     selectedHex = studioState.customKeyBgHex,

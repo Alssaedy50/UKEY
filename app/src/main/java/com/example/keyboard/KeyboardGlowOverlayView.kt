@@ -139,16 +139,17 @@ class KeyboardGlowOverlayView(context: Context) : View(context) {
         invalidate()
     }
 
-    fun spawnTapParticles(cx: Float, cy: Float, accentArgb: Int, fxId: String) {
+    fun spawnTapParticles(cx: Float, cy: Float, accentArgb: Int, fxId: String, economyMode: Boolean = false) {
         if (fxId.isBlank() || fxId == "none") return
         val now = SystemClock.uptimeMillis()
-        val count = when (fxId) {
+        val baseCount = when (fxId) {
             "neon_burst" -> 8
             "bubbles" -> 5
             "hearts" -> 4
             "snow" -> 6
             else -> 6
         }
+        val count = if (economyMode) (baseCount / 2).coerceAtLeast(2) else baseCount
         val palette = when (fxId) {
             "hearts" -> intArrayOf(Color.rgb(0xF4, 0x72, 0xB6), Color.rgb(0xFB, 0x71, 0x85), Color.rgb(0xE8, 0x79, 0xF9))
             "bubbles" -> intArrayOf(Color.rgb(0x7D, 0xD3, 0xFC), Color.rgb(0xBA, 0xE6, 0xFD), Color.rgb(0xC4, 0xB5, 0xFD))
