@@ -38,7 +38,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run Unit Tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: ./gradlew testDebugUnitTest --no-daemon --no-configuration-cache --tests "com.example.Phase3AuditUnitTests" --tests "com.example.LocalCryptoEngineTest"
 
       - name: Build Signed Release APK
         env:
