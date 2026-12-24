@@ -22,7 +22,8 @@ class MaterialSurfaceDrawable(
     private val finish: KeyMaterialFinish,
     private val isDark: Boolean,
     private val cornerRadiusPx: Float,
-    private val density: Float
+    private val density: Float,
+    private val shapeStyle: KeyShapeStyle = KeyShapeStyle.CLASSIC
 ) : Drawable() {
 
     private val clipPath = Path()
@@ -40,7 +41,44 @@ class MaterialSurfaceDrawable(
         baseDrawable.bounds = bounds
         boundsF.set(bounds)
         clipPath.reset()
-        clipPath.addRoundRect(boundsF, cornerRadiusPx, cornerRadiusPx, Path.Direction.CW)
+        val l = boundsF.left
+        val t = boundsF.top
+        val r = boundsF.right
+        val b = boundsF.bottom
+        val w = boundsF.width()
+        val h = boundsF.height()
+        when (shapeStyle) {
+            KeyShapeStyle.CIRCLE -> {
+                val rad = minOf(w, h) * 0.5f
+                clipPath.addRoundRect(boundsF, rad, rad, Path.Direction.CW)
+            }
+            KeyShapeStyle.HEXAGON -> {
+                val cutX = (w * 0.20f).coerceAtMost(h * 0.42f)
+                val midY = t + h * 0.5f
+                clipPath.moveTo(l + cutX, t)
+                clipPath.lineTo(r - cutX, t)
+                clipPath.lineTo(r, midY)
+                clipPath.lineTo(r - cutX, b)
+                clipPath.lineTo(l + cutX, b)
+                clipPath.lineTo(l, midY)
+                clipPath.close()
+            }
+            KeyShapeStyle.CHAMFERED -> {
+                val cut = (minOf(w, h) * 0.24f).coerceIn(3f * density, 12f * density)
+                clipPath.moveTo(l + cut, t)
+                clipPath.lineTo(r - cut, t)
+                clipPath.lineTo(r, t + cut)
+                clipPath.lineTo(r, b - cut)
+                clipPath.lineTo(r - cut, b)
+                clipPath.lineTo(l + cut, b)
+                clipPath.lineTo(l, b - cut)
+                clipPath.lineTo(l, t + cut)
+                clipPath.close()
+            }
+            else -> {
+                clipPath.addRoundRect(boundsF, cornerRadiusPx, cornerRadiusPx, Path.Direction.CW)
+            }
+        }
     }
 
     override fun draw(canvas: Canvas) {

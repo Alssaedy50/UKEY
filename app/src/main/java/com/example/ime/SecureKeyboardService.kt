@@ -976,22 +976,15 @@ class SecureKeyboardService : InputMethodService() {
         )
         val hasCustomBg = settings.boardBackgroundId != "theme" && !settings.stealthPrivacyMode
         val customTbBg = if (!settings.stealthPrivacyMode) PerKeyStyleRepository.parseColorOrNull(studioProState.customToolbarBgHex) else null
-        if (customTbBg != null) {
-            toolbar.setBackgroundColor(customTbBg)
-        } else if (isPlushBoard) {
-            toolbar.setBackgroundColor(Color.TRANSPARENT)
-        } else if (hasCustomBg) {
-            toolbar.setBackgroundColor(
-                Color.argb(
-                    155,
-                    Color.red(activeTheme.toolbarBgArgb),
-                    Color.green(activeTheme.toolbarBgArgb),
-                    Color.blue(activeTheme.toolbarBgArgb)
-                )
+        toolbar.setBackgroundColor(
+            KeyStyleRenderer.resolveToolbarBgArgb(
+                toolbarBgArgb = activeTheme.toolbarBgArgb,
+                customToolbarBgArgb = customTbBg,
+                isPlushBoard = isPlushBoard,
+                hasCustomBg = hasCustomBg,
+                stealthPrivacyMode = settings.stealthPrivacyMode
             )
-        } else {
-            toolbar.setBackgroundColor(activeTheme.toolbarBgArgb)
-        }
+        )
 
         toolbar.visibility = View.VISIBLE
 
@@ -3565,161 +3558,40 @@ class SecureKeyboardService : InputMethodService() {
         pieceImageFile: String = ""
     ): Drawable {
         val shape = KeyShapeStyle.fromId(shapeOverrideId.ifBlank { settings.keyShapeId })
+        val finish = KeyMaterialFinish.fromId(finishOverrideId.ifBlank { settings.keyMaterialFinishId })
         val isIlluminated = settings.illuminatedKeyboardMode && !settings.stealthPrivacyMode
         val hasCustomBg = settings.boardBackgroundId != "theme" && !settings.stealthPrivacyMode
-        val userAlpha = ((opacityPercent.coerceIn(0, 100) / 100f) * 255f).toInt().coerceIn(0, 255)
-        val effectiveFill = when {
-            isPressed -> fillArgb
-            opacityPercent < 100 -> Color.argb(userAlpha, Color.red(fillArgb), Color.green(fillArgb), Color.blue(fillArgb))
-            isAccent -> fillArgb
-            hasCustomBg -> Color.argb(if (activeTheme.isDark) 178 else 208, Color.red(fillArgb), Color.green(fillArgb), Color.blue(fillArgb))
-            isIlluminated && activeTheme.isDark -> Color.argb(215, Color.red(fillArgb), Color.green(fillArgb), Color.blue(fillArgb))
-            else -> fillArgb
-        }
-        val strokeArgb = when {
-            isPressed -> activeTheme.accentArgb
-            isIlluminated -> Color.argb(
-                if (isAccent) 245 else 210,
-                Color.red(activeTheme.accentArgb),
-                Color.green(activeTheme.accentArgb),
-                Color.blue(activeTheme.accentArgb)
-            )
-            else -> activeTheme.keyBorderArgb
-        }
-        val borderPx = if (isIlluminated) {
-            dp(settings.keyBorderWidthDp.coerceIn(1, 3))
-        } else {
-            dp(settings.keyBorderWidthDp.coerceIn(0, 3))
-        }
-        val customRadius = if (settings.keyCornerRadiusDp >= 0) dp(settings.keyCornerRadiusDp.coerceIn(0, 22)).toFloat() else null
-
-        val gradEndRaw = if (!isPressed && !settings.stealthPrivacyMode) {
+        val rawGradEnd = if (!isPressed && !settings.stealthPrivacyMode) {
             PerKeyStyleRepository.parseColorOrNull(studioProState.keyGradientEndHex)
         } else null
-        val gradEndArgb = gradEndRaw?.let { g ->
-            if (opacityPercent < 100) Color.argb(userAlpha, Color.red(g), Color.green(g), Color.blue(g)) else g
-        }
+        val photoBmp = if (!isPressed && pieceImageFile.isNotBlank() && !settings.stealthPrivacyMode) {
+            loadPieceBitmap(pieceImageFile)
+        } else null
 
-        fun styledRect(fill: Int, defaultRadDp: Int, stroke: Int, forceBorderPx: Int = borderPx): GradientDrawable {
-            return GradientDrawable().apply {
-                this.shape = GradientDrawable.RECTANGLE
-                cornerRadius = customRadius ?: dp(defaultRadDp).toFloat()
-                if (gradEndArgb != null && fill != Color.TRANSPARENT) {
-                    orientation = GradientDrawable.Orientation.TL_BR
-                    colors = intArrayOf(fill, gradEndArgb)
-                } else {
-                    setColor(fill)
+        return KeyStyleRenderer.buildKeyDrawable(
+            fillArgb = fillArgb,
+            isPressed = isPressed,
+            isAccent = isAccent,
+            shape = shape,
+            finish = finish,
+            opacityPercent = opacityPercent,
+            hasCustomBg = hasCustomBg,
+            isIlluminated = isIlluminated,
+            stealthPrivacyMode = settings.stealthPrivacyMode,
+            activeTheme = activeTheme,
+            customCornerRadiusDp = settings.keyCornerRadiusDp,
+            keyBorderWidthDp = settings.keyBorderWidthDp,
+            rawGradientEndArgb = rawGradEnd,
+            density = resources.displayMetrics.density,
+            radiusScale = 1f,
+            piecePhotoBitmap = photoBmp,
+            onSculptedCubeCreated = if (!isPressed) {
+                { cube ->
+                    cube.updateTilt(filteredTiltX, filteredTiltY)
+                    activeCubeDrawables.add(cube)
                 }
-                if (forceBorderPx > 0 && stroke != Color.TRANSPARENT) {
-                    setStroke(forceBorderPx, stroke)
-                }
-            }
-        }
-
-        return when (shape) {
-            KeyShapeStyle.CLASSIC -> styledRect(effectiveFill, 7, strokeArgb)
-            KeyShapeStyle.SHARP_SQUARE -> styledRect(effectiveFill, 2, strokeArgb)
-            KeyShapeStyle.ROUNDED -> styledRect(effectiveFill, 14, strokeArgb)
-            KeyShapeStyle.SOFT_PILL -> styledRect(effectiveFill, 22, strokeArgb)
-            KeyShapeStyle.BORDERLESS -> {
-                val fill = if (isPressed || isAccent) effectiveFill else Color.TRANSPARENT
-                val border = if (isPressed || isAccent) strokeArgb else Color.TRANSPARENT
-                styledRect(fill, 10, border)
-            }
-            KeyShapeStyle.GLASS -> {
-                val alphaFill = if (isPressed || isAccent) {
-                    fillArgb
-                } else {
-                    Color.argb(if (activeTheme.isDark) 130 else 175, Color.red(fillArgb), Color.green(fillArgb), Color.blue(fillArgb))
-                }
-                val glassBorder = if (isPressed) activeTheme.accentArgb else Color.argb(if (activeTheme.isDark) 95 else 130, 255, 255, 255)
-                styledRect(alphaFill, 12, glassBorder, forceBorderPx = borderPx.coerceAtLeast(dp(1)))
-            }
-            KeyShapeStyle.NEON_OUTLINE -> {
-                val neonFill = if (isPressed || isAccent) {
-                    fillArgb
-                } else {
-                    Color.argb(45, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb))
-                }
-                val neonStroke = if (isPressed || isAccent) activeTheme.accentArgb else Color.argb(175, Color.red(activeTheme.accentArgb), Color.green(activeTheme.accentArgb), Color.blue(activeTheme.accentArgb))
-                styledRect(neonFill, 10, neonStroke, forceBorderPx = borderPx.coerceAtLeast(dp(1)))
-            }
-            KeyShapeStyle.SCULPTED_CUBE_3D -> {
-                SculptedCube3DDrawable(
-                    fillArgb = effectiveFill,
-                    accentArgb = activeTheme.accentArgb,
-                    isPressed = isPressed,
-                    isAccent = isAccent,
-                    isDark = activeTheme.isDark,
-                    themeId = activeTheme.id,
-                    cornerRadiusPx = customRadius ?: dp(8).toFloat(),
-                    density = resources.displayMetrics.density,
-                    customBorderPx = borderPx.toFloat()
-                ).also {
-                    if (!isPressed) {
-                        it.updateTilt(filteredTiltX, filteredTiltY)
-                        activeCubeDrawables.add(it)
-                    }
-                }
-            }
-            KeyShapeStyle.TACTILE_3D -> {
-                val rad = customRadius ?: dp(8).toFloat()
-                val shadowColor = if (activeTheme.isDark) Color.argb(170, 0, 0, 0) else Color.argb(65, 0, 0, 0)
-                val baseShadow = GradientDrawable().apply {
-                    this.shape = GradientDrawable.RECTANGLE
-                    cornerRadius = rad
-                    setColor(shadowColor)
-                }
-                val topFace = styledRect(effectiveFill, 8, strokeArgb)
-                LayerDrawable(arrayOf(baseShadow, topFace)).apply {
-                    val bottomInset = if (isPressed) dp(1) else dp(3)
-                    setLayerInset(1, 0, 0, 0, bottomInset)
-                }
-            }
-            KeyShapeStyle.CIRCLE, KeyShapeStyle.HEXAGON, KeyShapeStyle.CHAMFERED -> {
-                CustomShapeKeyDrawable(
-                    shapeStyle = shape,
-                    fillArgb = effectiveFill,
-                    gradientEndArgb = gradEndArgb,
-                    strokeArgb = strokeArgb,
-                    borderPx = borderPx.toFloat(),
-                    density = resources.displayMetrics.density
-                )
-            }
-        }.let { shapeDrawable ->
-            val photoBmp = if (!isPressed && pieceImageFile.isNotBlank() && !settings.stealthPrivacyMode) {
-                loadPieceBitmap(pieceImageFile)
             } else null
-            val baseDrawable = if (photoBmp != null) {
-                makePiecePhotoDrawable(
-                    bmp = photoBmp,
-                    cornerRadiusPx = customRadius ?: dp(8).toFloat(),
-                    alphaInt = userAlpha.coerceAtLeast(185),
-                    strokeArgb = strokeArgb,
-                    borderPx = borderPx
-                )
-            } else shapeDrawable
-            val finish = KeyMaterialFinish.fromId(finishOverrideId.ifBlank { settings.keyMaterialFinishId })
-            if (finish == KeyMaterialFinish.STANDARD || settings.stealthPrivacyMode) {
-                baseDrawable
-            } else if (finish == KeyMaterialFinish.PLUSH_FUR) {
-                PlushFurKeyDrawable(
-                    fillArgb = effectiveFill,
-                    isPressed = isPressed,
-                    cornerRadiusPx = customRadius ?: dp(14).toFloat(),
-                    density = resources.displayMetrics.density,
-                    photoBitmap = photoBmp
-                )
-            } else {
-                MaterialSurfaceDrawable(
-                    baseDrawable = baseDrawable,
-                    finish = finish,
-                    isDark = activeTheme.isDark,
-                    cornerRadiusPx = customRadius ?: dp(8).toFloat(),
-                    density = resources.displayMetrics.density
-                )
-            }
-        }
+        )
     }
 
     private fun buildKeyRows() {
@@ -3918,7 +3790,7 @@ class SecureKeyboardService : InputMethodService() {
             opacityPercent = 100,
             pieceImageFile = ""
         )
-        val rippleRad = if (settings.keyCornerRadiusDp >= 0) dp(settings.keyCornerRadiusDp.coerceIn(0, 22)).toFloat() else dp(8).toFloat()
+        val rippleRad = dp(KeyStyleRenderer.resolveCornerRadiusDp(KeyShapeStyle.fromId(effShapeId.ifBlank { settings.keyShapeId }), settings.keyCornerRadiusDp)).toFloat()
         // توهج ساطع خاص بالمربع المستهدف نفسه (أعلى سطوعاً من موجة الوهج الدائرية المحيطة)
         val targetHighlightColor = Color.argb(
             255,
@@ -4053,13 +3925,15 @@ class SecureKeyboardService : InputMethodService() {
                 alpha = 0.68f
                 includeFontPadding = false
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
+                val hintShape = KeyShapeStyle.fromId(effShapeId.ifBlank { settings.keyShapeId })
+                val (hintTopDp, hintEndDp) = KeyStyleRenderer.resolveCornerHintMarginsDp(hintShape, settings.keyCornerRadiusDp)
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP or Gravity.END
                 ).apply {
-                    topMargin = dp(2)
-                    marginEnd = dp(4)
+                    topMargin = dp(hintTopDp)
+                    marginEnd = dp(hintEndDp)
                 }
             }
             keyCap.addView(hint)

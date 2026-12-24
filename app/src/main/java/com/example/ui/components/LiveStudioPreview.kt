@@ -45,6 +45,7 @@ import com.example.data.PerKeyStyleRepository
 import com.example.data.StudioProState
 import com.example.keyboard.KeyMaterialFinish
 import com.example.keyboard.KeyShapeStyle
+import com.example.keyboard.KeyStyleRenderer
 import com.example.keyboard.KeyboardThemeSpec
 import com.example.keyboard.CustomShapeKeyDrawable
 import com.example.keyboard.MaterialSurfaceDrawable
@@ -201,11 +202,19 @@ fun LiveStudioKeyboardPreview(
                 // شريط معاينة مصغّر يوضح تفاعل النقر
                 val customTbBg = PerKeyStyleRepository.parseColorOrNull(studioProState.customToolbarBgHex)
                 val customTbIcon = PerKeyStyleRepository.parseColorOrNull(studioProState.customToolbarIconHex)
+                val hasCustomBoardBg = settings.boardBackgroundId != "theme" && !settings.stealthPrivacyMode
+                val resolvedTbBg = KeyStyleRenderer.resolveToolbarBgArgb(
+                    toolbarBgArgb = activeTheme.toolbarBgArgb,
+                    customToolbarBgArgb = customTbBg,
+                    isPlushBoard = isPlushBoard,
+                    hasCustomBg = hasCustomBoardBg,
+                    stealthPrivacyMode = settings.stealthPrivacyMode
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .then(if (customTbBg != null) Modifier.background(Color(customTbBg)) else Modifier)
+                        .then(if (resolvedTbBg != AndroidColor.TRANSPARENT) Modifier.background(Color(resolvedTbBg)) else Modifier)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -290,26 +299,10 @@ fun LiveStudioKeyboardPreview(
                             )
                             val effOpacity = piece?.opacityPercent?.takeIf { it >= 0 }
                                 ?: studioProState.keyOpacityPercent
-                            val alphaInt = ((effOpacity.coerceIn(0, 100) / 100f) * 255f).toInt().coerceIn(0, 255)
-                            val effFill = if (effOpacity < 100) {
-                                AndroidColor.argb(
-                                    alphaInt,
-                                    AndroidColor.red(fillArgb),
-                                    AndroidColor.green(fillArgb),
-                                    AndroidColor.blue(fillArgb)
-                                )
-                            } else fillArgb
-
-                            val radPx = if (settings.keyCornerRadiusDp >= 0) {
-                                (settings.keyCornerRadiusDp.coerceIn(0, 20) * 0.72f) * density
-                            } else {
-                                when (effShape) {
-                                    KeyShapeStyle.SHARP_SQUARE -> 2f * density
-                                    KeyShapeStyle.ROUNDED -> 10f * density
-                                    KeyShapeStyle.SOFT_PILL -> 15f * density
-                                    else -> 6f * density
-                                }
-                            }
+                            val isIlluminated = settings.illuminatedKeyboardMode && !settings.stealthPrivacyMode
+                            val rawGradEnd = if (!settings.stealthPrivacyMode) {
+                                PerKeyStyleRepository.parseColorOrNull(studioProState.keyGradientEndHex)
+                            } else null
 
                             val pieceImgBmp: Bitmap? = remember(piece?.bgImageFile, studioProState.version) {
                                 val fn = piece?.bgImageFile.orEmpty()
@@ -320,58 +313,29 @@ fun LiveStudioKeyboardPreview(
                             }
 
                             val keyDrawable = remember(
-                                effFill, effFinish, effShape, radPx, activeTheme.id,
-                                settings.keyBorderWidthDp, settings.illuminatedKeyboardMode, pieceImgBmp, studioProState.keyGradientEndHex
+                                fillArgb, effFinish, effShape, effOpacity,
+                                hasCustomBoardBg, isIlluminated, settings.stealthPrivacyMode,
+                                activeTheme.id, activeTheme.accentArgb, settings.keyCornerRadiusDp,
+                                settings.keyBorderWidthDp, pieceImgBmp, rawGradEnd
                             ) {
-                                if (effFinish == KeyMaterialFinish.PLUSH_FUR && !settings.stealthPrivacyMode) {
-                                    PlushFurKeyDrawable(
-                                        fillArgb = effFill,
-                                        isPressed = false,
-                                        cornerRadiusPx = radPx,
-                                        density = density,
-                                        photoBitmap = pieceImgBmp
-                                    )
-                                } else if (effShape == KeyShapeStyle.SCULPTED_CUBE_3D) {
-                                    SculptedCube3DDrawable(
-                                        fillArgb = effFill,
-                                        accentArgb = activeTheme.accentArgb,
-                                        isPressed = false,
-                                        isAccent = spec.isAccent,
-                                        isDark = activeTheme.isDark,
-                                        themeId = activeTheme.id,
-                                        cornerRadiusPx = radPx,
-                                        density = density,
-                                        customBorderPx = settings.keyBorderWidthDp * density
-                                    )
-                                } else if (effShape == KeyShapeStyle.CIRCLE || effShape == KeyShapeStyle.HEXAGON || effShape == KeyShapeStyle.CHAMFERED) {
-                                    val gEnd = PerKeyStyleRepository.parseColorOrNull(studioProState.keyGradientEndHex)
-                                    CustomShapeKeyDrawable(
-                                        shapeStyle = effShape,
-                                        fillArgb = effFill,
-                                        gradientEndArgb = gEnd,
-                                        strokeArgb = if (settings.illuminatedKeyboardMode) activeTheme.accentArgb else activeTheme.keyBorderArgb,
-                                        borderPx = settings.keyBorderWidthDp.coerceIn(0, 3) * density,
-                                        density = density
-                                    )
-                                } else {
-                                    val gEnd = PerKeyStyleRepository.parseColorOrNull(studioProState.keyGradientEndHex)
-                                    val base = GradientDrawable().apply {
-                                        shape = GradientDrawable.RECTANGLE
-                                        cornerRadius = radPx
-                                        if (gEnd != null && effShape != KeyShapeStyle.BORDERLESS) {
-                                            orientation = GradientDrawable.Orientation.TL_BR
-                                            colors = intArrayOf(effFill, gEnd)
-                                        } else {
-                                            setColor(if (effShape == KeyShapeStyle.BORDERLESS && !spec.isAccent) AndroidColor.TRANSPARENT else effFill)
-                                        }
-                                        val bw = (settings.keyBorderWidthDp.coerceIn(0, 3) * density).toInt()
-                                        if (bw > 0) {
-                                            setStroke(bw, if (settings.illuminatedKeyboardMode) activeTheme.accentArgb else activeTheme.keyBorderArgb)
-                                        }
-                                    }
-                                    if (effFinish == KeyMaterialFinish.STANDARD) base
-                                    else MaterialSurfaceDrawable(base, effFinish, activeTheme.isDark, radPx, density)
-                                }
+                                KeyStyleRenderer.buildKeyDrawable(
+                                    fillArgb = fillArgb,
+                                    isPressed = false,
+                                    isAccent = spec.isAccent,
+                                    shape = effShape,
+                                    finish = effFinish,
+                                    opacityPercent = effOpacity,
+                                    hasCustomBg = hasCustomBoardBg,
+                                    isIlluminated = isIlluminated,
+                                    stealthPrivacyMode = settings.stealthPrivacyMode,
+                                    activeTheme = activeTheme,
+                                    customCornerRadiusDp = settings.keyCornerRadiusDp,
+                                    keyBorderWidthDp = settings.keyBorderWidthDp,
+                                    rawGradientEndArgb = rawGradEnd,
+                                    density = density,
+                                    radiusScale = 0.82f,
+                                    piecePhotoBitmap = pieceImgBmp
+                                )
                             }
 
                             Box(

@@ -2,6 +2,8 @@ package com.example
 
 import com.example.data.NoonThemePackCodec
 import com.example.updater.GitHubUpdateManager
+import com.example.keyboard.KeyShapeStyle
+import com.example.keyboard.KeyStyleRenderer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,5 +32,19 @@ class Phase3AuditUnitTests {
         assertFalse(NoonThemePackCodec.isSafeZipEntryName("/abs/path.json"))
         assertFalse(NoonThemePackCodec.isSafeZipEntryName("win\\path.json"))
         assertFalse(NoonThemePackCodec.isSafeZipEntryName(""))
+    }
+
+    @Test
+    fun keyStyleRenderer_parityRules_areConsistent() {
+        assertEquals(22, KeyStyleRenderer.resolveCornerRadiusDp(KeyShapeStyle.SOFT_PILL, -1))
+        assertEquals(14, KeyStyleRenderer.resolveCornerRadiusDp(KeyShapeStyle.ROUNDED, -1))
+        assertEquals(2, KeyStyleRenderer.resolveCornerRadiusDp(KeyShapeStyle.SHARP_SQUARE, -1))
+        assertEquals(16, KeyStyleRenderer.resolveCornerRadiusDp(KeyShapeStyle.CLASSIC, 16))
+        assertEquals(22, KeyStyleRenderer.resolveCornerRadiusDp(KeyShapeStyle.CLASSIC, 99))
+
+        val (circleTop, circleEnd) = KeyStyleRenderer.resolveCornerHintMarginsDp(KeyShapeStyle.CIRCLE, -1)
+        val (classicTop, classicEnd) = KeyStyleRenderer.resolveCornerHintMarginsDp(KeyShapeStyle.CLASSIC, -1)
+        assertTrue(circleEnd > classicEnd)
+        assertTrue(circleTop >= classicTop)
     }
 }
