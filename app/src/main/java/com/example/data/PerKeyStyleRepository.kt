@@ -58,6 +58,9 @@ data class StudioProState(
     val bgBlurLevel: Int = 0,
     val customToolbarBgHex: String = "",
     val customToolbarIconHex: String = "",
+    val keyGradientEndHex: String = "",
+    val tapFxId: String = "none",
+    val floatingDecorId: String = "none",
     val perKey: Map<String, KeyPieceOverride> = emptyMap(),
     val version: Long = 0L
 )
@@ -345,6 +348,9 @@ object PerKeyStyleRepository {
         put("bgBlurLevel", next.bgBlurLevel.coerceIn(0, 4))
         put("customToolbarBgHex", next.customToolbarBgHex)
         put("customToolbarIconHex", next.customToolbarIconHex)
+        put("keyGradientEndHex", next.keyGradientEndHex)
+        put("tapFxId", next.tapFxId)
+        put("floatingDecorId", next.floatingDecorId)
         val mapObj = JSONObject()
         next.perKey.forEach { (k, v) ->
             mapObj.put(
@@ -408,6 +414,9 @@ object PerKeyStyleRepository {
             bgBlurLevel = root.optInt("bgBlurLevel", 0).coerceIn(0, 4),
             customToolbarBgHex = root.optString("customToolbarBgHex", ""),
             customToolbarIconHex = root.optString("customToolbarIconHex", ""),
+            keyGradientEndHex = root.optString("keyGradientEndHex", ""),
+            tapFxId = root.optString("tapFxId", "none"),
+            floatingDecorId = root.optString("floatingDecorId", "none"),
             perKey = map
         )
     }

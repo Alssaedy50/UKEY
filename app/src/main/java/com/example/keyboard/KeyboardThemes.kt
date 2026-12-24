@@ -13,7 +13,10 @@ enum class KeyShapeStyle(val id: String, val labelAr: String) {
     TACTILE_3D("tactile_3d", "ثلاثي الأبعاد"),
     GLASS("glass", "زجاجي شفاف"),
     NEON_OUTLINE("neon_outline", "إطار متوهج"),
-    BORDERLESS("borderless", "بلا حدود");
+    BORDERLESS("borderless", "بلا حدود"),
+    CIRCLE("circle", "دائري كامل"),
+    HEXAGON("hexagon", "سداسي هندسي"),
+    CHAMFERED("chamfered", "مشطوف الحواف");
 
     companion object {
         fun fromId(id: String?): KeyShapeStyle =

@@ -202,6 +202,81 @@ fun PerKeyStudioTabContent(
                     onSelect = { hex -> PerKeyStyleRepository.updateGlobal(ctx) { it.copy(customToolbarIconHex = hex) } }
                 )
 
+                SwatchRowSelector(
+                    title = "تدرج لوني إضافي داخل الزر (Gradient)",
+                    selectedHex = studioState.keyGradientEndHex,
+                    onSelect = { hex -> PerKeyStyleRepository.updateGlobal(ctx) { it.copy(keyGradientEndHex = hex) } }
+                )
+
+                Text("تأثير اللمس (الجسيمات)", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "none" to "إيقاف",
+                        "sparkles" to "نجوم متلألئة ✨",
+                        "bubbles" to "فقاعات 🫧",
+                        "hearts" to "قلوب 🩷",
+                        "neon_burst" to "شرر نيون ⚡",
+                        "snow" to "ندَف ثلج ❄️"
+                    ).forEach { (fxId, fxLabel) ->
+                        val isSel = studioState.tapFxId == fxId
+                        Surface(
+                            onClick = { PerKeyStyleRepository.updateGlobal(ctx) { it.copy(tapFxId = fxId) } },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                if (isSel) 1.5.dp else 1.dp,
+                                if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Text(
+                                text = fxLabel,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                Text("زخارف طافية على الخلفية", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "none" to "بدون",
+                        "stars_night" to "نجوم ليلية ⭐",
+                        "neon_rings" to "حلقات نيون ⭕",
+                        "sakura_petals" to "بتلات وردية 🌸",
+                        "aurora_waves" to "موجات شفق 🌊"
+                    ).forEach { (decId, decLabel) ->
+                        val isSel = studioState.floatingDecorId == decId
+                        Surface(
+                            onClick = { PerKeyStyleRepository.updateGlobal(ctx) { it.copy(floatingDecorId = decId) } },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                if (isSel) 1.5.dp else 1.dp,
+                                if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Text(
+                                text = decLabel,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
                 // Auto extract palette from background photo
                 OutlinedButton(
                     onClick = {

@@ -46,6 +46,7 @@ import com.example.data.StudioProState
 import com.example.keyboard.KeyMaterialFinish
 import com.example.keyboard.KeyShapeStyle
 import com.example.keyboard.KeyboardThemeSpec
+import com.example.keyboard.CustomShapeKeyDrawable
 import com.example.keyboard.MaterialSurfaceDrawable
 import com.example.keyboard.PlushFurBoardDrawable
 import com.example.keyboard.PlushFurKeyDrawable
@@ -323,7 +324,7 @@ fun LiveStudioKeyboardPreview(
 
                             val keyDrawable = remember(
                                 effFill, effFinish, effShape, radPx, activeTheme.id,
-                                settings.keyBorderWidthDp, settings.illuminatedKeyboardMode, pieceImgBmp
+                                settings.keyBorderWidthDp, settings.illuminatedKeyboardMode, pieceImgBmp, studioProState.keyGradientEndHex
                             ) {
                                 if (effFinish == KeyMaterialFinish.PLUSH_FUR && !settings.stealthPrivacyMode) {
                                     PlushFurKeyDrawable(
@@ -345,11 +346,27 @@ fun LiveStudioKeyboardPreview(
                                         density = density,
                                         customBorderPx = settings.keyBorderWidthDp * density
                                     )
+                                } else if (effShape == KeyShapeStyle.CIRCLE || effShape == KeyShapeStyle.HEXAGON || effShape == KeyShapeStyle.CHAMFERED) {
+                                    val gEnd = PerKeyStyleRepository.parseColorOrNull(studioProState.keyGradientEndHex)
+                                    CustomShapeKeyDrawable(
+                                        shapeStyle = effShape,
+                                        fillArgb = effFill,
+                                        gradientEndArgb = gEnd,
+                                        strokeArgb = if (settings.illuminatedKeyboardMode) activeTheme.accentArgb else activeTheme.keyBorderArgb,
+                                        borderPx = settings.keyBorderWidthDp.coerceIn(0, 3) * density,
+                                        density = density
+                                    )
                                 } else {
+                                    val gEnd = PerKeyStyleRepository.parseColorOrNull(studioProState.keyGradientEndHex)
                                     val base = GradientDrawable().apply {
                                         shape = GradientDrawable.RECTANGLE
                                         cornerRadius = radPx
-                                        setColor(if (effShape == KeyShapeStyle.BORDERLESS && !spec.isAccent) AndroidColor.TRANSPARENT else effFill)
+                                        if (gEnd != null && effShape != KeyShapeStyle.BORDERLESS) {
+                                            orientation = GradientDrawable.Orientation.TL_BR
+                                            colors = intArrayOf(effFill, gEnd)
+                                        } else {
+                                            setColor(if (effShape == KeyShapeStyle.BORDERLESS && !spec.isAccent) AndroidColor.TRANSPARENT else effFill)
+                                        }
                                         val bw = (settings.keyBorderWidthDp.coerceIn(0, 3) * density).toInt()
                                         if (bw > 0) {
                                             setStroke(bw, if (settings.illuminatedKeyboardMode) activeTheme.accentArgb else activeTheme.keyBorderArgb)

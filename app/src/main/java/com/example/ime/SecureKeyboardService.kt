@@ -82,6 +82,7 @@ import com.example.data.PrivateClipboardRepository
 import com.example.keyboard.ArabicDecorators
 import com.example.keyboard.KeyMaterialFinish
 import com.example.keyboard.KeyboardGlowOverlayView
+import com.example.keyboard.CustomShapeKeyDrawable
 import com.example.keyboard.MaterialSurfaceDrawable
 import com.example.keyboard.PlushFurBoardDrawable
 import com.example.keyboard.PlushFurCache
@@ -822,6 +823,7 @@ class SecureKeyboardService : InputMethodService() {
             intensityLevel = if (settings.stealthPrivacyMode) 0 else settings.glowIntensityLevel,
             illuminated = settings.illuminatedKeyboardMode && !settings.stealthPrivacyMode
         )
+        glowOverlayView?.configureDecor(if (settings.stealthPrivacyMode) "none" else studioProState.floatingDecorId)
         if (shouldRun && !tiltSensorRegistered) {
             runCatching {
                 sm.registerListener(tiltSensorListener, sensor, SensorManager.SENSOR_DELAY_GAME)
@@ -942,6 +944,7 @@ class SecureKeyboardService : InputMethodService() {
             intensityLevel = if (settings.stealthPrivacyMode) 0 else settings.glowIntensityLevel,
             illuminated = settings.illuminatedKeyboardMode && !settings.stealthPrivacyMode
         )
+        glowOverlayView?.configureDecor(if (settings.stealthPrivacyMode) "none" else studioProState.floatingDecorId)
         updateNavigationBarTheme()
         buildToolbar()
         buildInlinePanel()
@@ -3684,11 +3687,23 @@ class SecureKeyboardService : InputMethodService() {
         }
         val customRadius = if (settings.keyCornerRadiusDp >= 0) dp(settings.keyCornerRadiusDp.coerceIn(0, 22)).toFloat() else null
 
+        val gradEndRaw = if (!isPressed && !settings.stealthPrivacyMode) {
+            PerKeyStyleRepository.parseColorOrNull(studioProState.keyGradientEndHex)
+        } else null
+        val gradEndArgb = gradEndRaw?.let { g ->
+            if (opacityPercent < 100) Color.argb(userAlpha, Color.red(g), Color.green(g), Color.blue(g)) else g
+        }
+
         fun styledRect(fill: Int, defaultRadDp: Int, stroke: Int, forceBorderPx: Int = borderPx): GradientDrawable {
             return GradientDrawable().apply {
                 this.shape = GradientDrawable.RECTANGLE
                 cornerRadius = customRadius ?: dp(defaultRadDp).toFloat()
-                setColor(fill)
+                if (gradEndArgb != null && fill != Color.TRANSPARENT) {
+                    orientation = GradientDrawable.Orientation.TL_BR
+                    colors = intArrayOf(fill, gradEndArgb)
+                } else {
+                    setColor(fill)
+                }
                 if (forceBorderPx > 0 && stroke != Color.TRANSPARENT) {
                     setStroke(forceBorderPx, stroke)
                 }
@@ -3754,6 +3769,16 @@ class SecureKeyboardService : InputMethodService() {
                     val bottomInset = if (isPressed) dp(1) else dp(3)
                     setLayerInset(1, 0, 0, 0, bottomInset)
                 }
+            }
+            KeyShapeStyle.CIRCLE, KeyShapeStyle.HEXAGON, KeyShapeStyle.CHAMFERED -> {
+                CustomShapeKeyDrawable(
+                    shapeStyle = shape,
+                    fillArgb = effectiveFill,
+                    gradientEndArgb = gradEndArgb,
+                    strokeArgb = strokeArgb,
+                    borderPx = borderPx.toFloat(),
+                    density = resources.displayMetrics.density
+                )
             }
         }.let { shapeDrawable ->
             val photoBmp = if (!isPressed && pieceImageFile.isNotBlank() && !settings.stealthPrivacyMode) {
@@ -4207,6 +4232,12 @@ class SecureKeyboardService : InputMethodService() {
                         val cx = touchCell.left + touchCell.width * 0.5f + (keysContainer?.paddingLeft ?: 0)
                         val cy = (parentRow?.top ?: 0) + touchCell.top + touchCell.height * 0.5f + (keysContainer?.paddingTop ?: 0)
                         glowOverlayView?.spawnCircularRipple(cx, cy, activeTheme.accentArgb)
+                    }
+                    if (!settings.stealthPrivacyMode && studioProState.tapFxId != "none") {
+                        val parentRowFx = touchCell.parent as? View
+                        val fxX = touchCell.left + touchCell.width * 0.5f + (keysContainer?.paddingLeft ?: 0)
+                        val fxY = (parentRowFx?.top ?: 0) + touchCell.top + touchCell.height * 0.5f + (keysContainer?.paddingTop ?: 0)
+                        glowOverlayView?.spawnTapParticles(fxX, fxY, activeTheme.accentArgb, studioProState.tapFxId)
                     }
                     downSoundPlayed = true
                     if (!suppressPopups && settings.keyPopupPreview && spec.action == KeyAction.CHAR) {

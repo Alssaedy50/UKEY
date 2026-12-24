@@ -479,6 +479,9 @@ private fun InteractiveKeyCap(
         KeyShapeStyle.GLASS -> 12.dp
         KeyShapeStyle.NEON_OUTLINE -> 10.dp
         KeyShapeStyle.BORDERLESS -> 10.dp
+        KeyShapeStyle.CIRCLE -> 24.dp
+        KeyShapeStyle.HEXAGON -> 6.dp
+        KeyShapeStyle.CHAMFERED -> 4.dp
     }
     val cornerRadius = if (customCornerRadiusDp >= 0) customCornerRadiusDp.coerceIn(0, 22).dp else defaultRadius
     val effectiveBg = when {

@@ -390,6 +390,9 @@ object SavedThemesRepository {
                 put("bgBlurLevel", r.studioPro.bgBlurLevel)
                 put("customToolbarBgHex", r.studioPro.customToolbarBgHex)
                 put("customToolbarIconHex", r.studioPro.customToolbarIconHex)
+                put("keyGradientEndHex", r.studioPro.keyGradientEndHex)
+                put("tapFxId", r.studioPro.tapFxId)
+                put("floatingDecorId", r.studioPro.floatingDecorId)
                 val pk = JSONObject()
                 r.studioPro.perKey.forEach { (k, v) ->
                     pk.put(
@@ -450,6 +453,9 @@ object SavedThemesRepository {
             bgBlurLevel = spObj?.optInt("bgBlurLevel", 0)?.coerceIn(0, 4) ?: 0,
             customToolbarBgHex = spObj?.optString("customToolbarBgHex", "") ?: "",
             customToolbarIconHex = spObj?.optString("customToolbarIconHex", "") ?: "",
+            keyGradientEndHex = spObj?.optString("keyGradientEndHex", "") ?: "",
+            tapFxId = spObj?.optString("tapFxId", "none") ?: "none",
+            floatingDecorId = spObj?.optString("floatingDecorId", "none") ?: "none",
             perKey = perKeyMap
         )
         return SavedThemeRecipe(
