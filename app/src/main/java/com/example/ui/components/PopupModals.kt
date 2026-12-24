@@ -780,8 +780,17 @@ fun ThemesPopupSheet(
     onDismiss: () -> Unit
 ) {
     var activeTab by remember { mutableStateOf(0) }
-    val tabs = listOf("الثيم", "المفاتيح", "القطعة", "التأثيرات")
+    val customPiecesCount = studioProState.perKey.size
+    val tabs = listOf(
+        "الثيم",
+        "المفاتيح",
+        if (customPiecesCount > 0) "القطعة ($customPiecesCount)" else "القطعة",
+        "التأثيرات"
+    )
     var openPicker by remember { mutableStateOf<String?>(null) }
+    var liveTestMode by remember { mutableStateOf(false) }
+    var showInlineTestBox by remember { mutableStateOf(false) }
+    var inlineTestText by remember { mutableStateOf("") }
     var selectedPieceId by remember { mutableStateOf("SPACE") }
     var selectedPieceLabel by remember { mutableStateOf("المسافة") }
     val canUndo by PerKeyStyleRepository.canUndo.collectAsState()
@@ -823,6 +832,7 @@ fun ThemesPopupSheet(
                         .fillMaxSize()
                         .statusBarsPadding()
                         .navigationBarsPadding()
+                        .imePadding()
                         .padding(horizontal = 14.dp)
                         .padding(top = 6.dp, bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -884,23 +894,23 @@ fun ThemesPopupSheet(
                             )
                         }
                         Surface(
-                            onClick = onTestKeyboardNow,
+                            onClick = { showInlineTestBox = !showInlineTestBox },
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            color = if (showInlineTestBox) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                            border = BorderStroke(1.dp, if (showInlineTestBox) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Text(
-                                text = "جرّب",
+                                text = if (showInlineTestBox) "إخفاء" else "جرّب",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                color = if (showInlineTestBox) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
                                 maxLines = 1,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
                     }
 
-                    // المعاينة الحية مثبتة في الأعلى مع تطابق كامل مع الكيبورد الفعلي
+                    // المعاينة الحية مثبتة في الأعلى مع تطابق كامل + وضع تجربة الصوت والضوء المباشر
                     LiveStudioKeyboardPreview(
                         settings = settings,
                         activeTheme = activeTheme,
@@ -910,8 +920,29 @@ fun ThemesPopupSheet(
                             selectedPieceId = keyId
                             selectedPieceLabel = lbl
                             activeTab = 2
-                        }
+                        },
+                        liveTestMode = liveTestMode,
+                        onToggleLiveTestMode = { liveTestMode = it }
                     )
+
+                    // حقل تجربة الكيبورد الفعلي مدمج داخل الاستوديو دون مغادرة صفحة التصميم
+                    AnimatedVisibility(visible = showInlineTestBox) {
+                        OutlinedTextField(
+                            value = inlineTestText,
+                            onValueChange = { inlineTestText = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            placeholder = { Text("اكتب هنا لتجربة الكيبورد الفعلي مباشرة...", fontSize = 12.5.sp) },
+                            trailingIcon = {
+                                if (inlineTestText.isNotEmpty()) {
+                                    TextButton(onClick = { inlineTestText = "" }) {
+                                        Text("مسح", fontSize = 11.5.sp)
+                                    }
+                                }
+                            }
+                        )
+                    }
 
                     // تبويبات قصيرة وواضحة بدون أي اقتطاع نصي
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -1052,6 +1083,18 @@ fun ThemesPopupSheet(
                                         onClick = { openPicker = "font" }
                                     )
                                 }
+                                TextButton(
+                                    onClick = {
+                                        onSelectTheme("ink_paper")
+                                        onSelectAccentHex("")
+                                        onBoardBackgroundChange("theme")
+                                        onKeyboardFontChange("default")
+                                        Toast.makeText(bgCtx, "تمت إعادة ضبط قسم الثيم والخلفية", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.align(Alignment.End)
+                                ) {
+                                    Text("إعادة ضبط قسم الثيم", fontSize = 12.sp)
+                                }
                             }
 
                             1 -> {
@@ -1136,6 +1179,22 @@ fun ThemesPopupSheet(
                                         onValueChange = { onVerticalGapChange(it.roundToInt()) }
                                     )
                                 }
+                                TextButton(
+                                    onClick = {
+                                        onKeyShapeChange("classic")
+                                        onKeyMaterialFinishChange("standard")
+                                        onCustomKeyHeightChange(0)
+                                        onFontSizeChange(19)
+                                        onCornerRadiusChange(-1)
+                                        onBorderWidthChange(1)
+                                        onHorizontalGapChange(2)
+                                        onVerticalGapChange(3)
+                                        Toast.makeText(bgCtx, "تمت إعادة ضبط قسم المفاتيح والمقاسات", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.align(Alignment.End)
+                                ) {
+                                    Text("إعادة ضبط قسم المفاتيح", fontSize = 12.sp)
+                                }
                             }
 
                             2 -> {
@@ -1202,12 +1261,27 @@ fun ThemesPopupSheet(
                                         onCheckedChange = onHapticChange
                                     )
                                 }
+                                TextButton(
+                                    onClick = {
+                                        onIlluminatedModeChange(false)
+                                        onGlowIntensityChange(2)
+                                        onNeighborLightRippleChange(true)
+                                        onGyroLightingChange(false)
+                                        onGhostKeysChange(false)
+                                        onSoundChange(true)
+                                        onHapticChange(true)
+                                        Toast.makeText(bgCtx, "تمت إعادة ضبط الإضاءة والصوت", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.align(Alignment.End)
+                                ) {
+                                    Text("إعادة ضبط الإضاءة والصوت", fontSize = 12.sp)
+                                }
                                 OutlinedButton(
                                     onClick = onResetDesign,
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text("استعادة التصميم الافتراضي")
+                                    Text("استعادة التصميم الافتراضي بالكامل")
                                 }
                             }
                         }

@@ -23,6 +23,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.example.ime.KeyboardAudioController
+import com.example.keyboard.KeyAction
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,10 +105,31 @@ fun LiveStudioKeyboardPreview(
     activeTheme: KeyboardThemeSpec,
     studioProState: StudioProState,
     selectedKeyId: String?,
-    onSelectKey: (keyId: String, label: String) -> Unit
+    onSelectKey: (keyId: String, label: String) -> Unit,
+    liveTestMode: Boolean = false,
+    onToggleLiveTestMode: ((Boolean) -> Unit)? = null
 ) {
     val ctx = LocalContext.current
     val density = LocalDensity.current.density
+    val haptic = LocalHapticFeedback.current
+    val previewScope = rememberCoroutineScope()
+    val audioController = remember(ctx) { KeyboardAudioController(ctx.applicationContext, previewScope) }
+    DisposableEffect(audioController) {
+        audioController.init(settings.soundStyleId)
+        onDispose { audioController.release() }
+    }
+    LaunchedEffect(settings.soundStyleId) {
+        audioController.ensureSoundPackLoaded(settings.soundStyleId)
+    }
+    var tappedKeyId by remember { mutableStateOf<String?>(null) }
+    var tapSeq by remember { mutableIntStateOf(0) }
+    val tapPulse = remember { Animatable(0f) }
+    LaunchedEffect(tapSeq) {
+        if (tapSeq > 0) {
+            tapPulse.snapTo(1f)
+            tapPulse.animateTo(0f, animationSpec = tween(durationMillis = 260))
+        }
+    }
     val globalFinish = KeyMaterialFinish.fromId(settings.keyMaterialFinishId)
     val isPlushBoard = !settings.stealthPrivacyMode && (
         settings.boardBackgroundId == "plush_night" ||
@@ -220,24 +254,44 @@ fun LiveStudioKeyboardPreview(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "معاينة حية • انقر أي زر لتعديله",
+                        text = if (liveTestMode) {
+                            "وضع التجربة • انقر لسماع الصوت والضوء"
+                        } else if (!selectedKeyId.isNullOrBlank()) {
+                            "المحدد: ${selectedKeyId.removePrefix("CHAR:")}"
+                        } else {
+                            "معاينة حية • انقر أي زر لتعديله"
+                        },
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (customTbIcon != null) {
                             Color(customTbIcon)
                         } else if (isPlushBoard || activeTheme.isDark || customBgBitmap != null) {
-                            Color.White.copy(alpha = 0.85f)
+                            Color.White.copy(alpha = 0.90f)
                         } else {
-                            Color(0xFF1F2437).copy(alpha = 0.82f)
-                        }
+                            Color(0xFF1F2437).copy(alpha = 0.86f)
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                    if (!selectedKeyId.isNullOrBlank()) {
-                        Text(
-                            text = "المحدد: ${selectedKeyId.removePrefix("CHAR:")}",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = activeTheme.accentColor
-                        )
+                    if (onToggleLiveTestMode != null) {
+                        Surface(
+                            onClick = { onToggleLiveTestMode(!liveTestMode) },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (liveTestMode) activeTheme.accentColor else Color.Black.copy(alpha = 0.28f),
+                            border = BorderStroke(
+                                0.8.dp,
+                                if (liveTestMode) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.25f)
+                            )
+                        ) {
+                            Text(
+                                text = if (liveTestMode) "تجربة نشطة" else "تجربة الصوت",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
 
@@ -251,7 +305,8 @@ fun LiveStudioKeyboardPreview(
                             .height(if (row.first().isNumberRow) 27.dp else 32.dp),
                         horizontalArrangement = Arrangement.spacedBy(hGap)
                     ) {
-                        row.forEach { spec ->
+                        val rowCount = row.size.coerceAtLeast(1)
+                        row.forEachIndexed { colIdx, spec ->
                             val piece: KeyPieceOverride? = studioProState.perKey[spec.keyId]
                             val wWeight = (spec.weight * (piece?.widthScale ?: 1f)).coerceIn(0.55f, 4.4f)
                             val isSelected = selectedKeyId == spec.keyId
@@ -338,19 +393,23 @@ fun LiveStudioKeyboardPreview(
                                 )
                             }
 
+                            val isBursting = liveTestMode && tappedKeyId == spec.keyId && tapPulse.value > 0.01f
+                            val burstAlpha = if (isBursting) tapPulse.value else 0f
                             Box(
                                 modifier = Modifier
                                     .weight(wWeight)
                                     .fillMaxSize()
                                     .graphicsLayer {
+                                        val pressScale = if (isBursting) 1f - (0.06f * burstAlpha) else 1f
+                                        scaleX = pressScale
+                                        scaleY = (piece?.heightScale?.coerceIn(0.75f, 1.25f) ?: 1f) * pressScale
                                         if (piece != null) {
-                                            scaleY = piece.heightScale.coerceIn(0.75f, 1.25f)
                                             translationX = (piece.offsetXDp * 0.6f) * density
                                             translationY = (piece.offsetYDp * 0.6f) * density
                                         }
                                     }
                                     .then(
-                                        if (isSelected) {
+                                        if (isSelected && !liveTestMode) {
                                             Modifier.border(
                                                 width = 1.8.dp,
                                                 color = Color(0xFF38BDF8),
@@ -358,7 +417,31 @@ fun LiveStudioKeyboardPreview(
                                             )
                                         } else Modifier
                                     )
-                                    .clickable { onSelectKey(spec.keyId, spec.selectTitle) },
+                                    .clickable {
+                                        if (liveTestMode) {
+                                            tappedKeyId = spec.keyId
+                                            tapSeq++
+                                            val keyAct = when (spec.keyId) {
+                                                "SPACE" -> KeyAction.SPACE
+                                                "BACKSPACE" -> KeyAction.BACKSPACE
+                                                "ENTER" -> KeyAction.ENTER
+                                                else -> KeyAction.TEXT
+                                            }
+                                            val xRatio = (colIdx + 0.5f) / rowCount.toFloat()
+                                            audioController.playKeyClickSound(
+                                                action = keyAct,
+                                                soundStyleId = settings.soundStyleId,
+                                                soundEnabled = settings.soundEnabled,
+                                                masked = false,
+                                                xRatio = xRatio
+                                            )
+                                            if (settings.hapticFeedback) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        } else {
+                                            onSelectKey(spec.keyId, spec.selectTitle)
+                                        }
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -368,6 +451,20 @@ fun LiveStudioKeyboardPreview(
                                         drawIntoCanvas { c ->
                                             keyDrawable.setBounds(0, 0, w, h)
                                             keyDrawable.draw(c.nativeCanvas)
+                                        }
+                                        if (burstAlpha > 0.01f) {
+                                            val glowClr = Color(activeTheme.accentArgb)
+                                            drawRoundRect(
+                                                color = glowClr.copy(alpha = 0.42f * burstAlpha),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx(), 10.dp.toPx())
+                                            )
+                                            val ringRadius = (minOf(size.width, size.height) * (0.45f + (1f - burstAlpha) * 0.55f))
+                                            drawCircle(
+                                                color = glowClr.copy(alpha = 0.65f * burstAlpha),
+                                                radius = ringRadius,
+                                                center = center,
+                                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.8.dp.toPx())
+                                            )
                                         }
                                     }
                                 }
