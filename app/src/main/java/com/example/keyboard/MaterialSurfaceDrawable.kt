@@ -50,9 +50,13 @@ class MaterialSurfaceDrawable(
         val h = boundsF.height()
         if (w <= 0f || h <= 0f) return
 
+        if (finish == KeyMaterialFinish.PLUSH_FUR) {
+            drawPlushFurOuterRim(canvas, w, h)
+        }
         val save = canvas.save()
         canvas.clipPath(clipPath)
         when (finish) {
+            KeyMaterialFinish.PLUSH_FUR -> drawPlushFurSurface(canvas, w, h)
             KeyMaterialFinish.FROSTED_GLASS -> drawFrostedGlass(canvas, w, h)
             KeyMaterialFinish.BRUSHED_METAL -> drawBrushedMetal(canvas, w, h)
             KeyMaterialFinish.CARBON_WEAVE -> drawCarbonWeave(canvas, w, h)
@@ -60,6 +64,77 @@ class MaterialSurfaceDrawable(
             KeyMaterialFinish.STANDARD -> Unit
         }
         canvas.restoreToCount(save)
+    }
+
+    private fun drawPlushFurOuterRim(canvas: Canvas, w: Float, h: Float) {
+        // شعيرات فرو قطنية ناعمة تحيط بحواف القطعة
+        linePaint.strokeWidth = dp(1.25f)
+        linePaint.strokeCap = Paint.Cap.ROUND
+        val step = dp(3.0f).coerceAtLeast(3f)
+        val tuftLen = dp(2.4f)
+        val lightTuft = Color.argb(if (isDark) 130 else 175, 255, 255, 255)
+        val softTuft = Color.argb(if (isDark) 95 else 130, 215, 224, 255)
+
+        var idx = 0
+        var x = boundsF.left + dp(3f)
+        while (x < boundsF.right - dp(3f)) {
+            linePaint.color = if (idx % 2 == 0) lightTuft else softTuft
+            val slant = if (idx % 2 == 0) dp(0.9f) else -dp(0.9f)
+            canvas.drawLine(x, boundsF.top + dp(1f), x + slant, boundsF.top - tuftLen, linePaint)
+            canvas.drawLine(x, boundsF.bottom - dp(1f), x - slant, boundsF.bottom + tuftLen, linePaint)
+            x += step
+            idx++
+        }
+        var y = boundsF.top + dp(3f)
+        while (y < boundsF.bottom - dp(3f)) {
+            linePaint.color = if (idx % 2 == 0) lightTuft else softTuft
+            val slant = if (idx % 2 == 0) dp(0.9f) else -dp(0.9f)
+            canvas.drawLine(boundsF.left + dp(1f), y, boundsF.left - tuftLen, y + slant, linePaint)
+            canvas.drawLine(boundsF.right - dp(1f), y, boundsF.right + tuftLen, y - slant, linePaint)
+            y += step
+            idx++
+        }
+    }
+
+    private fun drawPlushFurSurface(canvas: Canvas, w: Float, h: Float) {
+        // إضاءة وسادة قطنية بارزة + ألياف ناعمة متقاطعة
+        sheenPaint.shader = android.graphics.RadialGradient(
+            boundsF.centerX(),
+            boundsF.top + h * 0.35f,
+            maxOf(w, h) * 0.72f,
+            intArrayOf(
+                Color.argb(if (isDark) 42 else 78, 255, 255, 255),
+                Color.argb(0, 255, 255, 255),
+                Color.argb(if (isDark) 58 else 36, 15, 20, 42)
+            ),
+            floatArrayOf(0f, 0.58f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(boundsF, sheenPaint)
+        sheenPaint.shader = null
+
+        linePaint.strokeWidth = dp(0.75f)
+        val step = dp(4.2f).coerceAtLeast(4.5f)
+        var y = boundsF.top + dp(2f)
+        var row = 0
+        while (y < boundsF.bottom) {
+            var x = boundsF.left + (if (row % 2 == 0) dp(1.5f) else dp(3.5f))
+            var col = 0
+            while (x < boundsF.right) {
+                linePaint.color = if ((row + col) % 2 == 0) {
+                    Color.argb(if (isDark) 24 else 42, 255, 255, 255)
+                } else {
+                    Color.argb(if (isDark) 26 else 20, 25, 30, 55)
+                }
+                val dx = if ((row + col) % 3 == 0) dp(2.1f) else -dp(1.8f)
+                val dy = dp(1.8f)
+                canvas.drawLine(x, y, x + dx, y + dy, linePaint)
+                x += step
+                col++
+            }
+            y += step
+            row++
+        }
     }
 
     private fun drawFrostedGlass(canvas: Canvas, w: Float, h: Float) {

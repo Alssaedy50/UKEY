@@ -100,6 +100,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.rememberCoroutineScope
 import com.example.data.KeyboardPreferencesRepository
+import com.example.data.StudioProState
 import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -759,13 +760,15 @@ fun ThemesPopupSheet(
     onBorderWidthChange: (Int) -> Unit,
     onFontSizeChange: (Int) -> Unit,
     onPickBackgroundImage: () -> Unit = {},
+    studioProState: StudioProState = StudioProState(),
+    onPickPieceImage: (String) -> Unit = {},
     onResetDesign: () -> Unit,
     onTestKeyboardNow: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var activeTab by remember { mutableStateOf(0) }
-    val tabs = listOf("المظهر", "الإضاءة", "المقاسات")
+    val tabs = listOf("المظهر", "القطع", "الإضاءة", "المقاسات")
     var openPicker by remember { mutableStateOf<String?>(null) }
 
     val bgCtx = LocalContext.current
@@ -903,6 +906,13 @@ fun ThemesPopupSheet(
                     }
 
                     1 -> {
+                        PerKeyStudioTabContent(
+                            studioState = studioProState,
+                            onPickPieceImage = onPickPieceImage
+                        )
+                    }
+
+                    2 -> {
                         SettingsSectionCard(title = "الإضاءة والتأثيرات") {
                             SettingSwitchRow(
                                 title = "وضع RGB",

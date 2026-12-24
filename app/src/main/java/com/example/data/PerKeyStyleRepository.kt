@@ -1,0 +1,370 @@
+package com.example.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import com.example.keyboard.KeyAction
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * تخصيص كامل لقطعة (مفتاح) واحدة بعينها:
+ * الشكل، الخامة، العرض، الارتفاع، الموقع (X/Y)، اللون، لون النص، الشفافية، وصورة خلفية خاصة بالقطعة.
+ */
+data class KeyPieceOverride(
+    val shapeId: String = "",
+    val materialId: String = "",
+    val widthScale: Float = 1.0f,
+    val heightScale: Float = 1.0f,
+    val offsetXDp: Float = 0f,
+    val offsetYDp: Float = 0f,
+    val bgHex: String = "",
+    val textHex: String = "",
+    val opacityPercent: Int = -1,
+    val bgImageFile: String = ""
+) {
+    fun isEmpty(): Boolean =
+        shapeId.isBlank() &&
+            materialId.isBlank() &&
+            widthScale in 0.99f..1.01f &&
+            heightScale in 0.99f..1.01f &&
+            offsetXDp in -0.5f..0.5f &&
+            offsetYDp in -0.5f..0.5f &&
+            bgHex.isBlank() &&
+            textHex.isBlank() &&
+            opacityPercent < 0 &&
+            bgImageFile.isBlank()
+}
+
+/**
+ * حالة استوديو نُون الاحترافي: تحكم شامل بمربعات النقر + تخصيصات كل قطعة منفردة.
+ */
+data class StudioProState(
+    val keyOpacityPercent: Int = 100,
+    val customKeyBgHex: String = "",
+    val customActionKeyBgHex: String = "",
+    val customEnterKeyBgHex: String = "",
+    val customKeyTextHex: String = "",
+    val pastelMultiColorMode: Boolean = false,
+    val perKey: Map<String, KeyPieceOverride> = emptyMap(),
+    val version: Long = 0L
+)
+
+object PerKeyStyleRepository {
+    private const val STORE_FILE = "studio_pro_overrides.json"
+    private const val KEY_IMAGES_DIR = "per_key_images"
+
+    private val lock = Any()
+    @Volatile
+    private var loaded = false
+    private val _state = MutableStateFlow(StudioProState())
+    val state: StateFlow<StudioProState> = _state.asStateFlow()
+
+    private fun safeContext(context: Context): Context =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            context.applicationContext.createDeviceProtectedStorageContext()
+        } else {
+            context.applicationContext
+        }
+
+    private fun storeFile(context: Context): File =
+        File(safeContext(context).filesDir, STORE_FILE)
+
+    fun keyImagesDir(context: Context): File =
+        File(safeContext(context).filesDir, KEY_IMAGES_DIR).apply { mkdirs() }
+
+    fun keyImageFile(context: Context, fileName: String): File =
+        File(keyImagesDir(context), fileName)
+
+    fun resolveKeyId(action: KeyAction, label: String): String = when (action) {
+        KeyAction.SPACE -> "SPACE"
+        KeyAction.ENTER -> "ENTER"
+        KeyAction.BACKSPACE -> "BACKSPACE"
+        KeyAction.SHIFT -> "SHIFT"
+        KeyAction.EMOJI_TOGGLE -> "EMOJI"
+        KeyAction.SWITCH_SYMBOLS -> "SYMBOLS"
+        KeyAction.SWITCH_LANG -> "LANG"
+        else -> "CHAR:${label.trim()}"
+    }
+
+    fun parseColorOrNull(hex: String?): Int? {
+        if (hex.isNullOrBlank()) return null
+        return runCatching { Color.parseColor(hex.trim()) }.getOrNull()
+    }
+
+    fun ensureLoaded(context: Context): StudioProState {
+        if (loaded) return _state.value
+        return reload(context)
+    }
+
+    fun reload(context: Context): StudioProState {
+        synchronized(lock) {
+            val file = storeFile(context)
+            val parsed = if (file.exists()) {
+                runCatching { parseJson(file.readText(Charsets.UTF_8)) }.getOrElse { StudioProState() }
+            } else {
+                StudioProState()
+            }
+            loaded = true
+            _state.value = parsed.copy(version = file.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis())
+            return _state.value
+        }
+    }
+
+    fun updateGlobal(context: Context, transform: (StudioProState) -> StudioProState) {
+        synchronized(lock) {
+            ensureLoaded(context)
+            val next = transform(_state.value).copy(version = System.currentTimeMillis())
+            persistLocked(context, next)
+        }
+    }
+
+    fun updatePiece(context: Context, keyId: String, transform: (KeyPieceOverride) -> KeyPieceOverride) {
+        synchronized(lock) {
+            ensureLoaded(context)
+            val current = _state.value
+            val prev = current.perKey[keyId] ?: KeyPieceOverride()
+            val updated = transform(prev)
+            val nextMap = current.perKey.toMutableMap()
+            if (updated.isEmpty()) {
+                nextMap.remove(keyId)
+            } else {
+                nextMap[keyId] = updated
+            }
+            val next = current.copy(perKey = nextMap, version = System.currentTimeMillis())
+            persistLocked(context, next)
+        }
+    }
+
+    fun resetPiece(context: Context, keyId: String) {
+        synchronized(lock) {
+            ensureLoaded(context)
+            val current = _state.value
+            val prev = current.perKey[keyId]
+            if (prev != null && prev.bgImageFile.isNotBlank()) {
+                runCatching { keyImageFile(context, prev.bgImageFile).delete() }
+            }
+            val nextMap = current.perKey.toMutableMap()
+            nextMap.remove(keyId)
+            persistLocked(context, current.copy(perKey = nextMap, version = System.currentTimeMillis()))
+        }
+    }
+
+    fun resetAllPieces(context: Context) {
+        synchronized(lock) {
+            ensureLoaded(context)
+            runCatching {
+                keyImagesDir(context).listFiles()?.forEach { it.delete() }
+            }
+            persistLocked(context, _state.value.copy(perKey = emptyMap(), version = System.currentTimeMillis()))
+        }
+    }
+
+    fun resetAllGlobalAndPieces(context: Context) {
+        synchronized(lock) {
+            runCatching {
+                keyImagesDir(context).listFiles()?.forEach { it.delete() }
+            }
+            persistLocked(context, StudioProState(version = System.currentTimeMillis()))
+        }
+    }
+
+    fun savePieceBackgroundImage(context: Context, keyId: String, uri: Uri): Boolean {
+        val decoded = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            val w = bounds.outWidth
+            val h = bounds.outHeight
+            if (w <= 0 || h <= 0) return false
+            var sample = 1
+            while (w / (sample * 2) >= 180 && h / (sample * 2) >= 180) sample *= 2
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        }.getOrNull() ?: return false
+
+        val fileName = "piece_${keyId.hashCode().toUInt().toString(16)}_${System.currentTimeMillis() % 100000}.jpg"
+        val outFile = keyImageFile(context, fileName)
+        val saved = runCatching {
+            val scaled = if (decoded.width > 200 || decoded.height > 200) {
+                val ratio = minOf(200f / decoded.width, 200f / decoded.height)
+                Bitmap.createScaledBitmap(
+                    decoded,
+                    (decoded.width * ratio).toInt().coerceAtLeast(32),
+                    (decoded.height * ratio).toInt().coerceAtLeast(32),
+                    true
+                )
+            } else decoded
+            FileOutputStream(outFile).use { fos ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 88, fos)
+            }
+            if (scaled !== decoded) scaled.recycle()
+            true
+        }.getOrDefault(false)
+        decoded.recycle()
+        if (!saved) return false
+
+        // Remove old image file if replaced
+        val oldFile = _state.value.perKey[keyId]?.bgImageFile.orEmpty()
+        if (oldFile.isNotBlank() && oldFile != fileName) {
+            runCatching { keyImageFile(context, oldFile).delete() }
+        }
+        updatePiece(context, keyId) { it.copy(bgImageFile = fileName) }
+        return true
+    }
+
+    /**
+     * استخراج لوحة ألوان متناسقة تلقائياً أوفلاين من صورة خلفية الكيبورد الحالية.
+     */
+    fun applyPaletteFromBackground(context: Context): Boolean {
+        val bgFile = KeyboardPreferencesRepository.customBackgroundFile(context)
+        if (!bgFile.exists()) return false
+        val bmp = runCatching {
+            val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
+            BitmapFactory.decodeFile(bgFile.absolutePath, opts)
+        }.getOrNull() ?: return false
+
+        var rSum = 0L
+        var gSum = 0L
+        var bSum = 0L
+        var count = 0L
+        var bestAccent = Color.rgb(0x38, 0xBD, 0xF8)
+        var bestSat = -1f
+        val hsv = FloatArray(3)
+
+        val stepX = (bmp.width / 24).coerceAtLeast(1)
+        val stepY = (bmp.height / 24).coerceAtLeast(1)
+        var y = 0
+        while (y < bmp.height) {
+            var x = 0
+            while (x < bmp.width) {
+                val px = bmp.getPixel(x, y)
+                val r = Color.red(px)
+                val g = Color.green(px)
+                val b = Color.blue(px)
+                rSum += r
+                gSum += g
+                bSum += b
+                count++
+                Color.RGBToHSV(r, g, b, hsv)
+                val vibrancy = hsv[1] * (0.4f + 0.6f * hsv[2])
+                if (hsv[2] in 0.25f..0.95f && vibrancy > bestSat) {
+                    bestSat = vibrancy
+                    bestAccent = px
+                }
+                x += stepX
+            }
+            y += stepY
+        }
+        bmp.recycle()
+        if (count == 0L) return false
+
+        val avgR = (rSum / count).toInt()
+        val avgG = (gSum / count).toInt()
+        val avgB = (bSum / count).toInt()
+        val lum = 0.299 * avgR + 0.587 * avgG + 0.114 * avgB
+        val isDarkBg = lum < 135.0
+
+        val keyBg = if (isDarkBg) {
+            Color.rgb((avgR * 0.45 + 24).toInt().coerceIn(18, 85), (avgG * 0.45 + 24).toInt().coerceIn(18, 85), (avgB * 0.45 + 30).toInt().coerceIn(22, 95))
+        } else {
+            Color.rgb((avgR * 0.35 + 165).toInt().coerceIn(200, 250), (avgG * 0.35 + 165).toInt().coerceIn(200, 250), (avgB * 0.35 + 165).toInt().coerceIn(200, 250))
+        }
+        val actionBg = if (isDarkBg) {
+            Color.rgb((avgR * 0.3 + 14).toInt().coerceIn(12, 65), (avgG * 0.3 + 14).toInt().coerceIn(12, 65), (avgB * 0.3 + 20).toInt().coerceIn(16, 75))
+        } else {
+            Color.rgb((avgR * 0.4 + 135).toInt().coerceIn(170, 232), (avgG * 0.4 + 135).toInt().coerceIn(170, 232), (avgB * 0.4 + 135).toInt().coerceIn(170, 232))
+        }
+        val textCol = if (isDarkBg) Color.rgb(245, 247, 252) else Color.rgb(20, 24, 34)
+
+        fun toHex(c: Int): String = String.format("#%06X", 0xFFFFFF and c)
+        updateGlobal(context) {
+            it.copy(
+                customKeyBgHex = toHex(keyBg),
+                customActionKeyBgHex = toHex(actionBg),
+                customEnterKeyBgHex = toHex(bestAccent),
+                customKeyTextHex = toHex(textCol),
+                keyOpacityPercent = if (it.keyOpacityPercent > 88) 78 else it.keyOpacityPercent
+            )
+        }
+        return true
+    }
+
+    private fun persistLocked(context: Context, next: StudioProState) {
+        _state.value = next
+        runCatching {
+            val root = JSONObject().apply {
+                put("keyOpacityPercent", next.keyOpacityPercent.coerceIn(0, 100))
+                put("customKeyBgHex", next.customKeyBgHex)
+                put("customActionKeyBgHex", next.customActionKeyBgHex)
+                put("customEnterKeyBgHex", next.customEnterKeyBgHex)
+                put("customKeyTextHex", next.customKeyTextHex)
+                put("pastelMultiColorMode", next.pastelMultiColorMode)
+                val mapObj = JSONObject()
+                next.perKey.forEach { (k, v) ->
+                    mapObj.put(
+                        k,
+                        JSONObject().apply {
+                            put("shapeId", v.shapeId)
+                            put("materialId", v.materialId)
+                            put("widthScale", v.widthScale.toDouble())
+                            put("heightScale", v.heightScale.toDouble())
+                            put("offsetXDp", v.offsetXDp.toDouble())
+                            put("offsetYDp", v.offsetYDp.toDouble())
+                            put("bgHex", v.bgHex)
+                            put("textHex", v.textHex)
+                            put("opacityPercent", v.opacityPercent)
+                            put("bgImageFile", v.bgImageFile)
+                        }
+                    )
+                }
+                put("perKey", mapObj)
+            }
+            storeFile(context).writeText(root.toString(), Charsets.UTF_8)
+        }
+    }
+
+    private fun parseJson(raw: String): StudioProState {
+        val root = JSONObject(raw)
+        val perKeyObj = root.optJSONObject("perKey")
+        val map = LinkedHashMap<String, KeyPieceOverride>()
+        if (perKeyObj != null) {
+            val keys = perKeyObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val o = perKeyObj.optJSONObject(k) ?: continue
+                val ov = KeyPieceOverride(
+                    shapeId = o.optString("shapeId", ""),
+                    materialId = o.optString("materialId", ""),
+                    widthScale = o.optDouble("widthScale", 1.0).toFloat().coerceIn(0.65f, 1.6f),
+                    heightScale = o.optDouble("heightScale", 1.0).toFloat().coerceIn(0.7f, 1.4f),
+                    offsetXDp = o.optDouble("offsetXDp", 0.0).toFloat().coerceIn(-18f, 18f),
+                    offsetYDp = o.optDouble("offsetYDp", 0.0).toFloat().coerceIn(-14f, 14f),
+                    bgHex = o.optString("bgHex", ""),
+                    textHex = o.optString("textHex", ""),
+                    opacityPercent = o.optInt("opacityPercent", -1),
+                    bgImageFile = o.optString("bgImageFile", "")
+                )
+                if (!ov.isEmpty()) map[k] = ov
+            }
+        }
+        return StudioProState(
+            keyOpacityPercent = root.optInt("keyOpacityPercent", 100).coerceIn(0, 100),
+            customKeyBgHex = root.optString("customKeyBgHex", ""),
+            customActionKeyBgHex = root.optString("customActionKeyBgHex", ""),
+            customEnterKeyBgHex = root.optString("customEnterKeyBgHex", ""),
+            customKeyTextHex = root.optString("customKeyTextHex", ""),
+            pastelMultiColorMode = root.optBoolean("pastelMultiColorMode", false),
+            perKey = map
+        )
+    }
+}

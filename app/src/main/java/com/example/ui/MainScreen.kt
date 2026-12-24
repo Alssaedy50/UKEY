@@ -21,6 +21,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.example.data.KeyboardPreferencesRepository
+import com.example.data.PerKeyStyleRepository
 import com.example.keyboard.KeySoundStyle
 import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -236,9 +237,27 @@ fun ShieldKeyboardMainScreen(
         }
     }
 
+    val studioProState by PerKeyStyleRepository.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { PerKeyStyleRepository.ensureLoaded(rootCtx) }
+
     var pickedStickerPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingPieceKeyId by remember { mutableStateOf<String?>(null) }
     var offlineGalleryTarget by remember { mutableStateOf<String?>(null) }
     var pendingPermissionTarget by remember { mutableStateOf<String?>(null) }
+
+    fun handlePickedPieceImageUri(keyId: String, uri: Uri?) {
+        if (uri == null) return
+        rootScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                PerKeyStyleRepository.savePieceBackgroundImage(rootCtx, keyId, uri)
+            }
+            Toast.makeText(
+                rootCtx,
+                if (saved) "تم تعيين صورة خلفية للقطعة بنجاح" else "تعذر قراءة الصورة المختارة",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     val bgIntentPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -246,7 +265,13 @@ fun ShieldKeyboardMainScreen(
         val uri = result.data?.data ?: result.data?.clipData?.let { clip ->
             if (clip.itemCount > 0) clip.getItemAt(0).uri else null
         }
-        if (uri != null) handlePickedBackgroundUri(uri)
+        val pieceId = pendingPieceKeyId
+        if (pieceId != null && uri != null) {
+            pendingPieceKeyId = null
+            handlePickedPieceImageUri(pieceId, uri)
+        } else if (uri != null) {
+            handlePickedBackgroundUri(uri)
+        }
     }
 
     val pickVisualMediaLauncher = rememberLauncherForActivityResult(
@@ -330,8 +355,18 @@ fun ShieldKeyboardMainScreen(
         }
     }
 
-    val launchBackgroundImagePicker: () -> Unit = { requestImageFor("background") }
-    val launchStickerPhotoPicker: () -> Unit = { requestImageFor("sticker") }
+    val launchBackgroundImagePicker: () -> Unit = {
+        pendingPieceKeyId = null
+        requestImageFor("background")
+    }
+    val launchStickerPhotoPicker: () -> Unit = {
+        pendingPieceKeyId = null
+        requestImageFor("sticker")
+    }
+    val launchPieceImagePicker: (String) -> Unit = { keyId ->
+        pendingPieceKeyId = keyId
+        requestImageFor("piece:$keyId")
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -615,7 +650,12 @@ fun ShieldKeyboardMainScreen(
                         onBorderWidthChange = { viewModel.updateKeyBorderWidthDp(it) },
                         onFontSizeChange = { viewModel.updateKeyFontSizeSp(it) },
                         onPickBackgroundImage = launchBackgroundImagePicker,
-                        onResetDesign = { viewModel.resetDesignDefaults() },
+                        studioProState = studioProState,
+                        onPickPieceImage = launchPieceImagePicker,
+                        onResetDesign = {
+                            PerKeyStyleRepository.resetAllGlobalAndPieces(rootCtx)
+                            viewModel.resetDesignDefaults()
+                        },
                         onTestKeyboardNow = openRealKeyboardTester,
                         onDismiss = { viewModel.dismissPopup() }
                     )
@@ -685,13 +725,21 @@ fun ShieldKeyboardMainScreen(
             }
 
             offlineGalleryTarget?.let { target ->
+                val pieceKey = if (target.startsWith("piece:")) target.removePrefix("piece:") else null
                 OfflineGalleryPickerDialog(
-                    title = if (target == "sticker") "اختر صورة للملصق" else "اختر خلفية للكيبورد",
+                    title = when {
+                        pieceKey != null -> "اختر صورة لهذه القطعة"
+                        target == "sticker" -> "اختر صورة للملصق"
+                        else -> "اختر خلفية للكيبورد"
+                    },
                     onSelectUri = { uri ->
-                        if (target == "sticker") {
-                            pickedStickerPhotoUri = uri
-                        } else {
-                            handlePickedBackgroundUri(uri)
+                        when {
+                            pieceKey != null -> {
+                                pendingPieceKeyId = null
+                                handlePickedPieceImageUri(pieceKey, uri)
+                            }
+                            target == "sticker" -> pickedStickerPhotoUri = uri
+                            else -> handlePickedBackgroundUri(uri)
                         }
                     },
                     onOpenSystemPicker = {

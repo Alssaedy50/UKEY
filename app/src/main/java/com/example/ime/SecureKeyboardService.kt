@@ -71,7 +71,10 @@ import com.example.data.KeyboardPreferencesRepository
 import com.example.data.KeyboardSettings
 import com.example.data.PasswordEntry
 import com.example.data.PasswordVaultRepository
+import com.example.data.KeyPieceOverride
 import com.example.data.OfflineSuggestionEngine
+import com.example.data.PerKeyStyleRepository
+import com.example.data.StudioProState
 import com.example.data.OfflineTranslatorEngine
 import com.example.data.TranslationResult
 import com.example.data.PrivateClipboardRepository
@@ -158,6 +161,8 @@ class SecureKeyboardService : InputMethodService() {
     private var themeSettingsScrollY: Int = 0
     private var cachedCustomBgBitmap: android.graphics.Bitmap? = null
     private var cachedCustomBgLastMod: Long = -1L
+    private var studioProState: StudioProState = StudioProState()
+    private val pieceBitmapCache = HashMap<String, android.graphics.Bitmap>()
     private var lastSoundStreamId: Int = 0
     private var lastKeySoundTimeMs: Long = 0L
     private var sensorManager: SensorManager? = null
@@ -296,6 +301,14 @@ class SecureKeyboardService : InputMethodService() {
         serviceScope.launch(Dispatchers.IO) {
             OfflineSuggestionEngine.ensureLoaded(applicationContext)
             OfflineTranslatorEngine.ensureLoaded(applicationContext)
+        }
+
+        studioProState = PerKeyStyleRepository.ensureLoaded(applicationContext)
+        serviceScope.launch {
+            PerKeyStyleRepository.state.collectLatest { pro ->
+                studioProState = pro
+                rebuildKeyboardUi()
+            }
         }
 
         serviceScope.launch {
@@ -495,6 +508,7 @@ class SecureKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        studioProState = PerKeyStyleRepository.reload(applicationContext)
         dismissPopups()
         VaultLockManager.refreshState(applicationContext)
         if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
@@ -646,6 +660,8 @@ class SecureKeyboardService : InputMethodService() {
         activeLoadedSoundStyleId = null
         lastSoundStreamId = 0
         runCatching { cachedCustomBgBitmap?.recycle() }
+        pieceBitmapCache.values.forEach { runCatching { it.recycle() } }
+        pieceBitmapCache.clear()
         cachedCustomBgBitmap = null
         cachedCustomBgLastMod = -1L
         dismissPopups()
@@ -3461,12 +3477,99 @@ class SecureKeyboardService : InputMethodService() {
         lastSoundStreamId = runCatching { sp.play(sid, 0.55f, 0.55f, 1, 0, pitch) }.getOrDefault(0)
     }
 
-    private fun makeKeyBackground(fillArgb: Int, isPressed: Boolean, isAccent: Boolean): Drawable {
-        val shape = KeyShapeStyle.fromId(settings.keyShapeId)
+    private fun loadPieceBitmap(fileName: String): android.graphics.Bitmap? {
+        if (fileName.isBlank()) return null
+        pieceBitmapCache[fileName]?.takeIf { !it.isRecycled }?.let { return it }
+        val file = PerKeyStyleRepository.keyImageFile(applicationContext, fileName)
+        if (!file.exists()) return null
+        val bmp = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull() ?: return null
+        if (pieceBitmapCache.size > 48) {
+            pieceBitmapCache.values.forEach { runCatching { it.recycle() } }
+            pieceBitmapCache.clear()
+        }
+        pieceBitmapCache[fileName] = bmp
+        return bmp
+    }
+
+    private fun makePiecePhotoDrawable(
+        bmp: android.graphics.Bitmap,
+        cornerRadiusPx: Float,
+        alphaInt: Int,
+        strokeArgb: Int,
+        borderPx: Int
+    ): Drawable = object : Drawable() {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+            alpha = alphaInt
+        }
+        private val borderPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = borderPx.toFloat()
+            color = strokeArgb
+        }
+        private val clipPath = android.graphics.Path()
+        private val boundsF = android.graphics.RectF()
+        private val srcRect = android.graphics.Rect()
+
+        override fun getIntrinsicWidth(): Int = -1
+        override fun getIntrinsicHeight(): Int = -1
+        override fun getMinimumWidth(): Int = 0
+        override fun getMinimumHeight(): Int = 0
+
+        override fun onBoundsChange(bounds: android.graphics.Rect) {
+            super.onBoundsChange(bounds)
+            boundsF.set(bounds)
+            clipPath.reset()
+            clipPath.addRoundRect(boundsF, cornerRadiusPx, cornerRadiusPx, android.graphics.Path.Direction.CW)
+        }
+
+        override fun draw(canvas: android.graphics.Canvas) {
+            if (bmp.isRecycled || boundsF.width() <= 0f || boundsF.height() <= 0f) return
+            val bw = bmp.width
+            val bh = bmp.height
+            if (bw <= 0 || bh <= 0) return
+            val dstAspect = boundsF.width() / boundsF.height()
+            val bmpAspect = bw.toFloat() / bh.toFloat()
+            if (bmpAspect > dstAspect) {
+                val cw = (bh * dstAspect).toInt().coerceIn(1, bw)
+                val left = (bw - cw) / 2
+                srcRect.set(left, 0, left + cw, bh)
+            } else {
+                val ch = (bw / dstAspect).toInt().coerceIn(1, bh)
+                val top = (bh - ch) / 2
+                srcRect.set(0, top, bw, top + ch)
+            }
+            val save = canvas.save()
+            canvas.clipPath(clipPath)
+            canvas.drawBitmap(bmp, srcRect, bounds, paint)
+            canvas.restoreToCount(save)
+            if (borderPx > 0 && strokeArgb != Color.TRANSPARENT) {
+                canvas.drawRoundRect(boundsF, cornerRadiusPx, cornerRadiusPx, borderPaint)
+            }
+        }
+
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+    }
+
+    private fun makeKeyBackground(
+        fillArgb: Int,
+        isPressed: Boolean,
+        isAccent: Boolean,
+        shapeOverrideId: String = "",
+        finishOverrideId: String = "",
+        opacityPercent: Int = 100,
+        pieceImageFile: String = ""
+    ): Drawable {
+        val shape = KeyShapeStyle.fromId(shapeOverrideId.ifBlank { settings.keyShapeId })
         val isIlluminated = settings.illuminatedKeyboardMode && !settings.stealthPrivacyMode
         val hasCustomBg = settings.boardBackgroundId != "theme" && !settings.stealthPrivacyMode
+        val userAlpha = ((opacityPercent.coerceIn(0, 100) / 100f) * 255f).toInt().coerceIn(0, 255)
         val effectiveFill = when {
-            isPressed || isAccent -> fillArgb
+            isPressed -> fillArgb
+            opacityPercent < 100 -> Color.argb(userAlpha, Color.red(fillArgb), Color.green(fillArgb), Color.blue(fillArgb))
+            isAccent -> fillArgb
             hasCustomBg -> Color.argb(if (activeTheme.isDark) 178 else 208, Color.red(fillArgb), Color.green(fillArgb), Color.blue(fillArgb))
             isIlluminated && activeTheme.isDark -> Color.argb(215, Color.red(fillArgb), Color.green(fillArgb), Color.blue(fillArgb))
             else -> fillArgb
@@ -3559,8 +3662,20 @@ class SecureKeyboardService : InputMethodService() {
                     setLayerInset(1, 0, 0, 0, bottomInset)
                 }
             }
-        }.let { baseDrawable ->
-            val finish = KeyMaterialFinish.fromId(settings.keyMaterialFinishId)
+        }.let { shapeDrawable ->
+            val photoBmp = if (!isPressed && pieceImageFile.isNotBlank() && !settings.stealthPrivacyMode) {
+                loadPieceBitmap(pieceImageFile)
+            } else null
+            val baseDrawable = if (photoBmp != null) {
+                makePiecePhotoDrawable(
+                    bmp = photoBmp,
+                    cornerRadiusPx = customRadius ?: dp(8).toFloat(),
+                    alphaInt = userAlpha.coerceAtLeast(185),
+                    strokeArgb = strokeArgb,
+                    borderPx = borderPx
+                )
+            } else shapeDrawable
+            val finish = KeyMaterialFinish.fromId(finishOverrideId.ifBlank { settings.keyMaterialFinishId })
             if (finish == KeyMaterialFinish.STANDARD || settings.stealthPrivacyMode) {
                 baseDrawable
             } else {
@@ -3696,19 +3811,43 @@ class SecureKeyboardService : InputMethodService() {
             panelMode == PanelMode.CRYPTO_SET_RAM_KEY ||
             (panelMode == PanelMode.PASSWORDS && !vaultLock.isVaultUnlocked)
 
-        val bgArgb = when {
-            spec.isAccent -> activeTheme.accentArgb
-            spec.isActionStyle -> activeTheme.actionKeyBgArgb
-            else -> activeTheme.keyBgArgb
-        }
-        val textArgb = if (spec.isAccent) activeTheme.onAccentArgb else activeTheme.keyTextArgb
+        val pro = studioProState
+        val keyId = PerKeyStyleRepository.resolveKeyId(spec.action, spec.label)
+        val piece: KeyPieceOverride? = pro.perKey[keyId]
 
-        val isSculpted3D = KeyShapeStyle.fromId(settings.keyShapeId) == KeyShapeStyle.SCULPTED_CUBE_3D
+        val pastelBg: Int? = if (pro.pastelMultiColorMode && !settings.stealthPrivacyMode) {
+            val palette = intArrayOf(
+                Color.rgb(0xF5, 0xF7, 0xFF),
+                Color.rgb(0xDC, 0xEC, 0xFF),
+                Color.rgb(0xE8, 0xE0, 0xFF)
+            )
+            palette[kotlin.math.abs(keyId.hashCode()) % palette.size]
+        } else null
+
+        val bgArgb = PerKeyStyleRepository.parseColorOrNull(piece?.bgHex)
+            ?: when {
+                spec.isAccent -> PerKeyStyleRepository.parseColorOrNull(pro.customEnterKeyBgHex) ?: activeTheme.accentArgb
+                spec.isActionStyle -> PerKeyStyleRepository.parseColorOrNull(pro.customActionKeyBgHex) ?: pastelBg ?: activeTheme.actionKeyBgArgb
+                else -> PerKeyStyleRepository.parseColorOrNull(pro.customKeyBgHex) ?: pastelBg ?: activeTheme.keyBgArgb
+            }
+
+        val textArgb = PerKeyStyleRepository.parseColorOrNull(piece?.textHex)
+            ?: PerKeyStyleRepository.parseColorOrNull(pro.customKeyTextHex)
+            ?: if (pastelBg != null && !spec.isAccent) Color.rgb(0x18, 0x1D, 0x2E)
+            else if (spec.isAccent) activeTheme.onAccentArgb else activeTheme.keyTextArgb
+
+        val effShapeId = piece?.shapeId.orEmpty()
+        val effFinishId = piece?.materialId.orEmpty()
+        val effOpacity = if ((piece?.opacityPercent ?: -1) >= 0) piece!!.opacityPercent else pro.keyOpacityPercent
+        val effImageFile = piece?.bgImageFile.orEmpty()
+
+        val isSculpted3D = KeyShapeStyle.fromId(effShapeId.ifBlank { settings.keyShapeId }) == KeyShapeStyle.SCULPTED_CUBE_3D
+        val widthWeight = (spec.weight * (piece?.widthScale ?: 1f)).coerceIn(0.45f, 4.5f)
         val touchCell = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 0,
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                spec.weight
+                widthWeight
             )
             val hGapDp = settings.keyHorizontalGapDp.coerceIn(0, 6)
             val vGapDp = settings.keyVerticalGapDp.coerceIn(0, 6)
@@ -3719,8 +3858,24 @@ class SecureKeyboardService : InputMethodService() {
             isFocusable = false
         }
 
-        val normalBg = makeKeyBackground(bgArgb, isPressed = false, isAccent = spec.isAccent)
-        val pressedBg = if (settings.stealthPrivacyMode) normalBg else makeKeyBackground(activeTheme.keyPressedBgArgb, isPressed = true, isAccent = spec.isAccent)
+        val normalBg = makeKeyBackground(
+            fillArgb = bgArgb,
+            isPressed = false,
+            isAccent = spec.isAccent,
+            shapeOverrideId = effShapeId,
+            finishOverrideId = effFinishId,
+            opacityPercent = effOpacity,
+            pieceImageFile = effImageFile
+        )
+        val pressedBg = if (settings.stealthPrivacyMode) normalBg else makeKeyBackground(
+            fillArgb = activeTheme.keyPressedBgArgb,
+            isPressed = true,
+            isAccent = spec.isAccent,
+            shapeOverrideId = effShapeId,
+            finishOverrideId = effFinishId,
+            opacityPercent = 100,
+            pieceImageFile = ""
+        )
         val rippleRad = if (settings.keyCornerRadiusDp >= 0) dp(settings.keyCornerRadiusDp.coerceIn(0, 22)).toFloat() else dp(8).toFloat()
         // توهج ساطع خاص بالمربع المستهدف نفسه (أعلى سطوعاً من موجة الوهج الدائرية المحيطة)
         val targetHighlightColor = Color.argb(
@@ -3753,6 +3908,11 @@ class SecureKeyboardService : InputMethodService() {
                 setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             }
             background = normalBg
+            if (piece != null) {
+                scaleY = piece.heightScale.coerceIn(0.70f, 1.40f)
+                translationX = piece.offsetXDp * resources.displayMetrics.density
+                translationY = piece.offsetYDp * resources.displayMetrics.density
+            }
         }
         if (isSculpted3D) {
             activeCubeViews.add(keyCap)

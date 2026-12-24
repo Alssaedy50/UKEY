@@ -23,6 +23,7 @@ enum class KeyShapeStyle(val id: String, val labelAr: String) {
 
 enum class KeyMaterialFinish(val id: String, val labelAr: String) {
     STANDARD("standard", "قياسي ناعم"),
+    PLUSH_FUR("plush_fur", "فرو قطني"),
     FROSTED_GLASS("frosted_glass", "زجاج مصنفر"),
     BRUSHED_METAL("brushed_metal", "معدن مصقول"),
     CARBON_WEAVE("carbon_weave", "كربون مخطط"),
