@@ -100,6 +100,7 @@ import com.example.keyboard.KeyboardLanguage
 import com.example.keyboard.KeyboardLayer
 import com.example.keyboard.KeyboardLayouts
 import com.example.keyboard.KeyShapeStyle
+import com.example.keyboard.KeyStyleRenderer
 import com.example.keyboard.KeySoundStyle
 import com.example.keyboard.KeyboardThemeSpec
 import com.example.keyboard.KeyboardThemes

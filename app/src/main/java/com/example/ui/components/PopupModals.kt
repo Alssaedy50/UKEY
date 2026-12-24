@@ -152,6 +152,633 @@ fun CryptoWorkbenchBottomSheet(
     onSaveOutputToEncryptedClip: (String) -> Unit,
     onClearAll: () -> Unit
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showPassphrase by remember { mutableStateOf(false) }
+    var showKeyManager by remember { mutableStateOf(false) }
+    var newKeyName by remember { mutableStateOf("") }
+    var newKeyPass by remember { mutableStateOf("") }
+    var newKeyRamOnly by remember { mutableStateOf(false) }
+
+    val (strengthScore, strengthLabel) = remember(state.passphrase) {
+        LocalCryptoEngine.evaluatePassphraseStrength(state.passphrase.toCharArray())
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        EnforceModalFlagSecure()
+
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ModalSheetHeader(
+                    icon = Icons.Rounded.EnhancedEncryption,
+                    title = "أداة التشفير والمفاتيح AES-256",
+                    subtitle = "تشفير محلي ببادئة DR2: مع إدارة مفاتيح Keystore وذاكرة RAM",
+                    onClose = onDismiss
+                )
+
+                // شريط المفاتيح النشطة + زر إدارة المفاتيح المدمج
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "المفتاح النشط: ${keyVault.activeKey?.name ?: "غير محدد"}",
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { showKeyManager = !showKeyManager }) {
+                                Text(if (showKeyManager) "إخفاء المفاتيح" else "إدارة المفاتيح (${keyVault.keys.size})")
+                            }
+                        }
+
+                        if (keyVault.keys.isNotEmpty() && !showKeyManager) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                keyVault.keys.forEach { k ->
+                                    FilterChip(
+                                        selected = k.id == keyVault.activeKeyId,
+                                        onClick = { onSelectKey(k.id) },
+                                        label = { Text(k.name) },
+                                        leadingIcon = {
+                                            Icon(
+                                                if (k.isRamOnly) Icons.Rounded.Bolt else Icons.Rounded.Lock,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        AnimatedVisibility(visible = showKeyManager) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                keyVault.keys.forEach { meta ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        FilterChip(
+                                            selected = meta.id == keyVault.activeKeyId,
+                                            onClick = { onSelectKey(meta.id) },
+                                            label = {
+                                                Text(
+                                                    if (meta.isRamOnly) "${meta.name} (RAM)" else "${meta.name} (Keystore)"
+                                                )
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        IconButton(onClick = { onDeleteKey(meta.id) }) {
+                                            Icon(
+                                                Icons.Rounded.DeleteOutline,
+                                                contentDescription = "حذف المفتاح",
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                    SegmentedButton(
+                                        selected = !newKeyRamOnly,
+                                        onClick = { newKeyRamOnly = false },
+                                        shape = SegmentedButtonDefaults.itemShape(0, 2)
+                                    ) { Text("Keystore") }
+                                    SegmentedButton(
+                                        selected = newKeyRamOnly,
+                                        onClick = { newKeyRamOnly = true },
+                                        shape = SegmentedButtonDefaults.itemShape(1, 2)
+                                    ) { Text("جلسة RAM") }
+                                }
+                                if (!newKeyRamOnly) {
+                                    OutlinedTextField(
+                                        value = newKeyName,
+                                        onValueChange = { newKeyName = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        label = { Text("اسم المفتاح (مثال: عمل، عائلة)") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                }
+                                OutlinedTextField(
+                                    value = newKeyPass,
+                                    onValueChange = { newKeyPass = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("كلمة المفتاح السرية") },
+                                    singleLine = true,
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                Button(
+                                    onClick = {
+                                        if (newKeyRamOnly) onActivateRamKey(newKeyPass)
+                                        else onCreateKeystoreKey(newKeyName, newKeyPass)
+                                        newKeyName = ""
+                                        newKeyPass = ""
+                                    },
+                                    enabled = newKeyPass.length >= 4 && (newKeyRamOnly || newKeyName.isNotBlank()),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (newKeyRamOnly) "تفعيل في RAM فقط" else "حفظ في Android Keystore")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("crypto_mode_segmented")
+                ) {
+                    SegmentedButton(
+                        selected = !state.isDecryptTab,
+                        onClick = { onSwitchTab(false) },
+                        shape = SegmentedButtonDefaults.itemShape(0, 2)
+                    ) { Text("تشفير نص") }
+                    SegmentedButton(
+                        selected = state.isDecryptTab,
+                        onClick = { onSwitchTab(true) },
+                        shape = SegmentedButtonDefaults.itemShape(1, 2)
+                    ) { Text("فك تشفير") }
+                }
+
+                OutlinedTextField(
+                    value = state.inputText,
+                    onValueChange = onInputChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("crypto_text_input"),
+                    label = {
+                        Text(
+                            if (state.isDecryptTab) "أدخل النص المشفر (DR2:... أو المموّه)"
+                            else "أدخل النص المراد تشفيره محلياً"
+                        )
+                    },
+                    minLines = 3,
+                    maxLines = 4,
+                    shape = RoundedCornerShape(14.dp)
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedTextField(
+                        value = state.passphrase,
+                        onValueChange = onPassphraseChange,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("crypto_passphrase_input"),
+                        label = {
+                            Text(
+                                if (keyVault.activeKey != null && state.passphrase.isEmpty()) {
+                                    "سيُستخدم المفتاح النشط تلقائياً (أو أدخل مفتاحاً لمرة واحدة)"
+                                } else {
+                                    "مفتاح تشفير لمرة واحدة (لا يُحفظ)"
+                                }
+                            )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        visualTransformation = if (showPassphrase) VisualTransformation.None else PasswordVisualTransformation(),
+                        leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null) },
+                        trailingIcon = {
+                            Row {
+                                if (!state.isDecryptTab) {
+                                    IconButton(onClick = onGeneratePassphrase) {
+                                        Icon(Icons.Rounded.AutoFixHigh, contentDescription = "توليد مفتاح")
+                                    }
+                                }
+                                IconButton(onClick = { showPassphrase = !showPassphrase }) {
+                                    Icon(
+                                        if (showPassphrase) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = "إظهار أو إخفاء"
+                                    )
+                                }
+                            }
+                        }
+                    )
+                    if (!state.isDecryptTab && state.passphrase.isNotEmpty()) {
+                        LinearProgressIndicator(
+                            progress = { strengthScore },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(CircleShape)
+                        )
+                        Text("قوة المفتاح: $strengthLabel", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+
+                AnimatedVisibility(visible = !state.isDecryptTab) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CipherArmorMode.entries.forEach { mode ->
+                                FilterChip(
+                                    selected = state.armorMode == mode,
+                                    onClick = { onArmorModeChange(mode) },
+                                    label = { Text(mode.labelAr) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
+                                    )
+                                )
+                            }
+                        }
+                        if (state.armorMode == CipherArmorMode.STEALTH) {
+                            OutlinedTextField(
+                                value = state.stealthCoverText,
+                                onValueChange = onStealthCoverChange,
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("العبارة الظاهرية للتمويه") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ExpiryOption.entries.forEach { opt ->
+                                FilterChip(
+                                    selected = state.expiryOption == opt,
+                                    onClick = { onExpiryChange(opt) },
+                                    label = { Text(opt.labelAr) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                state.errorMessage?.let { err ->
+                    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp)) {
+                        Text(
+                            text = err,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp)
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = onExecute,
+                    enabled = !state.isProcessing,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("crypto_execute_btn"),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    if (state.isProcessing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("جاري المعالجة...")
+                    } else {
+                        Icon(
+                            if (state.isDecryptTab) Icons.Rounded.LockOpen else Icons.Rounded.EnhancedEncryption,
+                            contentDescription = null
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (state.isDecryptTab) "فك التشفير محلياً" else "تشفير الآن (AES-256-GCM)")
+                    }
+                }
+
+                AnimatedVisibility(visible = state.outputText.isNotEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = if (state.isDecryptTab) "تم فك التشفير بنجاح"
+                                    else "حزمة مشفرة (أُدرجت في مساحة التجربة دون الحافظة)",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                            }
+                            val isMono = !state.isDecryptTab && state.outputDetectedMode == CipherArmorMode.STANDARD
+                            Text(
+                                text = state.outputText,
+                                fontFamily = if (isMono) JetBrainsMonoFontFamily else null,
+                                fontSize = if (isMono) 12.sp else 14.sp,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .padding(10.dp)
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { onSaveOutputToEncryptedClip(state.outputText) },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text("حفظ بالحافظة المشفرة")
+                                }
+                                OutlinedButton(
+                                    onClick = onClearAll,
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text("مسح")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPickerRow(
+    title: String,
+    valueText: String,
+    subtitle: String? = null,
+    leadingDotColor: Color? = null,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (leadingDotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(leadingDotColor)
+                )
+            }
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(
+                imageVector = Icons.Rounded.ChevronLeft,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectionPopupDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.78f).dp
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = true
+        )
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .systemBarsPadding()
+                    .padding(vertical = 12.dp)
+                    .heightIn(max = maxDialogHeight),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(title, style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = onDismiss) { Text("إغلاق") }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        content()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PopupOptionTile(
+    label: String,
+    selected: Boolean,
+    dotColor: Color? = null,
+    previewText: String? = null,
+    previewFontFamily: FontFamily? = null,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (dotColor != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = previewFontFamily ?: MaterialTheme.typography.bodyMedium.fontFamily
+                    )
+                    if (!previewText.isNullOrBlank()) {
+                        Text(
+                            text = previewText,
+                            fontSize = 15.sp,
+                            fontFamily = previewFontFamily ?: MaterialTheme.typography.bodyMedium.fontFamily,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun ThemesPopupSheet(
+    settings: KeyboardSettings,
+    activeTheme: KeyboardThemeSpec,
+    onSelectTheme: (String) -> Unit,
+    onSelectAccentHex: (String) -> Unit,
+    onBoardBackgroundChange: (String) -> Unit,
+    onKeyMaterialFinishChange: (String) -> Unit,
+    onKeyShapeChange: (String) -> Unit,
+    onKeyboardFontChange: (String) -> Unit,
+    onIlluminatedModeChange: (Boolean) -> Unit,
+    onGlowIntensityChange: (Int) -> Unit,
+    onGyroLightingChange: (Boolean) -> Unit,
+    onGhostKeysChange: (Boolean) -> Unit,
+    onNeighborLightRippleChange: (Boolean) -> Unit,
+    onStealthPrivacyModeChange: (Boolean) -> Unit,
+    onCustomKeyHeightChange: (Int) -> Unit,
+    onHorizontalGapChange: (Int) -> Unit,
+    onVerticalGapChange: (Int) -> Unit,
+    onCornerRadiusChange: (Int) -> Unit,
+    onBorderWidthChange: (Int) -> Unit,
+    onFontSizeChange: (Int) -> Unit,
+    onPickBackgroundImage: () -> Unit = {},
+    studioProState: StudioProState = StudioProState(),
+    onPickPieceImage: (String) -> Unit = {},
+    savedThemesCount: Int = 0,
+    onOpenMyThemes: () -> Unit = {},
+    onSoundChange: (Boolean) -> Unit = {},
+    onSoundStyleChange: (String) -> Unit = {},
+    onHapticChange: (Boolean) -> Unit = {},
+    onResetDesign: () -> Unit,
+    onTestKeyboardNow: () -> Unit = {},
+    onDismiss: () -> Unit
+) {
     var activeTab by remember { mutableStateOf(0) }
     val tabs = listOf("الثيم", "المفاتيح", "القطعة", "التأثيرات")
     var openPicker by remember { mutableStateOf<String?>(null) }
