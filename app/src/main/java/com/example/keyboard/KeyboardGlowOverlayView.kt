@@ -61,6 +61,7 @@ class KeyboardGlowOverlayView(context: Context) : View(context) {
     }
     private val borderRect = RectF()
     private val decorPath = Path()
+    private var decorPhase: Float = 0f
 
     init {
         isClickable = false
@@ -111,7 +112,7 @@ class KeyboardGlowOverlayView(context: Context) : View(context) {
         if (kotlin.math.abs(nx - tiltX) >= 0.02f || kotlin.math.abs(ny - tiltY) >= 0.02f) {
             tiltX = nx
             tiltY = ny
-            if (tiltEnabled) invalidate()
+            if (tiltEnabled || floatingDecorId != "none") invalidate()
         }
     }
 
@@ -130,6 +131,12 @@ class KeyboardGlowOverlayView(context: Context) : View(context) {
             floatingDecorId = clean
             invalidate()
         }
+    }
+
+    fun nudgeDecor() {
+        if (floatingDecorId == "none") return
+        decorPhase = (decorPhase + 0.35f) % (Math.PI.toFloat() * 2f)
+        invalidate()
     }
 
     fun spawnTapParticles(cx: Float, cy: Float, accentArgb: Int, fxId: String) {
@@ -355,19 +362,24 @@ class KeyboardGlowOverlayView(context: Context) : View(context) {
         val r = Color.red(tiltColorArgb)
         val g = Color.green(tiltColorArgb)
         val b = Color.blue(tiltColorArgb)
+        val pxShift = tiltX * dp(8f)
+        val pyShift = tiltY * dp(5f)
+        val waveA = kotlin.math.sin(decorPhase.toDouble()).toFloat()
+        val waveB = kotlin.math.cos(decorPhase.toDouble()).toFloat()
         when (floatingDecorId) {
             "stars_night" -> {
                 decorPaint.style = Paint.Style.STROKE
                 decorPaint.strokeWidth = dp(1.4f)
-                decorPaint.color = Color.argb(125, 255, 255, 255)
                 val pts = arrayOf(
                     0.07f to 0.12f, 0.93f to 0.14f, 0.14f to 0.86f,
                     0.88f to 0.82f, 0.50f to 0.08f
                 )
                 pts.forEachIndexed { idx, (fx, fy) ->
-                    val sx = w * fx
-                    val sy = h * fy
-                    val s = dp(if (idx % 2 == 0) 5.5f else 3.8f)
+                    val pulse = if (idx % 2 == 0) waveA else waveB
+                    decorPaint.color = Color.argb((110 + (pulse * 35f).toInt()).coerceIn(60, 165), 255, 255, 255)
+                    val sx = w * fx + pxShift * (if (idx % 2 == 0) 0.7f else -0.5f)
+                    val sy = h * fy + pyShift * 0.6f + pulse * dp(2.2f)
+                    val s = dp((if (idx % 2 == 0) 5.5f else 3.8f) + pulse * 1.1f)
                     canvas.drawLine(sx - s, sy, sx + s, sy, decorPaint)
                     canvas.drawLine(sx, sy - s, sx, sy + s, decorPaint)
                 }
@@ -376,10 +388,10 @@ class KeyboardGlowOverlayView(context: Context) : View(context) {
                 decorPaint.style = Paint.Style.STROKE
                 decorPaint.strokeWidth = dp(1.8f)
                 decorPaint.color = Color.argb(85, r, g, b)
-                canvas.drawCircle(w * 0.06f, h * 0.16f, dp(18f), decorPaint)
-                canvas.drawCircle(w * 0.94f, h * 0.84f, dp(22f), decorPaint)
+                canvas.drawCircle(w * 0.06f + pxShift, h * 0.16f + pyShift, dp(18f + waveA * 2.2f), decorPaint)
+                canvas.drawCircle(w * 0.94f - pxShift, h * 0.84f - pyShift, dp(22f + waveB * 2.5f), decorPaint)
                 decorPaint.color = Color.argb(55, 255, 255, 255)
-                canvas.drawCircle(w * 0.92f, h * 0.18f, dp(11f), decorPaint)
+                canvas.drawCircle(w * 0.92f + pxShift * 0.6f, h * 0.18f + pyShift * 0.6f, dp(11f - waveA * 1.4f), decorPaint)
             }
             "sakura_petals" -> {
                 decorPaint.style = Paint.Style.FILL
@@ -389,11 +401,15 @@ class KeyboardGlowOverlayView(context: Context) : View(context) {
                     Triple(0.11f, 0.85f, Color.argb(80, 251, 207, 232)),
                     Triple(0.89f, 0.84f, Color.argb(90, 232, 121, 249))
                 )
-                petals.forEach { (fx, fy, col) ->
+                petals.forEachIndexed { idx, (fx, fy, col) ->
+                    val driftX = (if (idx % 2 == 0) waveA else waveB) * dp(5f) + pxShift * 0.8f
+                    val driftY = (if (idx % 2 == 0) waveB else -waveA) * dp(3.5f) + pyShift * 0.6f
+                    val cx = w * fx + driftX
+                    val cy = h * fy + driftY
                     decorPaint.color = col
                     canvas.drawOval(
-                        w * fx - dp(6f), h * fy - dp(3.5f),
-                        w * fx + dp(6f), h * fy + dp(3.5f),
+                        cx - dp(6f), cy - dp(3.5f),
+                        cx + dp(6f), cy + dp(3.5f),
                         decorPaint
                     )
                 }
@@ -403,9 +419,9 @@ class KeyboardGlowOverlayView(context: Context) : View(context) {
                 decorPaint.strokeWidth = dp(2.4f)
                 decorPaint.color = Color.argb(85, r, g, b)
                 decorPath.reset()
-                decorPath.moveTo(0f, h * 0.14f)
-                decorPath.quadTo(w * 0.25f, h * 0.02f, w * 0.52f, h * 0.11f)
-                decorPath.quadTo(w * 0.78f, h * 0.20f, w, h * 0.07f)
+                decorPath.moveTo(0f, h * 0.14f + waveA * dp(3.5f))
+                decorPath.quadTo(w * 0.25f + pxShift, h * 0.02f + waveB * dp(5f), w * 0.52f, h * 0.11f - waveA * dp(4f))
+                decorPath.quadTo(w * 0.78f - pxShift, h * 0.20f + waveA * dp(5f), w, h * 0.07f + waveB * dp(3.5f))
                 canvas.drawPath(decorPath, decorPaint)
             }
         }

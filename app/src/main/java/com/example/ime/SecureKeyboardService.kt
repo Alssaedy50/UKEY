@@ -150,18 +150,8 @@ class SecureKeyboardService : InputMethodService() {
     private var selectedEmojiCategory: Int = 0
     private val recentEmojis = ArrayDeque<String>()
     private var arabicStyleMode: ArabicStyleMode = ArabicStyleMode.NORMAL
-    private var audioManager: AudioManager? = null
+    private var audioController: KeyboardAudioController? = null
     private var vibrator: Vibrator? = null
-    private var soundPool: SoundPool? = null
-    private val customSoundIds = HashMap<String, Int>()
-    private val packSpaceSoundIds = HashMap<String, Int>()
-    private val packBackspaceSoundIds = HashMap<String, Int>()
-    private val packEnterSoundIds = HashMap<String, Int>()
-    private val loadedSoundIds = HashSet<Int>()
-    private var activeLoadedSoundStyleId: String? = null
-    private var soundSpaceId: Int = 0
-    private var soundBackspaceId: Int = 0
-    private var soundEnterId: Int = 0
     private var themeSettingsScrollView: ScrollView? = null
     private var themeSettingsScrollY: Int = 0
     private var cachedCustomBgBitmap: android.graphics.Bitmap? = null
@@ -178,8 +168,7 @@ class SecureKeyboardService : InputMethodService() {
         override fun sizeOf(key: String, value: android.graphics.Bitmap): Int =
             (value.allocationByteCount / 1024).coerceAtLeast(1)
     }
-    private var lastSoundStreamId: Int = 0
-    private var lastKeySoundTimeMs: Long = 0L
+
     private var sensorManager: SensorManager? = null
     private var tiltSensor: Sensor? = null
     private var tiltSensorRegistered: Boolean = false
@@ -298,7 +287,7 @@ class SecureKeyboardService : InputMethodService() {
         prefsRepo = KeyboardPreferencesRepository(applicationContext)
         VaultLockManager.initialize(applicationContext)
         preloadKeyboardFonts()
-        audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        audioController = KeyboardAudioController(this, serviceScope)
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         tiltSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
             ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
@@ -312,7 +301,7 @@ class SecureKeyboardService : InputMethodService() {
         }.getOrNull()
         clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         runCatching { clipboardManager?.addPrimaryClipChangedListener(clipChangedListener) }
-        initCustomSoundPool()
+        audioController?.init(settings.soundStyleId)
         serviceScope.launch(Dispatchers.IO) {
             OfflineSuggestionEngine.ensureLoaded(applicationContext)
             OfflineTranslatorEngine.ensureLoaded(applicationContext)
@@ -333,7 +322,7 @@ class SecureKeyboardService : InputMethodService() {
                 arabicStyleMode = ArabicStyleMode.fromId(loaded.arabicStyleModeId)
                 activeTheme = resolveEffectiveTheme(loaded)
                 OfflineSuggestionEngine.setMedicalPackEnabled(applicationContext, loaded.medicalPackEnabled)
-                ensureSoundPackLoaded(loaded.soundStyleId)
+                audioController?.ensureSoundPackLoaded(loaded.soundStyleId)
                 if (langChanged && inputFieldMode == InputFieldMode.TEXT) {
                     currentLanguage = loaded.defaultLanguage
                 }
@@ -674,15 +663,9 @@ class SecureKeyboardService : InputMethodService() {
         updateTiltSensorRegistration(active = false)
         mainHandler.removeCallbacks(clipExpiryRunnable)
         runCatching { clipboardManager?.removePrimaryClipChangedListener(clipChangedListener) }
-        runCatching { soundPool?.release() }
-        soundPool = null
-        customSoundIds.clear()
-        packSpaceSoundIds.clear()
-        packBackspaceSoundIds.clear()
-        packEnterSoundIds.clear()
-        loadedSoundIds.clear()
-        activeLoadedSoundStyleId = null
-        lastSoundStreamId = 0
+        audioController?.release()
+        audioController = null
+        PlushFurCache.clearAll()
         customBgLoadGen++
         pieceBitmapCache.evictAll()
         stickerThumbCache.evictAll()
@@ -3552,87 +3535,7 @@ class SecureKeyboardService : InputMethodService() {
         runCatching { startActivity(intent) }
     }
 
-    private fun initCustomSoundPool() {
-        val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        val sp = SoundPool.Builder()
-            .setMaxStreams(4)
-            .setAudioAttributes(attrs)
-            .build()
-        sp.setOnLoadCompleteListener { _, sampleId, status ->
-            if (status == 0) loadedSoundIds.add(sampleId)
-        }
-        soundPool = sp
-        serviceScope.launch(Dispatchers.IO) {
-            runCatching {
-                soundSpaceId = sp.load(this@SecureKeyboardService, R.raw.click_key_space, 1)
-                soundBackspaceId = sp.load(this@SecureKeyboardService, R.raw.click_key_backspace, 1)
-                soundEnterId = sp.load(this@SecureKeyboardService, R.raw.click_key_enter, 1)
-            }
-            ensureSoundPackLoaded(settings.soundStyleId)
-        }
-    }
 
-    private fun resolveSoundPackResources(styleId: String): IntArray {
-        return when (styleId) {
-            KeySoundStyle.SAMSUNG.id -> intArrayOf(R.raw.click_samsung)
-            KeySoundStyle.MECHANICAL.id -> intArrayOf(R.raw.click_mechanical)
-            KeySoundStyle.LUBED_THOCK.id -> intArrayOf(R.raw.click_lubed_thock)
-            KeySoundStyle.TYPEWRITER.id -> intArrayOf(R.raw.click_typewriter)
-            KeySoundStyle.WATER.id -> intArrayOf(R.raw.click_water)
-            KeySoundStyle.WOOD.id -> intArrayOf(R.raw.click_wood)
-            KeySoundStyle.TASBIH.id -> intArrayOf(R.raw.click_tasbih)
-            KeySoundStyle.REED_PEN.id -> intArrayOf(R.raw.click_reed_pen)
-            KeySoundStyle.STONE_CHISEL.id -> intArrayOf(R.raw.click_stone_chisel)
-            KeySoundStyle.MEDICAL.id -> intArrayOf(R.raw.click_medical)
-            KeySoundStyle.FEMTO_LASER.id -> intArrayOf(R.raw.click_femto_laser, R.raw.space_femto_laser, R.raw.delete_femto_laser, R.raw.enter_femto_laser)
-            KeySoundStyle.BIO_NANO_VALVE.id -> intArrayOf(R.raw.click_bio_nano_valve, R.raw.space_bio_nano_valve, R.raw.delete_bio_nano_valve, R.raw.enter_bio_nano_valve)
-            KeySoundStyle.CRYO_MRI.id -> intArrayOf(R.raw.click_cryo_mri, R.raw.space_cryo_mri, R.raw.delete_cryo_mri, R.raw.enter_cryo_mri)
-            KeySoundStyle.BIOSENSOR_TELEMETRY.id -> intArrayOf(R.raw.click_biosensor_telemetry, R.raw.space_biosensor_telemetry, R.raw.delete_biosensor_telemetry, R.raw.enter_biosensor_telemetry)
-            KeySoundStyle.ULTRASOUND_GEL.id -> intArrayOf(R.raw.click_ultrasound_gel, R.raw.space_ultrasound_gel, R.raw.delete_ultrasound_gel, R.raw.enter_ultrasound_gel)
-            KeySoundStyle.OBSIDIAN_PULSE.id -> intArrayOf(R.raw.click_obsidian_pulse, R.raw.space_obsidian_pulse, R.raw.delete_obsidian_pulse, R.raw.enter_obsidian_pulse)
-            KeySoundStyle.LIQUID_QUARTZ.id -> intArrayOf(R.raw.click_liquid_quartz, R.raw.space_liquid_quartz, R.raw.delete_liquid_quartz, R.raw.enter_liquid_quartz)
-            KeySoundStyle.ALABASTER_BASALT.id -> intArrayOf(R.raw.click_alabaster_basalt, R.raw.space_alabaster_basalt, R.raw.delete_alabaster_basalt, R.raw.enter_alabaster_basalt)
-            KeySoundStyle.VELVET_PLASMA.id -> intArrayOf(R.raw.click_velvet_plasma, R.raw.space_velvet_plasma, R.raw.delete_velvet_plasma, R.raw.enter_velvet_plasma)
-            KeySoundStyle.OUD_PEARL.id -> intArrayOf(R.raw.click_oud_pearl, R.raw.space_oud_pearl, R.raw.delete_oud_pearl, R.raw.enter_oud_pearl)
-            else -> intArrayOf(R.raw.click_mechanical)
-        }
-    }
-
-    private fun ensureSoundPackLoaded(styleId: String) {
-        val sp = soundPool ?: return
-        if (activeLoadedSoundStyleId == styleId && customSoundIds.containsKey(styleId)) return
-        val prevId = activeLoadedSoundStyleId
-        activeLoadedSoundStyleId = styleId
-        serviceScope.launch(Dispatchers.IO) {
-            runCatching {
-                if (prevId != null && prevId != styleId) {
-                    customSoundIds.remove(prevId)?.let { loadedSoundIds.remove(it); sp.unload(it) }
-                    packSpaceSoundIds.remove(prevId)?.let { loadedSoundIds.remove(it); sp.unload(it) }
-                    packBackspaceSoundIds.remove(prevId)?.let { loadedSoundIds.remove(it); sp.unload(it) }
-                    packEnterSoundIds.remove(prevId)?.let { loadedSoundIds.remove(it); sp.unload(it) }
-                }
-                val resIds = resolveSoundPackResources(styleId)
-                customSoundIds[styleId] = sp.load(this@SecureKeyboardService, resIds[0], 1)
-                if (resIds.size >= 4) {
-                    packSpaceSoundIds[styleId] = sp.load(this@SecureKeyboardService, resIds[1], 1)
-                    packBackspaceSoundIds[styleId] = sp.load(this@SecureKeyboardService, resIds[2], 1)
-                    packEnterSoundIds[styleId] = sp.load(this@SecureKeyboardService, resIds[3], 1)
-                }
-            }
-        }
-    }
-
-    private fun playCustomSoundById(styleId: String, pitch: Float) {
-        val sp = soundPool ?: return
-        ensureSoundPackLoaded(styleId)
-        val sid = customSoundIds[styleId] ?: return
-        if (sid !in loadedSoundIds) return
-        if (lastSoundStreamId != 0) runCatching { sp.stop(lastSoundStreamId) }
-        lastSoundStreamId = runCatching { sp.play(sid, 0.55f, 0.55f, 1, 0, pitch) }.getOrDefault(0)
-    }
 
     private fun loadPieceBitmap(fileName: String): android.graphics.Bitmap? {
         if (fileName.isBlank()) return null
@@ -3650,61 +3553,7 @@ class SecureKeyboardService : InputMethodService() {
         alphaInt: Int,
         strokeArgb: Int,
         borderPx: Int
-    ): Drawable = object : Drawable() {
-        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
-            alpha = alphaInt
-        }
-        private val borderPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            style = android.graphics.Paint.Style.STROKE
-            strokeWidth = borderPx.toFloat()
-            color = strokeArgb
-        }
-        private val clipPath = android.graphics.Path()
-        private val boundsF = android.graphics.RectF()
-        private val srcRect = android.graphics.Rect()
-
-        override fun getIntrinsicWidth(): Int = -1
-        override fun getIntrinsicHeight(): Int = -1
-        override fun getMinimumWidth(): Int = 0
-        override fun getMinimumHeight(): Int = 0
-
-        override fun onBoundsChange(bounds: android.graphics.Rect) {
-            super.onBoundsChange(bounds)
-            boundsF.set(bounds)
-            clipPath.reset()
-            clipPath.addRoundRect(boundsF, cornerRadiusPx, cornerRadiusPx, android.graphics.Path.Direction.CW)
-        }
-
-        override fun draw(canvas: android.graphics.Canvas) {
-            if (bmp.isRecycled || boundsF.width() <= 0f || boundsF.height() <= 0f) return
-            val bw = bmp.width
-            val bh = bmp.height
-            if (bw <= 0 || bh <= 0) return
-            val dstAspect = boundsF.width() / boundsF.height()
-            val bmpAspect = bw.toFloat() / bh.toFloat()
-            if (bmpAspect > dstAspect) {
-                val cw = (bh * dstAspect).toInt().coerceIn(1, bw)
-                val left = (bw - cw) / 2
-                srcRect.set(left, 0, left + cw, bh)
-            } else {
-                val ch = (bw / dstAspect).toInt().coerceIn(1, bh)
-                val top = (bh - ch) / 2
-                srcRect.set(0, top, bw, top + ch)
-            }
-            val save = canvas.save()
-            canvas.clipPath(clipPath)
-            canvas.drawBitmap(bmp, srcRect, bounds, paint)
-            canvas.restoreToCount(save)
-            if (borderPx > 0 && strokeArgb != Color.TRANSPARENT) {
-                canvas.drawRoundRect(boundsF, cornerRadiusPx, cornerRadiusPx, borderPaint)
-            }
-        }
-
-        override fun setAlpha(alpha: Int) { paint.alpha = alpha }
-        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
-        @Deprecated("Deprecated in Java")
-        override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
-    }
+    ): Drawable = KeyboardVisualHelpers.createPiecePhotoDrawable(bmp, cornerRadiusPx, alphaInt, strokeArgb, borderPx)
 
     private fun makeKeyBackground(
         fillArgb: Int,
@@ -4290,11 +4139,16 @@ class SecureKeyboardService : InputMethodService() {
                         val cy = (parentRow?.top ?: 0) + touchCell.top + touchCell.height * 0.5f + (keysContainer?.paddingTop ?: 0)
                         glowOverlayView?.spawnCircularRipple(cx, cy, activeTheme.accentArgb)
                     }
-                    if (!settings.stealthPrivacyMode && studioProState.tapFxId != "none") {
-                        val parentRowFx = touchCell.parent as? View
-                        val fxX = touchCell.left + touchCell.width * 0.5f + (keysContainer?.paddingLeft ?: 0)
-                        val fxY = (parentRowFx?.top ?: 0) + touchCell.top + touchCell.height * 0.5f + (keysContainer?.paddingTop ?: 0)
-                        glowOverlayView?.spawnTapParticles(fxX, fxY, activeTheme.accentArgb, studioProState.tapFxId)
+                    if (!settings.stealthPrivacyMode) {
+                        if (studioProState.tapFxId != "none") {
+                            val parentRowFx = touchCell.parent as? View
+                            val fxX = touchCell.left + touchCell.width * 0.5f + (keysContainer?.paddingLeft ?: 0)
+                            val fxY = (parentRowFx?.top ?: 0) + touchCell.top + touchCell.height * 0.5f + (keysContainer?.paddingTop ?: 0)
+                            glowOverlayView?.spawnTapParticles(fxX, fxY, activeTheme.accentArgb, studioProState.tapFxId)
+                        }
+                        if (studioProState.floatingDecorId != "none") {
+                            glowOverlayView?.nudgeDecor()
+                        }
                     }
                     downSoundPlayed = true
                     if (!suppressPopups && settings.keyPopupPreview && spec.action == KeyAction.CHAR) {
@@ -4437,84 +4291,13 @@ class SecureKeyboardService : InputMethodService() {
         action: KeyAction,
         xRatio: Float = 0.5f
     ) {
-        if (!settings.soundEnabled) return
-        val masked = isAcousticMaskedContext()
-
-        val baseSid = customSoundIds[settings.soundStyleId]
-        val specialSid = if (!masked) {
-            when (action) {
-                KeyAction.SPACE -> packSpaceSoundIds[settings.soundStyleId]?.takeIf { it != 0 && it in loadedSoundIds }
-                    ?: soundSpaceId.takeIf { it != 0 && it in loadedSoundIds }
-                KeyAction.BACKSPACE -> packBackspaceSoundIds[settings.soundStyleId]?.takeIf { it != 0 && it in loadedSoundIds }
-                    ?: soundBackspaceId.takeIf { it != 0 && it in loadedSoundIds }
-                KeyAction.ENTER -> packEnterSoundIds[settings.soundStyleId]?.takeIf { it != 0 && it in loadedSoundIds }
-                    ?: soundEnterId.takeIf { it != 0 && it in loadedSoundIds }
-                else -> null
-            }
-        } else null
-        val sid = specialSid ?: baseSid
-        val sp = soundPool
-        if (sp != null && sid != null && sid in loadedSoundIds) {
-            if (masked) {
-                // وضع التمويه الصوتي الأمني: نبرة ومستوى صوت موحّدان تماماً بلا توزيع مكاني لمنع تمييز المفاتيح بالصوت
-                if (lastSoundStreamId != 0) runCatching { sp.stop(lastSoundStreamId) }
-                lastSoundStreamId = runCatching { sp.play(sid, 0.30f, 0.30f, 1, 0, 1.0f) }.getOrDefault(0)
-                return
-            }
-
-            val now = SystemClock.elapsedRealtime()
-            val dtMs = if (lastKeySoundTimeMs > 0L) (now - lastKeySoundTimeMs).coerceAtLeast(0L) else 500L
-            lastKeySoundTimeMs = now
-
-            // التفاعل مع سرعة الكتابة: صوت أعمق وأوضح في الكتابة الهادئة، وأنعم وأخف في الكتابة السريعة جداً
-            val (velVol, velPitchOffset) = when {
-                dtMs < 110L -> 0.72f to 0.03f
-                dtMs < 220L -> 0.86f to 0.01f
-                else -> 1.00f to 0.00f
-            }
-
-            // شخصية صوتية مميزة لمفاتيح المسافة والمسح والإدخال
-            val (actionPitch, actionVol) = if (specialSid != null) {
-                when (action) {
-                    KeyAction.SPACE -> 1.00f to 1.12f
-                    KeyAction.BACKSPACE -> 1.00f to 1.06f
-                    KeyAction.ENTER -> 1.00f to 1.10f
-                    else -> 1.00f to 1.00f
-                }
-            } else {
-                when (action) {
-                    KeyAction.SPACE -> 0.86f to 1.08f
-                    KeyAction.BACKSPACE -> 0.90f to 0.96f
-                    KeyAction.ENTER -> 1.08f to 1.06f
-                    else -> 1.00f to 1.00f
-                }
-            }
-
-            // تنويع فيزيائي حي دقيق لمنع التكرار الآلي الممل
-            val pitchJitter = 0.965f + Random.nextFloat() * 0.07f
-            val volJitter = 0.95f + Random.nextFloat() * 0.10f
-
-            // توزيع صوتي مكاني مجسّم (Stereo Panning) حسب موقع المفتاح الأفقي
-            val pan = (xRatio.coerceIn(0f, 1f) - 0.5f) * 0.56f
-            val leftGain = (1f - pan).coerceIn(0.65f, 1.15f)
-            val rightGain = (1f + pan).coerceIn(0.65f, 1.15f)
-
-            val baseVol = (0.56f * velVol * actionVol * volJitter).coerceIn(0.18f, 0.85f)
-            val finalPitch = ((actionPitch + velPitchOffset) * pitchJitter).coerceIn(0.70f, 1.45f)
-            if (lastSoundStreamId != 0) runCatching { sp.stop(lastSoundStreamId) }
-            lastSoundStreamId = runCatching {
-                sp.play(sid, (baseVol * leftGain).coerceAtMost(1f), (baseVol * rightGain).coerceAtMost(1f), 1, 0, finalPitch)
-            }.getOrDefault(0)
-            return
-        }
-        val effect = when {
-            masked -> AudioManager.FX_KEYPRESS_STANDARD
-            action == KeyAction.SPACE -> AudioManager.FX_KEYPRESS_SPACEBAR
-            action == KeyAction.BACKSPACE -> AudioManager.FX_KEYPRESS_DELETE
-            action == KeyAction.ENTER -> AudioManager.FX_KEYPRESS_RETURN
-            else -> AudioManager.FX_KEYPRESS_STANDARD
-        }
-        runCatching { audioManager?.playSoundEffect(effect, -1f) }
+        audioController?.playKeyClickSound(
+            action = action,
+            soundStyleId = settings.soundStyleId,
+            soundEnabled = settings.soundEnabled,
+            masked = isAcousticMaskedContext(),
+            xRatio = xRatio
+        )
     }
 
     private fun updateSuggestionStrip() {

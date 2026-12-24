@@ -25,10 +25,18 @@ import kotlin.math.sin
  * ويخزّنها مؤقتاً في LruCache لأداء فائق السلاسة (60fps) أوفلاين بالكامل.
  */
 object PlushFurCache {
-    private val keyBitmaps = object : LruCache<String, Bitmap>(32) {}
+    private val keyBitmaps = object : LruCache<String, Bitmap>(6 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            (value.allocationByteCount / 1024).coerceAtLeast(1)
+    }
 
     fun clearKeyCache() {
         keyBitmaps.evictAll()
+    }
+
+    fun clearAll() {
+        keyBitmaps.evictAll()
+        darkBoardTile = null
     }
     @Volatile
     private var darkBoardTile: Bitmap? = null
