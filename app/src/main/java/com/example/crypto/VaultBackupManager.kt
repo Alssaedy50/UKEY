@@ -5,12 +5,15 @@ import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Base64
 import com.example.data.KeyboardPreferencesRepository
 import java.io.File
 import java.nio.charset.StandardCharsets
 import com.example.data.OfflineSuggestionEngine
 import com.example.data.PasswordVaultRepository
+import com.example.data.PerKeyStyleRepository
 import com.example.data.PrivateClipboardRepository
+import com.example.data.SavedThemesRepository
 import com.example.security.VaultLockManager
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -97,6 +100,14 @@ object VaultBackupManager {
             put("userFeed", OfflineSuggestionEngine.exportUserFeedJson(context))
             if (resolvedSettings != null) {
                 put("settings", resolvedSettings)
+            }
+            runCatching { put("studioPro", PerKeyStyleRepository.exportStateJson(context)) }
+            runCatching { put("savedThemes", SavedThemesRepository.exportAllRecipesJson(context)) }
+            runCatching {
+                val bgFile = KeyboardPreferencesRepository.customBackgroundFile(context)
+                if (bgFile.exists() && bgFile.length() in 1L..450_000L) {
+                    put("customBgBase64", Base64.encodeToString(bgFile.readBytes(), Base64.NO_WRAP))
+                }
             }
         }
 
@@ -252,6 +263,24 @@ object VaultBackupManager {
                     runBlocking { KeyboardPreferencesRepository(context).importSettingsJson(settingsObj) }
                 }
                 extraSummary += " وإعدادات التصميم"
+            }
+            val studioProObj = root.optJSONObject("studioPro")
+            if (studioProObj != null) {
+                runCatching { PerKeyStyleRepository.importStateJson(context, studioProObj) }
+            }
+            val savedThemesArr = root.optJSONArray("savedThemes")
+            if (savedThemesArr != null && savedThemesArr.length() > 0) {
+                val restoredThemes = runCatching { SavedThemesRepository.importAllRecipesJson(context, savedThemesArr) }.getOrDefault(0)
+                if (restoredThemes > 0) extraSummary += " و$restoredThemes ثيم محفوظ"
+            }
+            val bgB64 = root.optString("customBgBase64", "")
+            if (bgB64.isNotBlank()) {
+                runCatching {
+                    val bytes = Base64.decode(bgB64, Base64.DEFAULT)
+                    if (bytes.isNotEmpty()) {
+                        KeyboardPreferencesRepository.customBackgroundFile(context).writeBytes(bytes)
+                    }
+                }
             }
 
             if (lockState.isVaultUnlocked) {

@@ -83,6 +83,7 @@ import com.example.keyboard.KeyMaterialFinish
 import com.example.keyboard.KeyboardGlowOverlayView
 import com.example.keyboard.MaterialSurfaceDrawable
 import com.example.keyboard.PlushFurBoardDrawable
+import com.example.keyboard.PlushFurCache
 import com.example.keyboard.PlushFurKeyDrawable
 import com.example.keyboard.SculptedCube3DDrawable
 import android.graphics.Color
@@ -643,6 +644,13 @@ class SecureKeyboardService : InputMethodService() {
         }
         serviceScope.launch(Dispatchers.IO) {
             OfflineSuggestionEngine.flushPendingLearning(applicationContext)
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_MODERATE) {
+            PlushFurCache.clearKeyCache()
         }
     }
 
@@ -3708,12 +3716,13 @@ class SecureKeyboardService : InputMethodService() {
             val finish = KeyMaterialFinish.fromId(finishOverrideId.ifBlank { settings.keyMaterialFinishId })
             if (finish == KeyMaterialFinish.STANDARD || settings.stealthPrivacyMode) {
                 baseDrawable
-            } else if (finish == KeyMaterialFinish.PLUSH_FUR && photoBmp == null) {
+            } else if (finish == KeyMaterialFinish.PLUSH_FUR) {
                 PlushFurKeyDrawable(
                     fillArgb = effectiveFill,
                     isPressed = isPressed,
                     cornerRadiusPx = customRadius ?: dp(14).toFloat(),
-                    density = resources.displayMetrics.density
+                    density = resources.displayMetrics.density,
+                    photoBitmap = photoBmp
                 )
             } else {
                 MaterialSurfaceDrawable(
@@ -3873,8 +3882,9 @@ class SecureKeyboardService : InputMethodService() {
         val bgArgb = PerKeyStyleRepository.parseColorOrNull(piece?.bgHex)
             ?: when {
                 spec.isAccent -> PerKeyStyleRepository.parseColorOrNull(pro.customEnterKeyBgHex) ?: activeTheme.accentArgb
+                pastelBg != null && !spec.isActionStyle -> pastelBg
                 spec.isActionStyle -> PerKeyStyleRepository.parseColorOrNull(pro.customActionKeyBgHex) ?: pastelBg ?: activeTheme.actionKeyBgArgb
-                else -> PerKeyStyleRepository.parseColorOrNull(pro.customKeyBgHex) ?: pastelBg ?: activeTheme.keyBgArgb
+                else -> PerKeyStyleRepository.parseColorOrNull(pro.customKeyBgHex) ?: activeTheme.keyBgArgb
             }
 
         val textArgb = PerKeyStyleRepository.parseColorOrNull(piece?.textHex)
@@ -3955,7 +3965,7 @@ class SecureKeyboardService : InputMethodService() {
             }
             background = normalBg
             if (piece != null) {
-                scaleY = piece.heightScale.coerceIn(0.70f, 1.40f)
+                scaleY = piece.heightScale.coerceIn(0.75f, 1.25f)
                 translationX = piece.offsetXDp * resources.displayMetrics.density
                 translationY = piece.offsetYDp * resources.displayMetrics.density
             }

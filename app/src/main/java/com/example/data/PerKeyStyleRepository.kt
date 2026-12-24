@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.util.Base64
 import android.os.Build
 import com.example.keyboard.KeyAction
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,6 +67,26 @@ object PerKeyStyleRepository {
     private var loaded = false
     private val _state = MutableStateFlow(StudioProState())
     val state: StateFlow<StudioProState> = _state.asStateFlow()
+    private val undoStack = ArrayDeque<StudioProState>()
+    private val _canUndo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+
+    private fun pushUndoLocked(prev: StudioProState) {
+        if (undoStack.lastOrNull() == prev) return
+        if (undoStack.size >= 15) undoStack.removeFirst()
+        undoStack.addLast(prev)
+        _canUndo.value = undoStack.isNotEmpty()
+    }
+
+    fun undo(context: Context): Boolean {
+        synchronized(lock) {
+            if (undoStack.isEmpty()) return false
+            val prev = undoStack.removeLast()
+            _canUndo.value = undoStack.isNotEmpty()
+            persistLocked(context, prev.copy(version = System.currentTimeMillis()))
+            return true
+        }
+    }
 
     private fun safeContext(context: Context): Context =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -121,6 +142,7 @@ object PerKeyStyleRepository {
     fun updateGlobal(context: Context, transform: (StudioProState) -> StudioProState) {
         synchronized(lock) {
             ensureLoaded(context)
+            pushUndoLocked(_state.value)
             val next = transform(_state.value).copy(version = System.currentTimeMillis())
             persistLocked(context, next)
         }
@@ -130,8 +152,16 @@ object PerKeyStyleRepository {
         synchronized(lock) {
             ensureLoaded(context)
             val current = _state.value
+            pushUndoLocked(current)
             val prev = current.perKey[keyId] ?: KeyPieceOverride()
-            val updated = transform(prev)
+            pushUndoLocked(current)
+            val rawUpdated = transform(prev)
+            val updated = rawUpdated.copy(
+                widthScale = rawUpdated.widthScale.coerceIn(0.60f, 1.80f),
+                heightScale = rawUpdated.heightScale.coerceIn(0.75f, 1.25f),
+                offsetXDp = rawUpdated.offsetXDp.coerceIn(-12f, 12f),
+                offsetYDp = rawUpdated.offsetYDp.coerceIn(-12f, 12f)
+            )
             val nextMap = current.perKey.toMutableMap()
             if (updated.isEmpty()) {
                 nextMap.remove(keyId)
@@ -160,6 +190,7 @@ object PerKeyStyleRepository {
     fun resetAllPieces(context: Context) {
         synchronized(lock) {
             ensureLoaded(context)
+            pushUndoLocked(_state.value)
             runCatching {
                 keyImagesDir(context).listFiles()?.forEach { it.delete() }
             }
@@ -366,5 +397,55 @@ object PerKeyStyleRepository {
             pastelMultiColorMode = root.optBoolean("pastelMultiColorMode", false),
             perKey = map
         )
+    }
+
+    fun exportStateJson(context: Context): JSONObject {
+        synchronized(lock) {
+            ensureLoaded(context)
+            val s = _state.value
+            val obj = JSONObject(serializeJson(s))
+            val imgMap = JSONObject()
+            s.perKey.forEach { (k, v) ->
+                if (v.bgImageFile.isNotBlank()) {
+                    val f = keyImageFile(context, v.bgImageFile)
+                    if (f.exists() && f.length() in 1L..180_000L) {
+                        runCatching {
+                            imgMap.put(k, Base64.encodeToString(f.readBytes(), Base64.NO_WRAP))
+                        }
+                    }
+                }
+            }
+            if (imgMap.length() > 0) {
+                obj.put("perKeyImagesBase64", imgMap)
+            }
+            return obj
+        }
+    }
+
+    fun importStateJson(context: Context, obj: JSONObject) {
+        synchronized(lock) {
+            val parsed = runCatching { parseJson(obj.toString()) }.getOrNull() ?: return
+            val imgMap = obj.optJSONObject("perKeyImagesBase64")
+            val restoredPerKey = parsed.perKey.toMutableMap()
+            if (imgMap != null) {
+                val keys = imgMap.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val b64 = imgMap.optString(k, "")
+                    if (b64.isNotBlank()) {
+                        runCatching {
+                            val bytes = Base64.decode(b64, Base64.DEFAULT)
+                            if (bytes.isNotEmpty()) {
+                                val safeName = "key_${k.hashCode().toUInt().toString(16)}_${System.currentTimeMillis() % 10000}.jpg"
+                                keyImageFile(context, safeName).writeBytes(bytes)
+                                val prev = restoredPerKey[k] ?: KeyPieceOverride()
+                                restoredPerKey[k] = prev.copy(bgImageFile = safeName)
+                            }
+                        }
+                    }
+                }
+            }
+            persistLocked(context, parsed.copy(perKey = restoredPerKey, version = System.currentTimeMillis()))
+        }
     }
 }

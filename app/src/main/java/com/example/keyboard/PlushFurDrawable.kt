@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RadialGradient
 import android.graphics.Rect
@@ -25,6 +26,10 @@ import kotlin.math.sin
  */
 object PlushFurCache {
     private val keyBitmaps = object : LruCache<String, Bitmap>(32) {}
+
+    fun clearKeyCache() {
+        keyBitmaps.evictAll()
+    }
     @Volatile
     private var darkBoardTile: Bitmap? = null
 
@@ -367,10 +372,14 @@ class PlushFurKeyDrawable(
     private val fillArgb: Int,
     private val isPressed: Boolean,
     private val cornerRadiusPx: Float,
-    private val density: Float
+    private val density: Float,
+    private val photoBitmap: Bitmap? = null
 ) : Drawable() {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val clipPath = Path()
+    private val srcRect = Rect()
+    private val dstRectF = RectF()
 
     override fun draw(canvas: Canvas) {
         val b = bounds
@@ -379,6 +388,36 @@ class PlushFurKeyDrawable(
         if (w <= 4 || h <= 4) return
         val bmp = PlushFurCache.getOrRenderKey(w, h, fillArgb, isPressed, cornerRadiusPx, density) ?: return
         canvas.drawBitmap(bmp, b.left.toFloat(), b.top.toFloat(), paint)
+
+        val photo = photoBitmap
+        if (photo != null && !photo.isRecycled && photo.width > 0 && photo.height > 0) {
+            val inset = (3.0f * density).coerceAtMost(minOf(w, h) * 0.16f)
+            dstRectF.set(
+                b.left + inset,
+                b.top + inset,
+                b.right - inset,
+                b.bottom - inset
+            )
+            val rad = cornerRadiusPx.coerceIn(8f * density, minOf(dstRectF.width(), dstRectF.height()) * 0.48f)
+            clipPath.reset()
+            clipPath.addRoundRect(dstRectF, rad, rad, Path.Direction.CW)
+
+            val dstAspect = dstRectF.width() / dstRectF.height().coerceAtLeast(1f)
+            val bmpAspect = photo.width.toFloat() / photo.height.toFloat()
+            if (bmpAspect > dstAspect) {
+                val cw = (photo.height * dstAspect).toInt().coerceIn(1, photo.width)
+                val left = (photo.width - cw) / 2
+                srcRect.set(left, 0, left + cw, photo.height)
+            } else {
+                val ch = (photo.width / dstAspect).toInt().coerceIn(1, photo.height)
+                val top = (photo.height - ch) / 2
+                srcRect.set(0, top, photo.width, top + ch)
+            }
+            val save = canvas.save()
+            canvas.clipPath(clipPath)
+            canvas.drawBitmap(photo, srcRect, dstRectF, paint)
+            canvas.restoreToCount(save)
+        }
     }
 
     override fun setAlpha(alpha: Int) {

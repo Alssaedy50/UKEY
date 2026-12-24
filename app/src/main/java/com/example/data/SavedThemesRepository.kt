@@ -146,7 +146,20 @@ object SavedThemesRepository {
                 soundEnabled = settings.soundEnabled,
                 soundStyleId = settings.soundStyleId,
                 hapticFeedback = settings.hapticFeedback,
-                studioPro = studioPro,
+                studioPro = studioPro.copy(
+                    perKey = studioPro.perKey.mapValues { (k, ov) ->
+                        if (ov.bgImageFile.isNotBlank()) {
+                            val srcPiece = PerKeyStyleRepository.keyImageFile(context, ov.bgImageFile)
+                            if (srcPiece.exists() && srcPiece.length() > 0L) {
+                                val snapPieceName = "pk_${id}_${k.hashCode().toUInt().toString(16)}.jpg"
+                                val dstPiece = File(dir(context), snapPieceName)
+                                if (runCatching { srcPiece.copyTo(dstPiece, overwrite = true); true }.getOrDefault(false)) {
+                                    ov.copy(bgImageFile = snapPieceName)
+                                } else ov
+                            } else ov
+                        } else ov
+                    }
+                ),
                 bgSnapshotFile = bgSnap
             )
 
@@ -214,8 +227,20 @@ object SavedThemesRepository {
                 runCatching { snap.copyTo(dst, overwrite = true) }
             }
         }
+        val restoredPerKey = recipe.studioPro.perKey.mapValues { (k, ov) ->
+            if (ov.bgImageFile.isNotBlank()) {
+                val snapFile = File(dir(context), ov.bgImageFile)
+                if (snapFile.exists()) {
+                    val liveName = "key_${k.hashCode().toUInt().toString(16)}.jpg"
+                    val liveDst = PerKeyStyleRepository.keyImageFile(context, liveName)
+                    if (runCatching { snapFile.copyTo(liveDst, overwrite = true); true }.getOrDefault(false)) {
+                        ov.copy(bgImageFile = liveName)
+                    } else ov
+                } else ov
+            } else ov
+        }
         PerKeyStyleRepository.updateGlobal(context) {
-            recipe.studioPro.copy(version = System.currentTimeMillis())
+            recipe.studioPro.copy(perKey = restoredPerKey, version = System.currentTimeMillis())
         }
         prefsRepo.applyThemeRecipe(recipe)
     }
@@ -244,6 +269,26 @@ object SavedThemesRepository {
                 }
             }
         }
+        val perKeyImgs = JSONObject()
+        recipe.studioPro.perKey.forEach { (k, ov) ->
+            if (ov.bgImageFile.isNotBlank()) {
+                val fSnap = File(dir(context), ov.bgImageFile)
+                val fLive = PerKeyStyleRepository.keyImageFile(context, ov.bgImageFile)
+                val src = when {
+                    fSnap.exists() -> fSnap
+                    fLive.exists() -> fLive
+                    else -> null
+                }
+                if (src != null && src.length() in 1L..180_000L) {
+                    runCatching {
+                        perKeyImgs.put(k, Base64.encodeToString(src.readBytes(), Base64.NO_WRAP))
+                    }
+                }
+            }
+        }
+        if (perKeyImgs.length() > 0) {
+            obj.put("perKeyImagesBase64", perKeyImgs)
+        }
         return obj.toString(2)
     }
 
@@ -264,9 +309,30 @@ object SavedThemesRepository {
                     }
                 }
             }
+            val pkImgsObj = obj.optJSONObject("perKeyImagesBase64")
+            val restoredPerKey = parsed.studioPro.perKey.toMutableMap()
+            if (pkImgsObj != null) {
+                val keys = pkImgsObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val imgB64 = pkImgsObj.optString(k, "")
+                    if (imgB64.isNotBlank()) {
+                        runCatching {
+                            val bytes = Base64.decode(imgB64, Base64.DEFAULT)
+                            if (bytes.isNotEmpty()) {
+                                val pkSnap = "pk_${newId}_${k.hashCode().toUInt().toString(16)}.jpg"
+                                File(dir(context), pkSnap).writeBytes(bytes)
+                                val prev = restoredPerKey[k] ?: KeyPieceOverride()
+                                restoredPerKey[k] = prev.copy(bgImageFile = pkSnap)
+                            }
+                        }
+                    }
+                }
+            }
             val imported = parsed.copy(
                 id = newId,
                 createdAt = System.currentTimeMillis(),
+                studioPro = parsed.studioPro.copy(perKey = restoredPerKey),
                 bgSnapshotFile = snapName
             )
             val updated = _recipes.value.toMutableList().apply { add(0, imported) }
@@ -406,5 +472,32 @@ object SavedThemesRepository {
             studioPro = studioPro,
             bgSnapshotFile = o.optString("bgSnapshotFile", "")
         )
+    }
+
+    fun exportAllRecipesJson(context: Context): JSONArray {
+        synchronized(lock) {
+            ensureLoaded(context)
+            val arr = JSONArray()
+            _recipes.value.forEach { r ->
+                runCatching { arr.put(JSONObject(exportRecipeJson(context, r))) }
+            }
+            return arr
+        }
+    }
+
+    fun importAllRecipesJson(context: Context, arr: JSONArray): Int {
+        var count = 0
+        val existingNames = ensureLoaded(context).map { it.name }.toHashSet()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val name = obj.optString("name", "").trim()
+            if (name.isNotEmpty() && name !in existingNames) {
+                if (importRecipeJson(context, obj.toString()) != null) {
+                    existingNames.add(name)
+                    count++
+                }
+            }
+        }
+        return count
     }
 }

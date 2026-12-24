@@ -97,11 +97,12 @@ private val NUMBER_KEYS = listOf("١", "٢", "٣", "٤", "٥", "٦", "٧", "٨",
 @Composable
 fun PerKeyStudioTabContent(
     studioState: StudioProState,
-    onPickPieceImage: (String) -> Unit
+    onPickPieceImage: (String) -> Unit,
+    selectedKeyId: String = "SPACE",
+    selectedKeyLabel: String = "المسافة",
+    onSelectKey: (String, String) -> Unit = { _, _ -> }
 ) {
     val ctx = LocalContext.current
-    var selectedKeyId by remember { mutableStateOf("SPACE") }
-    var selectedKeyLabel by remember { mutableStateOf("المسافة") }
 
     val activeOverride = studioState.perKey[selectedKeyId] ?: KeyPieceOverride()
 
@@ -262,10 +263,7 @@ fun PerKeyStudioTabContent(
                             label = lbl,
                             selected = selectedKeyId == id,
                             customized = studioState.perKey.containsKey(id),
-                            onClick = {
-                                selectedKeyId = id
-                                selectedKeyLabel = lbl
-                            }
+                            onClick = { onSelectKey(id, lbl) }
                         )
                     }
                 }
@@ -283,10 +281,7 @@ fun PerKeyStudioTabContent(
                             label = ch,
                             selected = selectedKeyId == id,
                             customized = studioState.perKey.containsKey(id),
-                            onClick = {
-                                selectedKeyId = id
-                                selectedKeyLabel = "حرف $ch"
-                            }
+                            onClick = { onSelectKey(id, "حرف $ch") }
                         )
                     }
                 }
@@ -304,10 +299,7 @@ fun PerKeyStudioTabContent(
                             label = num,
                             selected = selectedKeyId == id,
                             customized = studioState.perKey.containsKey(id),
-                            onClick = {
-                                selectedKeyId = id
-                                selectedKeyLabel = "رقم $num"
-                            }
+                            onClick = { onSelectKey(id, "رقم $num") }
                         )
                     }
                 }

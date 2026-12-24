@@ -68,6 +68,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -100,6 +101,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.rememberCoroutineScope
 import com.example.data.KeyboardPreferencesRepository
+import com.example.data.PerKeyStyleRepository
 import com.example.data.StudioProState
 import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -772,6 +774,9 @@ fun ThemesPopupSheet(
     var activeTab by remember { mutableStateOf(0) }
     val tabs = listOf("المظهر", "القطع", "الإضاءة", "المقاسات")
     var openPicker by remember { mutableStateOf<String?>(null) }
+    var selectedPieceId by remember { mutableStateOf("SPACE") }
+    var selectedPieceLabel by remember { mutableStateOf("المسافة") }
+    val canUndo by PerKeyStyleRepository.canUndo.collectAsState()
 
     val bgCtx = LocalContext.current
     val bgScope = rememberCoroutineScope()
@@ -802,18 +807,37 @@ fun ThemesPopupSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
-                    .padding(horizontal = 18.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ModalSheetHeader(
                     icon = Icons.Rounded.Palette,
                     title = "الاستوديو",
-                    subtitle = "المظهر والإضاءة والمقاسات",
+                    subtitle = "المعاينة الحية وتخصيص كل قطعة",
                     onClose = onDismiss
                 )
+
+                LiveStudioKeyboardPreview(
+                    settings = settings,
+                    activeTheme = activeTheme,
+                    studioProState = studioProState,
+                    selectedKeyId = if (activeTab == 1) selectedPieceId else null,
+                    onSelectKey = { keyId, lbl ->
+                        selectedPieceId = keyId
+                        selectedPieceLabel = lbl
+                        activeTab = 1
+                    }
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
 
                 if (settings.stealthPrivacyMode) {
                     Surface(
@@ -844,18 +868,18 @@ fun ThemesPopupSheet(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     OutlinedButton(
                         onClick = onTestKeyboardNow,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1.05f),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text("جرّب الكيبورد الآن", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("جرّب", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Button(
                         onClick = onOpenMyThemes,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1.25f),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Text(
@@ -863,6 +887,18 @@ fun ThemesPopupSheet(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (PerKeyStyleRepository.undo(bgCtx)) {
+                                Toast.makeText(bgCtx, "تم التراجع عن آخر تعديل", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        enabled = canUndo,
+                        modifier = Modifier.weight(0.95f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text("تراجع", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
 
@@ -927,7 +963,13 @@ fun ThemesPopupSheet(
                     1 -> {
                         PerKeyStudioTabContent(
                             studioState = studioProState,
-                            onPickPieceImage = onPickPieceImage
+                            onPickPieceImage = onPickPieceImage,
+                            selectedKeyId = selectedPieceId,
+                            selectedKeyLabel = selectedPieceLabel,
+                            onSelectKey = { id, lbl ->
+                                selectedPieceId = id
+                                selectedPieceLabel = lbl
+                            }
                         )
                     }
 
@@ -1020,6 +1062,7 @@ fun ThemesPopupSheet(
                             Text("استعادة الافتراضي")
                         }
                     }
+                }
                 }
             }
         }
