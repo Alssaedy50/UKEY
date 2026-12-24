@@ -15,6 +15,8 @@ import com.example.crypto.VolatileSessionVault
 import com.example.data.ClipboardClip
 import com.example.data.OfflineSuggestionEngine
 import com.example.data.KeyboardPreferencesRepository
+import com.example.data.SavedThemeRecipe
+import com.example.data.SavedThemesRepository
 import com.example.data.KeyboardSettings
 import com.example.data.PasswordEntry
 import com.example.data.PasswordVaultRepository
@@ -892,6 +894,15 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
         viewModelScope.launch {
             prefsRepo.resetDesignDefaults()
             _snackbarMessage.value = "تمت إعادة ضبط أبعاد وشكل الكيبورد للوضع الافتراضي"
+        }
+    }
+
+    fun applySavedThemeRecipe(recipe: SavedThemeRecipe) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                SavedThemesRepository.applyRecipe(getApplication(), recipe, prefsRepo)
+            }
+            _snackbarMessage.value = "تم تطبيق ثيم «${recipe.name}» بنجاح"
         }
     }
 

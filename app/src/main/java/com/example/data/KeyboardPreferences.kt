@@ -354,6 +354,32 @@ class KeyboardPreferencesRepository(context: Context) {
         }
     }
 
+    suspend fun applyThemeRecipe(recipe: SavedThemeRecipe) {
+        safeContext.deviceProtectedSettingsStore.edit {
+            it[Keys.THEME_ID] = recipe.themeId
+            it[Keys.CUSTOM_ACCENT_HEX] = recipe.customAccentHex
+            it[Keys.BOARD_BACKGROUND_ID] = recipe.boardBackgroundId
+            it[Keys.BOARD_BACKGROUND_VERSION] = System.currentTimeMillis()
+            it[Keys.KEY_MATERIAL_FINISH_ID] = recipe.keyMaterialFinishId
+            it[Keys.KEY_SHAPE_ID] = recipe.keyShapeId
+            it[Keys.KEYBOARD_FONT_ID] = recipe.keyboardFontId
+            it[Keys.ILLUMINATED_KEYBOARD_MODE] = recipe.illuminatedKeyboardMode
+            it[Keys.GLOW_INTENSITY_LEVEL] = recipe.glowIntensityLevel.coerceIn(0, 3)
+            it[Keys.GYRO_LIGHTING_ENABLED] = recipe.gyroLightingEnabled
+            it[Keys.GHOST_KEYS_MODE] = recipe.ghostKeysMode
+            it[Keys.NEIGHBOR_LIGHT_RIPPLE] = recipe.neighborLightRipple
+            it[Keys.CUSTOM_KEY_HEIGHT_DP] = recipe.customKeyHeightDp
+            it[Keys.KEY_H_GAP_DP] = recipe.keyHorizontalGapDp.coerceIn(0, 8)
+            it[Keys.KEY_V_GAP_DP] = recipe.keyVerticalGapDp.coerceIn(0, 8)
+            it[Keys.KEY_CORNER_RADIUS_DP] = recipe.keyCornerRadiusDp.coerceIn(-1, 24)
+            it[Keys.KEY_BORDER_WIDTH_DP] = recipe.keyBorderWidthDp.coerceIn(0, 4)
+            it[Keys.KEY_FONT_SIZE_SP] = recipe.keyFontSizeSp.coerceIn(13, 28)
+            it[Keys.SOUND_ENABLED] = recipe.soundEnabled
+            it[Keys.SOUND_STYLE_ID] = recipe.soundStyleId
+            it[Keys.HAPTIC] = recipe.hapticFeedback
+        }
+    }
+
     suspend fun exportSettingsJson(): JSONObject {
         val s = currentSettings()
         return JSONObject().apply {

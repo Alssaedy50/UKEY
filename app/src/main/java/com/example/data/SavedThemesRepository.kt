@@ -1,0 +1,408 @@
+package com.example.data
+
+import android.content.Context
+import android.os.Build
+import android.util.Base64
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+/**
+ * وصفة ثيم متكاملة قابلة للحفظ والتطبيق والتصدير والاستيراد أوفلاين 100%.
+ * تضم كل إعدادات المظهر، الخامات، الأبعاد، الإضاءة، الخط، الصوت، وتخصيصات كل قطعة منفردة.
+ */
+data class SavedThemeRecipe(
+    val id: String,
+    val name: String,
+    val createdAt: Long,
+    val accentPreviewHex: String = "#38BDF8",
+    val themeId: String = "obsidian_emerald",
+    val customAccentHex: String = "",
+    val boardBackgroundId: String = "theme",
+    val keyMaterialFinishId: String = "standard",
+    val keyShapeId: String = "classic",
+    val keyboardFontId: String = "cairo",
+    val illuminatedKeyboardMode: Boolean = false,
+    val glowIntensityLevel: Int = 2,
+    val gyroLightingEnabled: Boolean = true,
+    val ghostKeysMode: Boolean = false,
+    val neighborLightRipple: Boolean = true,
+    val customKeyHeightDp: Int = 0,
+    val keyHorizontalGapDp: Int = 2,
+    val keyVerticalGapDp: Int = 2,
+    val keyCornerRadiusDp: Int = -1,
+    val keyBorderWidthDp: Int = 1,
+    val keyFontSizeSp: Int = 19,
+    val soundEnabled: Boolean = false,
+    val soundStyleId: String = "mechanical",
+    val hapticFeedback: Boolean = true,
+    val studioPro: StudioProState = StudioProState(),
+    val bgSnapshotFile: String = ""
+)
+
+object SavedThemesRepository {
+    private const val THEMES_DIR = "saved_themes"
+    private const val INDEX_FILE = "recipes_index.json"
+    private const val RECIPE_FORMAT = "NOON_THEME_V1"
+
+    private val lock = Any()
+    @Volatile
+    private var loaded = false
+    private val _recipes = MutableStateFlow<List<SavedThemeRecipe>>(emptyList())
+    val recipes: StateFlow<List<SavedThemeRecipe>> = _recipes.asStateFlow()
+
+    private fun safeContext(context: Context): Context =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            context.applicationContext.createDeviceProtectedStorageContext()
+        } else {
+            context.applicationContext
+        }
+
+    private fun dir(context: Context): File =
+        File(safeContext(context).filesDir, THEMES_DIR).apply { mkdirs() }
+
+    private fun indexFile(context: Context): File = File(dir(context), INDEX_FILE)
+
+    fun ensureLoaded(context: Context): List<SavedThemeRecipe> {
+        if (loaded) return _recipes.value
+        return refresh(context)
+    }
+
+    fun refresh(context: Context): List<SavedThemeRecipe> {
+        synchronized(lock) {
+            val file = indexFile(context)
+            val list = mutableListOf<SavedThemeRecipe>()
+            if (file.exists()) {
+                runCatching {
+                    val arr = JSONArray(file.readText(Charsets.UTF_8))
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        parseRecipe(obj)?.let { list.add(it) }
+                    }
+                }
+            }
+            val sorted = list.sortedByDescending { it.createdAt }
+            loaded = true
+            _recipes.value = sorted
+            return sorted
+        }
+    }
+
+    fun saveCurrentAsTheme(
+        context: Context,
+        rawName: String,
+        settings: KeyboardSettings,
+        studioPro: StudioProState,
+        fallbackAccentHex: String
+    ): SavedThemeRecipe {
+        synchronized(lock) {
+            ensureLoaded(context)
+            val id = UUID.randomUUID().toString().take(10)
+            val cleanName = rawName.trim().take(28).ifEmpty { "ثيمي ${_recipes.value.size + 1}" }
+
+            // نسخ لقطة من خلفية الكيبورد المخصصة إن وُجدت حتى تعود تلقائياً عند تطبيق الثيم لاحقاً
+            var bgSnap = ""
+            if (settings.boardBackgroundId == "custom_image") {
+                val srcBg = KeyboardPreferencesRepository.customBackgroundFile(context)
+                if (srcBg.exists() && srcBg.length() > 0L) {
+                    val snapName = "bg_$id.jpg"
+                    val dstBg = File(dir(context), snapName)
+                    if (runCatching { srcBg.copyTo(dstBg, overwrite = true); true }.getOrDefault(false)) {
+                        bgSnap = snapName
+                    }
+                }
+            }
+
+            val accentHex = settings.customAccentHex.ifBlank {
+                studioPro.customEnterKeyBgHex.ifBlank { fallbackAccentHex }
+            }
+
+            val recipe = SavedThemeRecipe(
+                id = id,
+                name = cleanName,
+                createdAt = System.currentTimeMillis(),
+                accentPreviewHex = accentHex,
+                themeId = settings.themeId,
+                customAccentHex = settings.customAccentHex,
+                boardBackgroundId = settings.boardBackgroundId,
+                keyMaterialFinishId = settings.keyMaterialFinishId,
+                keyShapeId = settings.keyShapeId,
+                keyboardFontId = settings.keyboardFontId,
+                illuminatedKeyboardMode = settings.illuminatedKeyboardMode,
+                glowIntensityLevel = settings.glowIntensityLevel,
+                gyroLightingEnabled = settings.gyroLightingEnabled,
+                ghostKeysMode = settings.ghostKeysMode,
+                neighborLightRipple = settings.neighborLightRipple,
+                customKeyHeightDp = settings.customKeyHeightDp,
+                keyHorizontalGapDp = settings.keyHorizontalGapDp,
+                keyVerticalGapDp = settings.keyVerticalGapDp,
+                keyCornerRadiusDp = settings.keyCornerRadiusDp,
+                keyBorderWidthDp = settings.keyBorderWidthDp,
+                keyFontSizeSp = settings.keyFontSizeSp,
+                soundEnabled = settings.soundEnabled,
+                soundStyleId = settings.soundStyleId,
+                hapticFeedback = settings.hapticFeedback,
+                studioPro = studioPro,
+                bgSnapshotFile = bgSnap
+            )
+
+            val updated = _recipes.value.toMutableList().apply { add(0, recipe) }
+            persistLocked(context, updated)
+            return recipe
+        }
+    }
+
+    /**
+     * قالب جاهز فوري لمظهر الفرو القطني اللافندر (مطابق لألوان الفرو الباستيل على خلفية داكنة).
+     */
+    fun createPlushLavenderPreset(context: Context): SavedThemeRecipe {
+        synchronized(lock) {
+            ensureLoaded(context)
+            val id = "plush_${UUID.randomUUID().toString().take(6)}"
+            val recipe = SavedThemeRecipe(
+                id = id,
+                name = "فرو لافندر ليلي",
+                createdAt = System.currentTimeMillis(),
+                accentPreviewHex = "#A78BFA",
+                themeId = "amethyst_royal",
+                customAccentHex = "#A78BFA",
+                boardBackgroundId = "cyber_purple",
+                keyMaterialFinishId = "plush_fur",
+                keyShapeId = "rounded",
+                keyboardFontId = "cairo",
+                illuminatedKeyboardMode = false,
+                glowIntensityLevel = 2,
+                gyroLightingEnabled = true,
+                ghostKeysMode = false,
+                neighborLightRipple = true,
+                customKeyHeightDp = 46,
+                keyHorizontalGapDp = 3,
+                keyVerticalGapDp = 3,
+                keyCornerRadiusDp = 16,
+                keyBorderWidthDp = 1,
+                keyFontSizeSp = 19,
+                soundEnabled = true,
+                soundStyleId = "velvet_plasma",
+                hapticFeedback = true,
+                studioPro = StudioProState(
+                    keyOpacityPercent = 96,
+                    customEnterKeyBgHex = "#8B5CF6",
+                    pastelMultiColorMode = true
+                )
+            )
+            val updated = _recipes.value.toMutableList().apply { add(0, recipe) }
+            persistLocked(context, updated)
+            return recipe
+        }
+    }
+
+    suspend fun applyRecipe(
+        context: Context,
+        recipe: SavedThemeRecipe,
+        prefsRepo: KeyboardPreferencesRepository
+    ) {
+        if (recipe.boardBackgroundId == "custom_image" && recipe.bgSnapshotFile.isNotBlank()) {
+            val snap = File(dir(context), recipe.bgSnapshotFile)
+            if (snap.exists()) {
+                val dst = KeyboardPreferencesRepository.customBackgroundFile(context)
+                runCatching { snap.copyTo(dst, overwrite = true) }
+            }
+        }
+        PerKeyStyleRepository.updateGlobal(context) {
+            recipe.studioPro.copy(version = System.currentTimeMillis())
+        }
+        prefsRepo.applyThemeRecipe(recipe)
+    }
+
+    fun deleteRecipe(context: Context, id: String) {
+        synchronized(lock) {
+            ensureLoaded(context)
+            val target = _recipes.value.firstOrNull { it.id == id } ?: return
+            if (target.bgSnapshotFile.isNotBlank()) {
+                runCatching { File(dir(context), target.bgSnapshotFile).delete() }
+            }
+            val updated = _recipes.value.filterNot { it.id == id }
+            persistLocked(context, updated)
+        }
+    }
+
+    fun exportRecipeJson(context: Context, recipe: SavedThemeRecipe): String {
+        val obj = serializeRecipe(recipe)
+        obj.put("format", RECIPE_FORMAT)
+        if (recipe.bgSnapshotFile.isNotBlank()) {
+            val f = File(dir(context), recipe.bgSnapshotFile)
+            if (f.exists() && f.length() in 1L..350_000L) {
+                runCatching {
+                    val b64 = Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)
+                    obj.put("bgSnapshotBase64", b64)
+                }
+            }
+        }
+        return obj.toString(2)
+    }
+
+    fun importRecipeJson(context: Context, rawText: String): SavedThemeRecipe? {
+        return synchronized(lock) {
+            ensureLoaded(context)
+            val obj = runCatching { JSONObject(rawText.trim()) }.getOrNull() ?: return null
+            val parsed = parseRecipe(obj) ?: return null
+            val newId = UUID.randomUUID().toString().take(10)
+            var snapName = ""
+            val b64 = obj.optString("bgSnapshotBase64", "")
+            if (b64.isNotBlank()) {
+                runCatching {
+                    val bytes = Base64.decode(b64, Base64.DEFAULT)
+                    if (bytes.isNotEmpty()) {
+                        snapName = "bg_$newId.jpg"
+                        File(dir(context), snapName).writeBytes(bytes)
+                    }
+                }
+            }
+            val imported = parsed.copy(
+                id = newId,
+                createdAt = System.currentTimeMillis(),
+                bgSnapshotFile = snapName
+            )
+            val updated = _recipes.value.toMutableList().apply { add(0, imported) }
+            persistLocked(context, updated)
+            imported
+        }
+    }
+
+    private fun persistLocked(context: Context, list: List<SavedThemeRecipe>) {
+        val sorted = list.sortedByDescending { it.createdAt }
+        _recipes.value = sorted
+        runCatching {
+            val arr = JSONArray()
+            sorted.forEach { arr.put(serializeRecipe(it)) }
+            indexFile(context).writeText(arr.toString(), Charsets.UTF_8)
+        }
+    }
+
+    private fun serializeRecipe(r: SavedThemeRecipe): JSONObject = JSONObject().apply {
+        put("id", r.id)
+        put("name", r.name)
+        put("createdAt", r.createdAt)
+        put("accentPreviewHex", r.accentPreviewHex)
+        put("themeId", r.themeId)
+        put("customAccentHex", r.customAccentHex)
+        put("boardBackgroundId", r.boardBackgroundId)
+        put("keyMaterialFinishId", r.keyMaterialFinishId)
+        put("keyShapeId", r.keyShapeId)
+        put("keyboardFontId", r.keyboardFontId)
+        put("illuminatedKeyboardMode", r.illuminatedKeyboardMode)
+        put("glowIntensityLevel", r.glowIntensityLevel)
+        put("gyroLightingEnabled", r.gyroLightingEnabled)
+        put("ghostKeysMode", r.ghostKeysMode)
+        put("neighborLightRipple", r.neighborLightRipple)
+        put("customKeyHeightDp", r.customKeyHeightDp)
+        put("keyHorizontalGapDp", r.keyHorizontalGapDp)
+        put("keyVerticalGapDp", r.keyVerticalGapDp)
+        put("keyCornerRadiusDp", r.keyCornerRadiusDp)
+        put("keyBorderWidthDp", r.keyBorderWidthDp)
+        put("keyFontSizeSp", r.keyFontSizeSp)
+        put("soundEnabled", r.soundEnabled)
+        put("soundStyleId", r.soundStyleId)
+        put("hapticFeedback", r.hapticFeedback)
+        put("bgSnapshotFile", r.bgSnapshotFile)
+        put(
+            "studioPro",
+            JSONObject().apply {
+                put("keyOpacityPercent", r.studioPro.keyOpacityPercent)
+                put("customKeyBgHex", r.studioPro.customKeyBgHex)
+                put("customActionKeyBgHex", r.studioPro.customActionKeyBgHex)
+                put("customEnterKeyBgHex", r.studioPro.customEnterKeyBgHex)
+                put("customKeyTextHex", r.studioPro.customKeyTextHex)
+                put("pastelMultiColorMode", r.studioPro.pastelMultiColorMode)
+                val pk = JSONObject()
+                r.studioPro.perKey.forEach { (k, v) ->
+                    pk.put(
+                        k,
+                        JSONObject().apply {
+                            put("shapeId", v.shapeId)
+                            put("materialId", v.materialId)
+                            put("widthScale", v.widthScale.toDouble())
+                            put("heightScale", v.heightScale.toDouble())
+                            put("offsetXDp", v.offsetXDp.toDouble())
+                            put("offsetYDp", v.offsetYDp.toDouble())
+                            put("bgHex", v.bgHex)
+                            put("textHex", v.textHex)
+                            put("opacityPercent", v.opacityPercent)
+                            put("bgImageFile", v.bgImageFile)
+                        }
+                    )
+                }
+                put("perKey", pk)
+            }
+        )
+    }
+
+    private fun parseRecipe(o: JSONObject): SavedThemeRecipe? {
+        val name = o.optString("name", "").trim()
+        if (name.isEmpty()) return null
+        val spObj = o.optJSONObject("studioPro")
+        val perKeyMap = LinkedHashMap<String, KeyPieceOverride>()
+        val pkObj = spObj?.optJSONObject("perKey")
+        if (pkObj != null) {
+            val keys = pkObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val item = pkObj.optJSONObject(k) ?: continue
+                val ov = KeyPieceOverride(
+                    shapeId = item.optString("shapeId", ""),
+                    materialId = item.optString("materialId", ""),
+                    widthScale = item.optDouble("widthScale", 1.0).toFloat().coerceIn(0.65f, 1.6f),
+                    heightScale = item.optDouble("heightScale", 1.0).toFloat().coerceIn(0.7f, 1.4f),
+                    offsetXDp = item.optDouble("offsetXDp", 0.0).toFloat().coerceIn(-18f, 18f),
+                    offsetYDp = item.optDouble("offsetYDp", 0.0).toFloat().coerceIn(-14f, 14f),
+                    bgHex = item.optString("bgHex", ""),
+                    textHex = item.optString("textHex", ""),
+                    opacityPercent = item.optInt("opacityPercent", -1),
+                    bgImageFile = item.optString("bgImageFile", "")
+                )
+                if (!ov.isEmpty()) perKeyMap[k] = ov
+            }
+        }
+        val studioPro = StudioProState(
+            keyOpacityPercent = (spObj?.optInt("keyOpacityPercent", 100) ?: 100).coerceIn(0, 100),
+            customKeyBgHex = spObj?.optString("customKeyBgHex", "") ?: "",
+            customActionKeyBgHex = spObj?.optString("customActionKeyBgHex", "") ?: "",
+            customEnterKeyBgHex = spObj?.optString("customEnterKeyBgHex", "") ?: "",
+            customKeyTextHex = spObj?.optString("customKeyTextHex", "") ?: "",
+            pastelMultiColorMode = spObj?.optBoolean("pastelMultiColorMode", false) ?: false,
+            perKey = perKeyMap
+        )
+        return SavedThemeRecipe(
+            id = o.optString("id", UUID.randomUUID().toString().take(10)),
+            name = name,
+            createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+            accentPreviewHex = o.optString("accentPreviewHex", "#38BDF8"),
+            themeId = o.optString("themeId", "obsidian_emerald"),
+            customAccentHex = o.optString("customAccentHex", ""),
+            boardBackgroundId = o.optString("boardBackgroundId", "theme"),
+            keyMaterialFinishId = o.optString("keyMaterialFinishId", "standard"),
+            keyShapeId = o.optString("keyShapeId", "classic"),
+            keyboardFontId = o.optString("keyboardFontId", "cairo"),
+            illuminatedKeyboardMode = o.optBoolean("illuminatedKeyboardMode", false),
+            glowIntensityLevel = o.optInt("glowIntensityLevel", 2).coerceIn(0, 3),
+            gyroLightingEnabled = o.optBoolean("gyroLightingEnabled", true),
+            ghostKeysMode = o.optBoolean("ghostKeysMode", false),
+            neighborLightRipple = o.optBoolean("neighborLightRipple", true),
+            customKeyHeightDp = o.optInt("customKeyHeightDp", 0),
+            keyHorizontalGapDp = o.optInt("keyHorizontalGapDp", 2).coerceIn(0, 6),
+            keyVerticalGapDp = o.optInt("keyVerticalGapDp", 2).coerceIn(0, 6),
+            keyCornerRadiusDp = o.optInt("keyCornerRadiusDp", -1).coerceIn(-1, 22),
+            keyBorderWidthDp = o.optInt("keyBorderWidthDp", 1).coerceIn(0, 3),
+            keyFontSizeSp = o.optInt("keyFontSizeSp", 19).coerceIn(15, 24),
+            soundEnabled = o.optBoolean("soundEnabled", false),
+            soundStyleId = o.optString("soundStyleId", "mechanical"),
+            hapticFeedback = o.optBoolean("hapticFeedback", true),
+            studioPro = studioPro,
+            bgSnapshotFile = o.optString("bgSnapshotFile", "")
+        )
+    }
+}

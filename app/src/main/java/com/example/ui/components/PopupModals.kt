@@ -762,6 +762,8 @@ fun ThemesPopupSheet(
     onPickBackgroundImage: () -> Unit = {},
     studioProState: StudioProState = StudioProState(),
     onPickPieceImage: (String) -> Unit = {},
+    savedThemesCount: Int = 0,
+    onOpenMyThemes: () -> Unit = {},
     onResetDesign: () -> Unit,
     onTestKeyboardNow: () -> Unit = {},
     onDismiss: () -> Unit
@@ -839,12 +841,28 @@ fun ThemesPopupSheet(
                     }
                 }
 
-                OutlinedButton(
-                    onClick = onTestKeyboardNow,
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("جرّب الكيبورد الآن")
+                    OutlinedButton(
+                        onClick = onTestKeyboardNow,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text("جرّب الكيبورد الآن", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Button(
+                        onClick = onOpenMyThemes,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(
+                            text = if (savedThemesCount > 0) "ثيماتي ($savedThemesCount)" else "ثيماتي",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {

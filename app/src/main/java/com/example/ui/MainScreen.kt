@@ -97,6 +97,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -120,10 +121,12 @@ import com.example.ui.components.OfflineAuditPopupCard
 import com.example.ui.components.PasswordVaultBottomSheet
 import com.example.ui.components.PrivateClipboardBottomSheet
 import com.example.data.OfflineSuggestionEngine
+import com.example.data.SavedThemesRepository
 import com.example.ui.components.SecurityGateBottomSheet
 import com.example.ui.components.SettingsPopupSheet
 import com.example.ui.components.ShortcutsManagerBottomSheet
 import com.example.ui.components.StickerStudioBottomSheet
+import com.example.ui.components.MyThemesLibraryDialog
 import com.example.ui.components.ThemesPopupSheet
 
 @Composable
@@ -238,7 +241,12 @@ fun ShieldKeyboardMainScreen(
     }
 
     val studioProState by PerKeyStyleRepository.state.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { PerKeyStyleRepository.ensureLoaded(rootCtx) }
+    val savedThemes by SavedThemesRepository.recipes.collectAsStateWithLifecycle()
+    var showMyThemesDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        PerKeyStyleRepository.ensureLoaded(rootCtx)
+        SavedThemesRepository.ensureLoaded(rootCtx)
+    }
 
     var pickedStickerPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var pendingPieceKeyId by remember { mutableStateOf<String?>(null) }
@@ -652,6 +660,8 @@ fun ShieldKeyboardMainScreen(
                         onPickBackgroundImage = launchBackgroundImagePicker,
                         studioProState = studioProState,
                         onPickPieceImage = launchPieceImagePicker,
+                        savedThemesCount = savedThemes.size,
+                        onOpenMyThemes = { showMyThemesDialog = true },
                         onResetDesign = {
                             PerKeyStyleRepository.resetAllGlobalAndPieces(rootCtx)
                             viewModel.resetDesignDefaults()
@@ -746,6 +756,47 @@ fun ShieldKeyboardMainScreen(
                         launchSystemImagePicker(isSticker = target == "sticker")
                     },
                     onDismiss = { offlineGalleryTarget = null }
+                )
+            }
+
+            if (showMyThemesDialog) {
+                MyThemesLibraryDialog(
+                    recipes = savedThemes,
+                    onSaveCurrentTheme = { name ->
+                        val fallbackHex = String.format("#%06X", activeTheme.accentColor.toArgb() and 0xFFFFFF)
+                        val saved = SavedThemesRepository.saveCurrentAsTheme(
+                            context = rootCtx,
+                            rawName = name,
+                            settings = settings,
+                            studioPro = studioProState,
+                            fallbackAccentHex = fallbackHex
+                        )
+                        Toast.makeText(rootCtx, "تم حفظ ثيم «${saved.name}» في مكتبتك", Toast.LENGTH_SHORT).show()
+                    },
+                    onApplyRecipe = { recipe ->
+                        viewModel.applySavedThemeRecipe(recipe)
+                        showMyThemesDialog = false
+                    },
+                    onCreatePlushPreset = {
+                        val preset = SavedThemesRepository.createPlushLavenderPreset(rootCtx)
+                        viewModel.applySavedThemeRecipe(preset)
+                        showMyThemesDialog = false
+                    },
+                    onDeleteRecipe = { id ->
+                        SavedThemesRepository.deleteRecipe(rootCtx, id)
+                        Toast.makeText(rootCtx, "تم حذف الثيم", Toast.LENGTH_SHORT).show()
+                    },
+                    onImportJsonText = { rawJson ->
+                        val imported = SavedThemesRepository.importRecipeJson(rootCtx, rawJson)
+                        if (imported != null) {
+                            viewModel.applySavedThemeRecipe(imported)
+                            showMyThemesDialog = false
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                    onDismiss = { showMyThemesDialog = false }
                 )
             }
         }
