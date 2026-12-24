@@ -779,6 +779,7 @@ fun ThemesPopupSheet(
 
     val bgLabels = mapOf(
         "theme" to "الثيم",
+        "plush_night" to "فرو ليلي داكن",
         "aurora_neon" to "شفق نيون",
         "midnight_gold" to "ليل ذهبي",
         "cyber_purple" to "بنفسجي مشع",
@@ -1096,6 +1097,7 @@ fun ThemesPopupSheet(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             listOf(
                 "theme" to "خلفية الثيم الافتراضية",
+                "plush_night" to "فرو ليلي داكن (3D)",
                 "aurora_neon" to "شفق نيون مضيء",
                 "midnight_gold" to "ليل ذهبي فاخر",
                 "cyber_purple" to "بنفسجي مشع",

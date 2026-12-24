@@ -82,6 +82,8 @@ import com.example.keyboard.ArabicDecorators
 import com.example.keyboard.KeyMaterialFinish
 import com.example.keyboard.KeyboardGlowOverlayView
 import com.example.keyboard.MaterialSurfaceDrawable
+import com.example.keyboard.PlushFurBoardDrawable
+import com.example.keyboard.PlushFurKeyDrawable
 import com.example.keyboard.SculptedCube3DDrawable
 import android.graphics.Color
 import com.example.keyboard.ArabicLayoutPreset
@@ -823,6 +825,10 @@ class SecureKeyboardService : InputMethodService() {
 
     private fun resolveBoardBackgroundDrawable(): Drawable? {
         if (settings.stealthPrivacyMode) return null
+        val isPlushFinish = KeyMaterialFinish.fromId(settings.keyMaterialFinishId) == KeyMaterialFinish.PLUSH_FUR
+        if (settings.boardBackgroundId == "plush_night" || (isPlushFinish && settings.boardBackgroundId == "theme")) {
+            return PlushFurBoardDrawable(resources.displayMetrics.density)
+        }
         return when (settings.boardBackgroundId) {
             "aurora_neon" -> GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
@@ -930,8 +936,14 @@ class SecureKeyboardService : InputMethodService() {
     private fun buildToolbar() {
         val toolbar = toolbarContainer ?: return
         toolbar.removeAllViews()
+        val isPlushBoard = !settings.stealthPrivacyMode && (
+            settings.boardBackgroundId == "plush_night" ||
+            KeyMaterialFinish.fromId(settings.keyMaterialFinishId) == KeyMaterialFinish.PLUSH_FUR
+        )
         val hasCustomBg = settings.boardBackgroundId != "theme" && !settings.stealthPrivacyMode
-        if (hasCustomBg) {
+        if (isPlushBoard) {
+            toolbar.setBackgroundColor(Color.TRANSPARENT)
+        } else if (hasCustomBg) {
             toolbar.setBackgroundColor(
                 Color.argb(
                     155,
@@ -986,9 +998,13 @@ class SecureKeyboardService : InputMethodService() {
 
             val srcLine = TextView(this).apply {
                 text = "${activeTr.source}  •  ${activeTr.direction}"
-                setTextColor(activeTheme.secondaryTextArgb)
+                setTextColor(if (pastelBg != null) Color.rgb(0x3F, 0x43, 0x68) else activeTheme.secondaryTextArgb)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                typeface = resolveActiveTypeface()
+                typeface = if (pastelBg != null || KeyMaterialFinish.fromId(effFinishId.ifBlank { settings.keyMaterialFinishId }) == KeyMaterialFinish.PLUSH_FUR) {
+                    Typeface.create(resolveActiveTypeface(), Typeface.BOLD)
+                } else {
+                    resolveActiveTypeface()
+                }
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
             }
@@ -1427,18 +1443,36 @@ class SecureKeyboardService : InputMethodService() {
         expandWeight: Float = 0f,
         onClick: (View) -> Unit
     ): View {
-        val fgColor = if (highlighted) activeTheme.accentArgb else activeTheme.keyTextArgb
+        val isPlushToolbar = !settings.stealthPrivacyMode &&
+            KeyMaterialFinish.fromId(settings.keyMaterialFinishId) == KeyMaterialFinish.PLUSH_FUR
+        val fgColor = when {
+            isPlushToolbar -> Color.rgb(0x16, 0x17, 0x2E)
+            highlighted -> activeTheme.accentArgb
+            else -> activeTheme.keyTextArgb
+        }
         val activeBg = Color.argb(
             38,
             Color.red(activeTheme.accentArgb),
             Color.green(activeTheme.accentArgb),
             Color.blue(activeTheme.accentArgb)
         )
+        val plushPillBg = if (isPlushToolbar) {
+            PlushFurKeyDrawable(
+                fillArgb = if (highlighted) Color.rgb(0xC9, 0xB3, 0xFF) else Color.rgb(0xD2, 0xDB, 0xFF),
+                isPressed = false,
+                cornerRadiusPx = dp(18).toFloat(),
+                density = resources.displayMetrics.density
+            )
+        } else null
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            background = if (highlighted) roundedRect(activeBg, dp(8).toFloat(), Color.TRANSPARENT) else null
+            background = when {
+                plushPillBg != null -> plushPillBg
+                highlighted -> roundedRect(activeBg, dp(8).toFloat(), Color.TRANSPARENT)
+                else -> null
+            }
             setPadding(dp(6), dp(6), dp(6), dp(6))
             layoutParams = if (expandWeight > 0f) {
                 LinearLayout.LayoutParams(0, dp(34), expandWeight).apply { setMargins(dp(2), dp(1), dp(2), dp(1)) }
@@ -3678,6 +3712,13 @@ class SecureKeyboardService : InputMethodService() {
             val finish = KeyMaterialFinish.fromId(finishOverrideId.ifBlank { settings.keyMaterialFinishId })
             if (finish == KeyMaterialFinish.STANDARD || settings.stealthPrivacyMode) {
                 baseDrawable
+            } else if (finish == KeyMaterialFinish.PLUSH_FUR && photoBmp == null) {
+                PlushFurKeyDrawable(
+                    fillArgb = effectiveFill,
+                    isPressed = isPressed,
+                    cornerRadiusPx = customRadius ?: dp(14).toFloat(),
+                    density = resources.displayMetrics.density
+                )
             } else {
                 MaterialSurfaceDrawable(
                     baseDrawable = baseDrawable,
@@ -3816,12 +3857,21 @@ class SecureKeyboardService : InputMethodService() {
         val piece: KeyPieceOverride? = pro.perKey[keyId]
 
         val pastelBg: Int? = if (pro.pastelMultiColorMode && !settings.stealthPrivacyMode) {
-            val palette = intArrayOf(
-                Color.rgb(0xF5, 0xF7, 0xFF),
-                Color.rgb(0xDC, 0xEC, 0xFF),
-                Color.rgb(0xE8, 0xE0, 0xFF)
-            )
-            palette[kotlin.math.abs(keyId.hashCode()) % palette.size]
+            if (isNumberRow) {
+                val numPalette = intArrayOf(
+                    Color.rgb(0xF0, 0xF2, 0xFF),
+                    Color.rgb(0xE7, 0xEC, 0xFF)
+                )
+                numPalette[kotlin.math.abs(keyId.hashCode()) % numPalette.size]
+            } else {
+                val palette = intArrayOf(
+                    Color.rgb(0xB4, 0xCE, 0xFF), // أزرق ثلجي مشبع
+                    Color.rgb(0xD3, 0xB8, 0xFF), // لافندر ناعم
+                    Color.rgb(0xC3, 0xCD, 0xFF), // سماوي بنفسجي
+                    Color.rgb(0xE8, 0xED, 0xFF)  // أبيض ثلجي
+                )
+                palette[kotlin.math.abs(keyId.hashCode()) % palette.size]
+            }
         } else null
 
         val bgArgb = PerKeyStyleRepository.parseColorOrNull(piece?.bgHex)
