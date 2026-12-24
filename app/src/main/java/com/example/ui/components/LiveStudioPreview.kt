@@ -288,11 +288,8 @@ fun LiveStudioKeyboardPreview(
                             val effShape = KeyShapeStyle.fromId(
                                 piece?.shapeId.orEmpty().ifBlank { settings.keyShapeId }
                             )
-                            val effOpacity = if ((piece?.opacityPercent ?: -1) >= 0) {
-                                piece!!.opacityPercent
-                            } else {
-                                studioProState.keyOpacityPercent
-                            }
+                            val effOpacity = piece?.opacityPercent?.takeIf { it >= 0 }
+                                ?: studioProState.keyOpacityPercent
                             val alphaInt = ((effOpacity.coerceIn(0, 100) / 100f) * 255f).toInt().coerceIn(0, 255)
                             val effFill = if (effOpacity < 100) {
                                 AndroidColor.argb(

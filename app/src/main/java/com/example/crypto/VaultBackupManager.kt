@@ -15,7 +15,6 @@ import com.example.data.PerKeyStyleRepository
 import com.example.data.PrivateClipboardRepository
 import com.example.data.SavedThemesRepository
 import com.example.security.VaultLockManager
-import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -32,7 +31,7 @@ object VaultBackupManager {
     private const val BACKUP_SCHEMA_V1 = "ukey_backup_v1"
     private const val BACKUP_SCHEMA_V2 = "ukey_backup_v2"
 
-    fun exportEncryptedBackup(
+    suspend fun exportEncryptedBackup(
         context: Context,
         passphraseChars: CharArray,
         settingsJson: JSONObject? = null
@@ -46,9 +45,9 @@ object VaultBackupManager {
             passphraseChars.fill('\u0000')
             return CryptoResult.Failure("افتح قفل الخزنة أولاً لتضمين كلمات المرور والنصوص المقفلة في النسخة الشاملة")
         }
-        if (passphraseChars.size < 6) {
+        if (passphraseChars.size < 8) {
             passphraseChars.fill('\u0000')
-            return CryptoResult.Failure("يرجى إدخال كلمة مرور قوية للنسخة المشفّرة (6 أحرف على الأقل)")
+            return CryptoResult.Failure("يرجى إدخال كلمة مرور قوية للنسخة المشفّرة (8 أحرف على الأقل)")
         }
 
         return try {
@@ -57,7 +56,7 @@ object VaultBackupManager {
         }
         PrivateClipboardRepository.refreshAll(context, 0)
         val resolvedSettings = settingsJson ?: runCatching {
-            runBlocking { KeyboardPreferencesRepository(context).exportSettingsJson() }
+            KeyboardPreferencesRepository(context).exportSettingsJson()
         }.getOrNull()
 
         val root = JSONObject().apply {
@@ -153,7 +152,7 @@ object VaultBackupManager {
         }
     }
 
-    fun importEncryptedBackup(
+    suspend fun importEncryptedBackup(
         context: Context,
         encryptedPayload: String,
         passphraseChars: CharArray
@@ -260,7 +259,7 @@ object VaultBackupManager {
             val settingsObj = root.optJSONObject("settings")
             if (settingsObj != null) {
                 runCatching {
-                    runBlocking { KeyboardPreferencesRepository(context).importSettingsJson(settingsObj) }
+                    KeyboardPreferencesRepository(context).importSettingsJson(settingsObj)
                 }
                 extraSummary += " وإعدادات التصميم"
             }

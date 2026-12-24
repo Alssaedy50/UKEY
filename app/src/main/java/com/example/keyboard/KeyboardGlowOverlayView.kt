@@ -60,6 +60,7 @@ class KeyboardGlowOverlayView(context: Context) : View(context) {
         style = Paint.Style.STROKE
     }
     private val borderRect = RectF()
+    private val decorPath = Path()
 
     init {
         isClickable = false
@@ -401,12 +402,11 @@ class KeyboardGlowOverlayView(context: Context) : View(context) {
                 decorPaint.style = Paint.Style.STROKE
                 decorPaint.strokeWidth = dp(2.4f)
                 decorPaint.color = Color.argb(85, r, g, b)
-                val p = Path().apply {
-                    moveTo(0f, h * 0.14f)
-                    quadTo(w * 0.25f, h * 0.02f, w * 0.52f, h * 0.11f)
-                    quadTo(w * 0.78f, h * 0.20f, w, h * 0.07f)
-                }
-                canvas.drawPath(p, decorPaint)
+                decorPath.reset()
+                decorPath.moveTo(0f, h * 0.14f)
+                decorPath.quadTo(w * 0.25f, h * 0.02f, w * 0.52f, h * 0.11f)
+                decorPath.quadTo(w * 0.78f, h * 0.20f, w, h * 0.07f)
+                canvas.drawPath(decorPath, decorPaint)
             }
         }
     }

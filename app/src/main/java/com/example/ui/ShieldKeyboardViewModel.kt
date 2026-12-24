@@ -251,7 +251,12 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
     fun unlockWithPin(pin: String): Boolean {
         val ok = VaultLockManager.verifyPinAndUnlock(getApplication(), pin.toCharArray())
         if (!ok) {
-            _snackbarMessage.value = "رمز PIN غير صحيح"
+            val rem = VaultLockManager.getRemainingLockoutSeconds(getApplication())
+            _snackbarMessage.value = if (rem > 0) {
+                "تم قفل المحاولات مؤقتاً — حاول بعد $rem ثانية"
+            } else {
+                "رمز PIN غير صحيح"
+            }
         }
         return ok
     }
@@ -381,8 +386,8 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
     }
 
     fun prepareFullEncryptedBackup(passphrase: String, onReadyToSave: () -> Unit) {
-        if (passphrase.length < 6) {
-            _backupStatusMessage.value = "أدخل كلمة مرور قوية (6 أحرف على الأقل) أولاً"
+        if (passphrase.length < 8) {
+            _backupStatusMessage.value = "أدخل كلمة مرور قوية (8 أحرف على الأقل) أولاً"
             return
         }
         viewModelScope.launch {

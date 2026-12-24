@@ -167,8 +167,17 @@ class SecureKeyboardService : InputMethodService() {
     private var cachedCustomBgBitmap: android.graphics.Bitmap? = null
     private var cachedCustomBgLastMod: Long = -1L
     private var cachedCustomBgBlurLevel: Int = -1
+    @Volatile
+    private var customBgLoadGen: Long = 0L
     private var studioProState: StudioProState = StudioProState()
-    private val pieceBitmapCache = HashMap<String, android.graphics.Bitmap>()
+    private val pieceBitmapCache = object : android.util.LruCache<String, android.graphics.Bitmap>(4 * 1024) {
+        override fun sizeOf(key: String, value: android.graphics.Bitmap): Int =
+            (value.allocationByteCount / 1024).coerceAtLeast(1)
+    }
+    private val stickerThumbCache = object : android.util.LruCache<String, android.graphics.Bitmap>(4 * 1024) {
+        override fun sizeOf(key: String, value: android.graphics.Bitmap): Int =
+            (value.allocationByteCount / 1024).coerceAtLeast(1)
+    }
     private var lastSoundStreamId: Int = 0
     private var lastKeySoundTimeMs: Long = 0L
     private var sensorManager: SensorManager? = null
@@ -654,6 +663,8 @@ class SecureKeyboardService : InputMethodService() {
         super.onTrimMemory(level)
         if (level >= TRIM_MEMORY_MODERATE) {
             PlushFurCache.clearKeyCache()
+            stickerThumbCache.evictAll()
+            pieceBitmapCache.evictAll()
         }
     }
 
@@ -672,11 +683,12 @@ class SecureKeyboardService : InputMethodService() {
         loadedSoundIds.clear()
         activeLoadedSoundStyleId = null
         lastSoundStreamId = 0
-        runCatching { cachedCustomBgBitmap?.recycle() }
-        pieceBitmapCache.values.forEach { runCatching { it.recycle() } }
-        pieceBitmapCache.clear()
+        customBgLoadGen++
+        pieceBitmapCache.evictAll()
+        stickerThumbCache.evictAll()
         cachedCustomBgBitmap = null
         cachedCustomBgLastMod = -1L
+        cachedCustomBgBlurLevel = -1
         dismissPopups()
         clearTransientInlineState()
         serviceScope.cancel()
@@ -868,13 +880,33 @@ class SecureKeyboardService : InputMethodService() {
                     val lastMod = file.lastModified()
                     val reqBlur = studioProState.bgBlurLevel.coerceIn(0, 4)
                     if (cachedCustomBgBitmap == null || cachedCustomBgBitmap?.isRecycled == true || cachedCustomBgLastMod != lastMod || cachedCustomBgBlurLevel != reqBlur) {
-                        runCatching {
-                            val raw = BitmapFactory.decodeFile(file.absolutePath)
-                            cachedCustomBgBitmap = if (raw != null && reqBlur > 0) {
-                                PerKeyStyleRepository.applyFastBlur(raw, reqBlur).also { if (it !== raw) raw.recycle() }
-                            } else raw
-                            cachedCustomBgLastMod = lastMod
-                            cachedCustomBgBlurLevel = reqBlur
+                        val gen = ++customBgLoadGen
+                        serviceScope.launch(Dispatchers.IO) {
+                            val loaded = runCatching {
+                                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                BitmapFactory.decodeFile(file.absolutePath, bounds)
+                                var sample = 1
+                                while (bounds.outWidth / (sample * 2) >= 1280 || bounds.outHeight / (sample * 2) >= 1280) {
+                                    sample *= 2
+                                }
+                                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                                val raw = BitmapFactory.decodeFile(file.absolutePath, opts)
+                                if (raw != null && reqBlur > 0) {
+                                    PerKeyStyleRepository.applyFastBlur(raw, reqBlur).also { if (it !== raw) raw.recycle() }
+                                } else raw
+                            }.getOrNull()
+                            if (loaded != null) {
+                                withContext(Dispatchers.Main) {
+                                    if (gen == customBgLoadGen) {
+                                        cachedCustomBgBitmap = loaded
+                                        cachedCustomBgLastMod = lastMod
+                                        cachedCustomBgBlurLevel = reqBlur
+                                        if (settings.boardBackgroundId == "custom_image" && !settings.stealthPrivacyMode) {
+                                            rootContainer?.background = resolveBoardBackgroundDrawable()
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     cachedCustomBgBitmap?.let { bmp ->
@@ -1886,8 +1918,33 @@ class SecureKeyboardService : InputMethodService() {
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
                             val f = StickerRepository.stickerFile(applicationContext, item)
-                            if (f.exists()) {
-                                runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull()?.let { setImageBitmap(it) }
+                            val cacheKey = "${f.absolutePath}_${f.lastModified()}"
+                            tag = cacheKey
+                            val cached = stickerThumbCache.get(cacheKey)?.takeIf { !it.isRecycled }
+                            if (cached != null) {
+                                setImageBitmap(cached)
+                            } else if (f.exists()) {
+                                val targetImg = this
+                                serviceScope.launch(Dispatchers.IO) {
+                                    val bmp = runCatching {
+                                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                        BitmapFactory.decodeFile(f.absolutePath, bounds)
+                                        var sample = 1
+                                        while (bounds.outWidth / (sample * 2) >= 144 && bounds.outHeight / (sample * 2) >= 144) {
+                                            sample *= 2
+                                        }
+                                        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                                        BitmapFactory.decodeFile(f.absolutePath, opts)
+                                    }.getOrNull()
+                                    if (bmp != null) {
+                                        stickerThumbCache.put(cacheKey, bmp)
+                                        withContext(Dispatchers.Main) {
+                                            if (targetImg.tag == cacheKey && !bmp.isRecycled) {
+                                                targetImg.setImageBitmap(bmp)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                         card.addView(img)
@@ -2808,7 +2865,12 @@ class SecureKeyboardService : InputMethodService() {
         zeroStringBuilder(inlinePinBuffer)
         val ok = VaultLockManager.verifyPinAndUnlock(applicationContext, chars)
         if (!ok) {
-            inlineStatusMessage = "رمز PIN غير صحيح"
+            val rem = VaultLockManager.getRemainingLockoutSeconds(applicationContext)
+            inlineStatusMessage = if (rem > 0) {
+                "تم القفل مؤقتاً بعد محاولات متكررة — انتظر $rem ثانية"
+            } else {
+                "رمز PIN غير صحيح"
+            }
         } else {
             inlineStatusMessage = null
         }
@@ -3086,8 +3148,7 @@ class SecureKeyboardService : InputMethodService() {
 
     private fun loadTypefaceForStyle(style: KeyboardFontStyle): Typeface? {
         fontCache[style]?.let { return it }
-        val fromAssets = runCatching { Typeface.createFromAsset(assets, style.assetPath) }.getOrNull()
-        val fromRes = fromAssets ?: runCatching {
+        val fromRes = runCatching {
             val resId = when (style) {
                 KeyboardFontStyle.CAIRO -> R.font.cairo
                 KeyboardFontStyle.IBM_ARABIC -> R.font.ibm_plex_sans_arabic
@@ -3575,15 +3636,11 @@ class SecureKeyboardService : InputMethodService() {
 
     private fun loadPieceBitmap(fileName: String): android.graphics.Bitmap? {
         if (fileName.isBlank()) return null
-        pieceBitmapCache[fileName]?.takeIf { !it.isRecycled }?.let { return it }
+        pieceBitmapCache.get(fileName)?.takeIf { !it.isRecycled }?.let { return it }
         val file = PerKeyStyleRepository.keyImageFile(applicationContext, fileName)
         if (!file.exists()) return null
         val bmp = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull() ?: return null
-        if (pieceBitmapCache.size > 48) {
-            pieceBitmapCache.values.forEach { runCatching { it.recycle() } }
-            pieceBitmapCache.clear()
-        }
-        pieceBitmapCache[fileName] = bmp
+        pieceBitmapCache.put(fileName, bmp)
         return bmp
     }
 
@@ -3974,7 +4031,7 @@ class SecureKeyboardService : InputMethodService() {
 
         val effShapeId = piece?.shapeId.orEmpty()
         val effFinishId = piece?.materialId.orEmpty()
-        val effOpacity = if ((piece?.opacityPercent ?: -1) >= 0) piece!!.opacityPercent else pro.keyOpacityPercent
+        val effOpacity = piece?.opacityPercent?.takeIf { it >= 0 } ?: pro.keyOpacityPercent
         val effImageFile = piece?.bgImageFile.orEmpty()
 
         val isSculpted3D = KeyShapeStyle.fromId(effShapeId.ifBlank { settings.keyShapeId }) == KeyShapeStyle.SCULPTED_CUBE_3D

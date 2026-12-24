@@ -551,7 +551,7 @@ fun SecurityGateBottomSheet(
                                 value = backupPassInput,
                                 onValueChange = { backupPassInput = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                label = { Text("كلمة مرور تشفير/فك تشفير النسخة (6 أحرف+)") },
+                                label = { Text("كلمة مرور تشفير/فك تشفير النسخة (8 أحرف+)") },
                                 singleLine = true,
                                 visualTransformation = if (showBackupPass) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {

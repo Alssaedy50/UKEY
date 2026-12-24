@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.SystemClock
 import android.util.Base64
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -26,7 +27,8 @@ data class VaultLockState(
     val isDeviceUnlocked: Boolean = true,
     val hasPinConfigured: Boolean = false,
     val isVaultUnlocked: Boolean = false,
-    val isBiometricAvailable: Boolean = false
+    val isBiometricAvailable: Boolean = false,
+    val lockoutRemainingSeconds: Int = 0
 )
 
 /**
@@ -38,12 +40,22 @@ data class VaultLockState(
 object VaultLockManager {
 
     private const val PIN_FILE = "shield_vault_pin_verifier_v1.enc"
+    private const val LOCKOUT_FILE = "shield_vault_pin_lockout_v1.enc"
     private const val PIN_ITERATIONS = 100_000
     private const val PIN_KEY_BITS = 256
+    private const val MAX_FREE_ATTEMPTS = 5
 
     private val lock = Any()
     private val secureRandom = SecureRandom()
     private var screenOffRegistered = false
+    @Volatile
+    private var cachedFailedAttempts: Int = 0
+    @Volatile
+    private var cachedLockoutUntilElapsedMs: Long = 0L
+    @Volatile
+    private var cachedLockoutUntilWallMs: Long = 0L
+    @Volatile
+    private var lockoutLoaded: Boolean = false
 
     private val _state = MutableStateFlow(VaultLockState())
     val state: StateFlow<VaultLockState> = _state.asStateFlow()
@@ -81,11 +93,13 @@ object VaultLockManager {
         val bioAvailable = deviceUnlocked && canUseBiometrics(context)
         val currentlyUnlocked = if (deviceUnlocked) _state.value.isVaultUnlocked else false
 
+        val remSec = if (deviceUnlocked) getRemainingLockoutSeconds(context) else 0
         _state.value = VaultLockState(
             isDeviceUnlocked = deviceUnlocked,
             hasPinConfigured = hasPin,
             isVaultUnlocked = currentlyUnlocked,
-            isBiometricAvailable = bioAvailable
+            isBiometricAvailable = bioAvailable,
+            lockoutRemainingSeconds = remSec
         )
     }
 
@@ -127,17 +141,99 @@ object VaultLockManager {
         }
     }
 
+    fun getRemainingLockoutSeconds(context: Context): Int {
+        if (!KeystoreCryptoBox.isDeviceUnlocked(context)) return 0
+        ensureLockoutLoaded(context)
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val nowWall = System.currentTimeMillis()
+        val remElapsed = if (cachedLockoutUntilElapsedMs > 0L && nowElapsed <= cachedLockoutUntilElapsedMs) {
+            cachedLockoutUntilElapsedMs - nowElapsed
+        } else {
+            0L
+        }
+        val remWall = if (cachedLockoutUntilWallMs > 0L && nowWall < cachedLockoutUntilWallMs) {
+            cachedLockoutUntilWallMs - nowWall
+        } else {
+            0L
+        }
+        // نستخدم الحد الأكبر لمنع التحايل بتغيير ساعة الجهاز مع دعم ما بعد إعادة التشغيل
+        val remMs = maxOf(remElapsed, remWall).coerceAtMost(300_000L)
+        return ((remMs + 999L) / 1000L).toInt().coerceAtLeast(0)
+    }
+
+    private fun ensureLockoutLoaded(context: Context) {
+        if (lockoutLoaded) return
+        synchronized(lock) {
+            if (lockoutLoaded) return
+            val raw = KeystoreCryptoBox.readEncryptedText(context, LOCKOUT_FILE)
+            if (raw != null) {
+                runCatching {
+                    val obj = JSONObject(raw)
+                    cachedFailedAttempts = obj.optInt("attempts", 0).coerceAtLeast(0)
+                    cachedLockoutUntilElapsedMs = obj.optLong("untilElapsed", 0L).coerceAtLeast(0L)
+                    cachedLockoutUntilWallMs = obj.optLong("untilWall", 0L).coerceAtLeast(0L)
+                    // في حال أعيد تشغيل الجهاز (elapsedRealtime أصغر من وقت التسجيل) نعتمد وقت النظام فقط
+                    val recordedElapsed = obj.optLong("recordedElapsed", 0L)
+                    if (recordedElapsed > SystemClock.elapsedRealtime()) {
+                        cachedLockoutUntilElapsedMs = 0L
+                    }
+                }
+            }
+            lockoutLoaded = true
+        }
+    }
+
+    private fun persistLockoutState(context: Context) {
+        val payload = JSONObject().apply {
+            put("attempts", cachedFailedAttempts)
+            put("untilElapsed", cachedLockoutUntilElapsedMs)
+            put("untilWall", cachedLockoutUntilWallMs)
+            put("recordedElapsed", SystemClock.elapsedRealtime())
+        }.toString()
+        KeystoreCryptoBox.writeEncryptedText(context, LOCKOUT_FILE, payload)
+    }
+
+    private fun recordFailedAttempt(context: Context) {
+        synchronized(lock) {
+            ensureLockoutLoaded(context)
+            cachedFailedAttempts += 1
+            val durationMs = when {
+                cachedFailedAttempts < MAX_FREE_ATTEMPTS -> 0L
+                cachedFailedAttempts <= 6 -> 30_000L
+                cachedFailedAttempts <= 8 -> 120_000L
+                else -> 300_000L
+            }
+            if (durationMs > 0L) {
+                cachedLockoutUntilElapsedMs = SystemClock.elapsedRealtime() + durationMs
+                cachedLockoutUntilWallMs = System.currentTimeMillis() + durationMs
+            }
+            persistLockoutState(context)
+            val remSec = ((durationMs + 999L) / 1000L).toInt()
+            _state.value = _state.value.copy(lockoutRemainingSeconds = remSec)
+        }
+    }
+
+    private fun clearLockoutState(context: Context) {
+        synchronized(lock) {
+            cachedFailedAttempts = 0
+            cachedLockoutUntilElapsedMs = 0L
+            cachedLockoutUntilWallMs = 0L
+            lockoutLoaded = true
+            persistLockoutState(context)
+            _state.value = _state.value.copy(lockoutRemainingSeconds = 0)
+        }
+    }
+
     fun verifyPinAndUnlock(context: Context, pinChars: CharArray): Boolean {
-        if (!KeystoreCryptoBox.isDeviceUnlocked(context)) {
-            Arrays.fill(pinChars, '\u0000')
-            return false
-        }
-        val raw = KeystoreCryptoBox.readEncryptedText(context, PIN_FILE)
-        if (raw == null) {
-            Arrays.fill(pinChars, '\u0000')
-            return false
-        }
-        return try {
+        try {
+            if (!KeystoreCryptoBox.isDeviceUnlocked(context)) {
+                return false
+            }
+            if (getRemainingLockoutSeconds(context) > 0) {
+                _state.value = _state.value.copy(lockoutRemainingSeconds = getRemainingLockoutSeconds(context))
+                return false
+            }
+            val raw = KeystoreCryptoBox.readEncryptedText(context, PIN_FILE) ?: return false
             val obj = JSONObject(raw)
             val salt = Base64.decode(obj.getString("salt"), Base64.NO_WRAP)
             val expectedHash = Base64.decode(obj.getString("hash"), Base64.NO_WRAP)
@@ -147,12 +243,16 @@ object VaultLockManager {
             Arrays.fill(expectedHash, 0.toByte())
             Arrays.fill(actualHash, 0.toByte())
             if (matches) {
+                clearLockoutState(context)
                 markUnlocked(context)
+            } else {
+                recordFailedAttempt(context)
             }
-            matches
+            return matches
         } catch (_: Exception) {
+            return false
+        } finally {
             Arrays.fill(pinChars, '\u0000')
-            false
         }
     }
 
@@ -210,11 +310,13 @@ object VaultLockManager {
 
     fun markUnlocked(context: Context) {
         if (!KeystoreCryptoBox.isDeviceUnlocked(context)) return
+        clearLockoutState(context)
         _state.value = _state.value.copy(
             isDeviceUnlocked = true,
             hasPinConfigured = KeystoreCryptoBox.readEncryptedText(context, PIN_FILE) != null,
             isVaultUnlocked = true,
-            isBiometricAvailable = canUseBiometrics(context)
+            isBiometricAvailable = canUseBiometrics(context),
+            lockoutRemainingSeconds = 0
         )
         PasswordVaultRepository.loadIfUnlocked(context)
         PrivateClipboardRepository.loadEncryptedIfUnlocked(context)
