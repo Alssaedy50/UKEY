@@ -330,37 +330,38 @@ object PerKeyStyleRepository {
         return true
     }
 
+    private fun toJsonObject(next: StudioProState): JSONObject = JSONObject().apply {
+        put("keyOpacityPercent", next.keyOpacityPercent.coerceIn(0, 100))
+        put("customKeyBgHex", next.customKeyBgHex)
+        put("customActionKeyBgHex", next.customActionKeyBgHex)
+        put("customEnterKeyBgHex", next.customEnterKeyBgHex)
+        put("customKeyTextHex", next.customKeyTextHex)
+        put("pastelMultiColorMode", next.pastelMultiColorMode)
+        val mapObj = JSONObject()
+        next.perKey.forEach { (k, v) ->
+            mapObj.put(
+                k,
+                JSONObject().apply {
+                    put("shapeId", v.shapeId)
+                    put("materialId", v.materialId)
+                    put("widthScale", v.widthScale.toDouble())
+                    put("heightScale", v.heightScale.toDouble())
+                    put("offsetXDp", v.offsetXDp.toDouble())
+                    put("offsetYDp", v.offsetYDp.toDouble())
+                    put("bgHex", v.bgHex)
+                    put("textHex", v.textHex)
+                    put("opacityPercent", v.opacityPercent)
+                    put("bgImageFile", v.bgImageFile)
+                }
+            )
+        }
+        put("perKey", mapObj)
+    }
+
     private fun persistLocked(context: Context, next: StudioProState) {
         _state.value = next
         runCatching {
-            val root = JSONObject().apply {
-                put("keyOpacityPercent", next.keyOpacityPercent.coerceIn(0, 100))
-                put("customKeyBgHex", next.customKeyBgHex)
-                put("customActionKeyBgHex", next.customActionKeyBgHex)
-                put("customEnterKeyBgHex", next.customEnterKeyBgHex)
-                put("customKeyTextHex", next.customKeyTextHex)
-                put("pastelMultiColorMode", next.pastelMultiColorMode)
-                val mapObj = JSONObject()
-                next.perKey.forEach { (k, v) ->
-                    mapObj.put(
-                        k,
-                        JSONObject().apply {
-                            put("shapeId", v.shapeId)
-                            put("materialId", v.materialId)
-                            put("widthScale", v.widthScale.toDouble())
-                            put("heightScale", v.heightScale.toDouble())
-                            put("offsetXDp", v.offsetXDp.toDouble())
-                            put("offsetYDp", v.offsetYDp.toDouble())
-                            put("bgHex", v.bgHex)
-                            put("textHex", v.textHex)
-                            put("opacityPercent", v.opacityPercent)
-                            put("bgImageFile", v.bgImageFile)
-                        }
-                    )
-                }
-                put("perKey", mapObj)
-            }
-            storeFile(context).writeText(root.toString(), Charsets.UTF_8)
+            storeFile(context).writeText(toJsonObject(next).toString(), Charsets.UTF_8)
         }
     }
 
@@ -403,7 +404,7 @@ object PerKeyStyleRepository {
         synchronized(lock) {
             ensureLoaded(context)
             val s = _state.value
-            val obj = JSONObject(serializeJson(s))
+            val obj = toJsonObject(s)
             val imgMap = JSONObject()
             s.perKey.forEach { (k, v) ->
                 if (v.bgImageFile.isNotBlank()) {
