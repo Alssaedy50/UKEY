@@ -41,6 +41,9 @@ data class KeyboardSettings(
     val clearSystemClipboardAfterEncryptedSave: Boolean = false,
     val soundEnabled: Boolean = false,
     val soundStyleId: String = "mechanical",
+    val soundVolumePercent: Int = 75,
+    val respectSystemSilentMode: Boolean = true,
+    val soundPitchProfile: String = "balanced",
     val keyShapeId: String = "classic",
     val medicalPackEnabled: Boolean = false,
     val suggestionsEnabled: Boolean = true,
@@ -107,6 +110,9 @@ class KeyboardPreferencesRepository(context: Context) {
         val CLEAR_SYS_CLIP_AFTER_ENC_SAVE = booleanPreferencesKey("clear_sys_clip_after_enc_save")
         val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
         val SOUND_STYLE_ID = stringPreferencesKey("sound_style_id")
+        val SOUND_VOLUME_PERCENT = intPreferencesKey("sound_volume_percent")
+        val RESPECT_SYSTEM_SILENT_MODE = booleanPreferencesKey("respect_system_silent_mode")
+        val SOUND_PITCH_PROFILE = stringPreferencesKey("sound_pitch_profile")
         val KEY_SHAPE_ID = stringPreferencesKey("key_shape_id")
         val MEDICAL_PACK_ENABLED = booleanPreferencesKey("medical_pack_enabled")
         val SUGGESTIONS_ENABLED = booleanPreferencesKey("suggestions_enabled")
@@ -150,6 +156,9 @@ class KeyboardPreferencesRepository(context: Context) {
             clearSystemClipboardAfterEncryptedSave = prefs[Keys.CLEAR_SYS_CLIP_AFTER_ENC_SAVE] ?: false,
             soundEnabled = prefs[Keys.SOUND_ENABLED] ?: false,
             soundStyleId = prefs[Keys.SOUND_STYLE_ID] ?: "mechanical",
+            soundVolumePercent = (prefs[Keys.SOUND_VOLUME_PERCENT] ?: 75).coerceIn(15, 100),
+            respectSystemSilentMode = prefs[Keys.RESPECT_SYSTEM_SILENT_MODE] ?: true,
+            soundPitchProfile = prefs[Keys.SOUND_PITCH_PROFILE] ?: "balanced",
             keyShapeId = prefs[Keys.KEY_SHAPE_ID] ?: "classic",
             medicalPackEnabled = prefs[Keys.MEDICAL_PACK_ENABLED] ?: false,
             suggestionsEnabled = prefs[Keys.SUGGESTIONS_ENABLED] ?: true,
@@ -224,6 +233,19 @@ class KeyboardPreferencesRepository(context: Context) {
 
     suspend fun updateSoundStyle(soundStyleId: String) {
         safeContext.deviceProtectedSettingsStore.edit { it[Keys.SOUND_STYLE_ID] = soundStyleId }
+    }
+
+    suspend fun updateSoundVolumePercent(percent: Int) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.SOUND_VOLUME_PERCENT] = percent.coerceIn(15, 100) }
+    }
+
+    suspend fun updateRespectSystemSilentMode(enabled: Boolean) {
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.RESPECT_SYSTEM_SILENT_MODE] = enabled }
+    }
+
+    suspend fun updateSoundPitchProfile(profile: String) {
+        val clean = if (profile in setOf("deep", "balanced", "crisp")) profile else "balanced"
+        safeContext.deviceProtectedSettingsStore.edit { it[Keys.SOUND_PITCH_PROFILE] = clean }
     }
 
     suspend fun updateKeyShape(keyShapeId: String) {
@@ -395,6 +417,9 @@ class KeyboardPreferencesRepository(context: Context) {
             put("clearSystemClipboardAfterEncryptedSave", s.clearSystemClipboardAfterEncryptedSave)
             put("soundEnabled", s.soundEnabled)
             put("soundStyleId", s.soundStyleId)
+            put("soundVolumePercent", s.soundVolumePercent)
+            put("respectSystemSilentMode", s.respectSystemSilentMode)
+            put("soundPitchProfile", s.soundPitchProfile)
             put("keyShapeId", s.keyShapeId)
             put("medicalPackEnabled", s.medicalPackEnabled)
             put("suggestionsEnabled", s.suggestionsEnabled)
@@ -444,6 +469,9 @@ class KeyboardPreferencesRepository(context: Context) {
             }
             if (obj.has("soundEnabled")) prefs[Keys.SOUND_ENABLED] = obj.optBoolean("soundEnabled", false)
             if (obj.has("soundStyleId")) prefs[Keys.SOUND_STYLE_ID] = obj.optString("soundStyleId", "mechanical")
+            if (obj.has("soundVolumePercent")) prefs[Keys.SOUND_VOLUME_PERCENT] = obj.optInt("soundVolumePercent", 75).coerceIn(15, 100)
+            if (obj.has("respectSystemSilentMode")) prefs[Keys.RESPECT_SYSTEM_SILENT_MODE] = obj.optBoolean("respectSystemSilentMode", true)
+            if (obj.has("soundPitchProfile")) prefs[Keys.SOUND_PITCH_PROFILE] = obj.optString("soundPitchProfile", "balanced")
             if (obj.has("keyShapeId")) prefs[Keys.KEY_SHAPE_ID] = obj.optString("keyShapeId", "classic")
             if (obj.has("medicalPackEnabled")) prefs[Keys.MEDICAL_PACK_ENABLED] = obj.optBoolean("medicalPackEnabled", false)
             if (obj.has("suggestionsEnabled")) prefs[Keys.SUGGESTIONS_ENABLED] = obj.optBoolean("suggestionsEnabled", true)

@@ -11,30 +11,120 @@ import com.example.keyboard.KeySoundStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
 /**
- * متحكم الصوت المستقل لكيبورد نُون:
- * يدير حزم الصوت المحلية (SoundPool) مع التوزيع المكاني والتفاعل مع سرعة الكتابة
- * ووضع التمويه الصوتي الأمني، بنقرة فورية واحدة فقط عند الضغط.
+ * متحكم الصوت المستقل لكيبورد نُون (الجيل المحدّث):
+ * يدير 6 قنوات متزامنة في SoundPool بدون قصّ قسري لذيول الصوت،
+ * آمن تماماً للخيوط (ConcurrentHashMap)، يحترم وضع الصامت والاهتزاز،
+ * ويدعم مستوى صوت مخصص وطابع النبرة (عميق / متوازن / حاد) بنقرة فورية واحدة فقط عند الضغط.
  */
 class KeyboardAudioController(
     private val context: Context,
     private val scope: CoroutineScope
 ) {
+    data class PlaybackParams(
+        val shouldPlay: Boolean,
+        val leftVolume: Float,
+        val rightVolume: Float,
+        val pitch: Float
+    )
+
+    companion object {
+        fun pitchProfileMultiplier(profile: String): Float = when (profile) {
+            "deep" -> 0.88f
+            "crisp" -> 1.14f
+            else -> 1.00f
+        }
+
+        fun computePlaybackParams(
+            action: KeyAction,
+            hasDedicatedSpecialSample: Boolean,
+            volumePercent: Int,
+            pitchProfile: String,
+            dtMs: Long,
+            isRepeat: Boolean,
+            masked: Boolean,
+            xRatio: Float,
+            ringerMode: Int,
+            respectSilentMode: Boolean,
+            pitchJitter: Float = 1.0f,
+            volJitter: Float = 1.0f
+        ): PlaybackParams {
+            if (respectSilentMode &&
+                (ringerMode == AudioManager.RINGER_MODE_SILENT || ringerMode == AudioManager.RINGER_MODE_VIBRATE)
+            ) {
+                return PlaybackParams(false, 0f, 0f, 1f)
+            }
+
+            val userScale = (volumePercent.coerceIn(15, 100) / 100f)
+            if (masked) {
+                val v = (0.36f * userScale).coerceIn(0.08f, 0.45f)
+                return PlaybackParams(true, v, v, 1.0f)
+            }
+
+            // تخفيف ذكي عند تراكب النقرات السريعة لمنع التشبّع على سماعات الهاتف
+            val (velVol, velPitchOffset) = when {
+                isRepeat -> 0.64f to 0.00f
+                dtMs < 85L -> 0.68f to 0.025f
+                dtMs < 180L -> 0.84f to 0.01f
+                else -> 1.00f to 0.00f
+            }
+
+            // تشكيل صوت متناغم للمسافة والحذف والإدخال بنفس خامة الحزمة إذا لم تتوفر ملفات منفصلة
+            val (actionPitch, actionVol) = if (hasDedicatedSpecialSample) {
+                when (action) {
+                    KeyAction.SPACE -> 1.00f to 1.06f
+                    KeyAction.BACKSPACE -> 1.00f to 1.02f
+                    KeyAction.ENTER -> 1.00f to 1.05f
+                    else -> 1.00f to 1.00f
+                }
+            } else {
+                when (action) {
+                    KeyAction.SPACE -> 0.84f to 1.06f
+                    KeyAction.BACKSPACE -> 0.90f to 0.96f
+                    KeyAction.ENTER -> 1.08f to 1.04f
+                    else -> 1.00f to 1.00f
+                }
+            }
+
+            val pan = (xRatio.coerceIn(0f, 1f) - 0.5f) * 0.50f
+            val leftGain = (1f - pan).coerceIn(0.70f, 1.12f)
+            val rightGain = (1f + pan).coerceIn(0.70f, 1.12f)
+
+            val baseVol = (0.78f * userScale * velVol * actionVol * volJitter).coerceIn(0.10f, 0.96f)
+            val profilePitch = pitchProfileMultiplier(pitchProfile)
+            val finalPitch = ((actionPitch + velPitchOffset) * profilePitch * pitchJitter).coerceIn(0.65f, 1.50f)
+
+            return PlaybackParams(
+                shouldPlay = true,
+                leftVolume = (baseVol * leftGain).coerceAtMost(1f),
+                rightVolume = (baseVol * rightGain).coerceAtMost(1f),
+                pitch = finalPitch
+            )
+        }
+    }
+
     private val audioManager: AudioManager? =
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+    @Volatile
     private var soundPool: SoundPool? = null
-    private val customSoundIds = HashMap<String, Int>()
-    private val packSpaceSoundIds = HashMap<String, Int>()
-    private val packBackspaceSoundIds = HashMap<String, Int>()
-    private val packEnterSoundIds = HashMap<String, Int>()
-    private val loadedSoundIds = HashSet<Int>()
+
+    private val customSoundIds = ConcurrentHashMap<String, Int>()
+    private val packSpaceSoundIds = ConcurrentHashMap<String, Int>()
+    private val packBackspaceSoundIds = ConcurrentHashMap<String, Int>()
+    private val packEnterSoundIds = ConcurrentHashMap<String, Int>()
+    private val loadedSoundIds: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+
+    @Volatile
     private var activeLoadedSoundStyleId: String? = null
-    private var soundSpaceId: Int = 0
-    private var soundBackspaceId: Int = 0
-    private var soundEnterId: Int = 0
-    private var lastSoundStreamId: Int = 0
+
+    @Volatile
+    private var lastMaskedStreamId: Int = 0
+
+    @Volatile
     private var lastKeySoundTimeMs: Long = 0L
 
     fun init(initialStyleId: String) {
@@ -44,21 +134,14 @@ class KeyboardAudioController(
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         val sp = SoundPool.Builder()
-            .setMaxStreams(4)
+            .setMaxStreams(6)
             .setAudioAttributes(attrs)
             .build()
         sp.setOnLoadCompleteListener { _, sampleId, status ->
             if (status == 0) loadedSoundIds.add(sampleId)
         }
         soundPool = sp
-        scope.launch(Dispatchers.IO) {
-            runCatching {
-                soundSpaceId = sp.load(context, R.raw.click_key_space, 1)
-                soundBackspaceId = sp.load(context, R.raw.click_key_backspace, 1)
-                soundEnterId = sp.load(context, R.raw.click_key_enter, 1)
-            }
-            ensureSoundPackLoaded(initialStyleId)
-        }
+        ensureSoundPackLoaded(initialStyleId)
     }
 
     private fun resolveSoundPackResources(styleId: String): IntArray = when (styleId) {
@@ -85,25 +168,43 @@ class KeyboardAudioController(
         else -> intArrayOf(R.raw.click_mechanical)
     }
 
-    fun ensureSoundPackLoaded(styleId: String) {
+    fun ensureSoundPackLoaded(styleId: String, onReady: (() -> Unit)? = null) {
         val sp = soundPool ?: return
-        if (activeLoadedSoundStyleId == styleId && customSoundIds.containsKey(styleId)) return
+        val existingSid = customSoundIds[styleId]
+        if (existingSid != null && existingSid in loadedSoundIds) {
+            activeLoadedSoundStyleId = styleId
+            onReady?.invoke()
+            return
+        }
         val prevId = activeLoadedSoundStyleId
         activeLoadedSoundStyleId = styleId
         scope.launch(Dispatchers.IO) {
             runCatching {
-                if (prevId != null && prevId != styleId) {
-                    customSoundIds.remove(prevId)?.let { loadedSoundIds.remove(it); sp.unload(it) }
-                    packSpaceSoundIds.remove(prevId)?.let { loadedSoundIds.remove(it); sp.unload(it) }
-                    packBackspaceSoundIds.remove(prevId)?.let { loadedSoundIds.remove(it); sp.unload(it) }
-                    packEnterSoundIds.remove(prevId)?.let { loadedSoundIds.remove(it); sp.unload(it) }
+                // إبقاء آخر 3 حزم محمّلة لتبديل فوري سلس في الاستوديو وتفريغ الأقدم
+                if (customSoundIds.size >= 4 && prevId != null && prevId != styleId) {
+                    val victim = customSoundIds.keys.firstOrNull { it != styleId && it != prevId }
+                    if (victim != null) {
+                        customSoundIds.remove(victim)?.let { loadedSoundIds.remove(it); sp.unload(it) }
+                        packSpaceSoundIds.remove(victim)?.let { loadedSoundIds.remove(it); sp.unload(it) }
+                        packBackspaceSoundIds.remove(victim)?.let { loadedSoundIds.remove(it); sp.unload(it) }
+                        packEnterSoundIds.remove(victim)?.let { loadedSoundIds.remove(it); sp.unload(it) }
+                    }
                 }
                 val resIds = resolveSoundPackResources(styleId)
-                customSoundIds[styleId] = sp.load(context, resIds[0], 1)
+                val mainId = sp.load(context, resIds[0], 1)
+                customSoundIds[styleId] = mainId
                 if (resIds.size >= 4) {
                     packSpaceSoundIds[styleId] = sp.load(context, resIds[1], 1)
                     packBackspaceSoundIds[styleId] = sp.load(context, resIds[2], 1)
                     packEnterSoundIds[styleId] = sp.load(context, resIds[3], 1)
+                }
+                if (onReady != null) {
+                    var waited = 0
+                    while (mainId !in loadedSoundIds && waited < 400) {
+                        Thread.sleep(20)
+                        waited += 20
+                    }
+                    if (mainId in loadedSoundIds) onReady.invoke()
                 }
             }
         }
@@ -114,71 +215,63 @@ class KeyboardAudioController(
         soundStyleId: String,
         soundEnabled: Boolean,
         masked: Boolean,
-        xRatio: Float = 0.5f
+        xRatio: Float = 0.5f,
+        volumePercent: Int = 75,
+        pitchProfile: String = "balanced",
+        respectSilentMode: Boolean = true,
+        isRepeat: Boolean = false
     ) {
         if (!soundEnabled) return
+        val ringerMode = audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
         val baseSid = customSoundIds[soundStyleId]
-        val specialSid = if (!masked) {
+        val dedicatedSpecialSid = if (!masked) {
             when (action) {
                 KeyAction.SPACE -> packSpaceSoundIds[soundStyleId]?.takeIf { it != 0 && it in loadedSoundIds }
-                    ?: soundSpaceId.takeIf { it != 0 && it in loadedSoundIds }
                 KeyAction.BACKSPACE -> packBackspaceSoundIds[soundStyleId]?.takeIf { it != 0 && it in loadedSoundIds }
-                    ?: soundBackspaceId.takeIf { it != 0 && it in loadedSoundIds }
                 KeyAction.ENTER -> packEnterSoundIds[soundStyleId]?.takeIf { it != 0 && it in loadedSoundIds }
-                    ?: soundEnterId.takeIf { it != 0 && it in loadedSoundIds }
                 else -> null
             }
         } else null
-        val sid = specialSid ?: baseSid
+
+        val now = SystemClock.elapsedRealtime()
+        val dtMs = if (lastKeySoundTimeMs > 0L) (now - lastKeySoundTimeMs).coerceAtLeast(0L) else 500L
+        lastKeySoundTimeMs = now
+
+        val params = computePlaybackParams(
+            action = action,
+            hasDedicatedSpecialSample = dedicatedSpecialSid != null,
+            volumePercent = volumePercent,
+            pitchProfile = pitchProfile,
+            dtMs = dtMs,
+            isRepeat = isRepeat,
+            masked = masked,
+            xRatio = xRatio,
+            ringerMode = ringerMode,
+            respectSilentMode = respectSilentMode,
+            pitchJitter = 0.97f + Random.nextFloat() * 0.06f,
+            volJitter = 0.95f + Random.nextFloat() * 0.10f
+        )
+        if (!params.shouldPlay) return
+
+        val sid = dedicatedSpecialSid ?: baseSid
         val sp = soundPool
         if (sp != null && sid != null && sid in loadedSoundIds) {
             if (masked) {
-                if (lastSoundStreamId != 0) runCatching { sp.stop(lastSoundStreamId) }
-                lastSoundStreamId = runCatching { sp.play(sid, 0.30f, 0.30f, 1, 0, 1.0f) }.getOrDefault(0)
+                if (lastMaskedStreamId != 0) runCatching { sp.stop(lastMaskedStreamId) }
+                lastMaskedStreamId = runCatching {
+                    sp.play(sid, params.leftVolume, params.rightVolume, 1, 0, params.pitch)
+                }.getOrDefault(0)
                 return
             }
-
-            val now = SystemClock.elapsedRealtime()
-            val dtMs = if (lastKeySoundTimeMs > 0L) (now - lastKeySoundTimeMs).coerceAtLeast(0L) else 500L
-            lastKeySoundTimeMs = now
-
-            val (velVol, velPitchOffset) = when {
-                dtMs < 110L -> 0.72f to 0.03f
-                dtMs < 220L -> 0.86f to 0.01f
-                else -> 1.00f to 0.00f
+            // تشغيل متعدد القنوات بدون قصّ قسري لذيول الصوت لمنع الطقطقة الرقمية
+            runCatching {
+                sp.play(sid, params.leftVolume, params.rightVolume, 1, 0, params.pitch)
             }
-
-            val (actionPitch, actionVol) = if (specialSid != null) {
-                when (action) {
-                    KeyAction.SPACE -> 1.00f to 1.12f
-                    KeyAction.BACKSPACE -> 1.00f to 1.06f
-                    KeyAction.ENTER -> 1.00f to 1.10f
-                    else -> 1.00f to 1.00f
-                }
-            } else {
-                when (action) {
-                    KeyAction.SPACE -> 0.86f to 1.08f
-                    KeyAction.BACKSPACE -> 0.90f to 0.96f
-                    KeyAction.ENTER -> 1.08f to 1.06f
-                    else -> 1.00f to 1.00f
-                }
-            }
-
-            val pitchJitter = 0.965f + Random.nextFloat() * 0.07f
-            val volJitter = 0.95f + Random.nextFloat() * 0.10f
-
-            val pan = (xRatio.coerceIn(0f, 1f) - 0.5f) * 0.56f
-            val leftGain = (1f - pan).coerceIn(0.65f, 1.15f)
-            val rightGain = (1f + pan).coerceIn(0.65f, 1.15f)
-
-            val baseVol = (0.56f * velVol * actionVol * volJitter).coerceIn(0.18f, 0.85f)
-            val finalPitch = ((actionPitch + velPitchOffset) * pitchJitter).coerceIn(0.70f, 1.45f)
-            if (lastSoundStreamId != 0) runCatching { sp.stop(lastSoundStreamId) }
-            lastSoundStreamId = runCatching {
-                sp.play(sid, (baseVol * leftGain).coerceAtMost(1f), (baseVol * rightGain).coerceAtMost(1f), 1, 0, finalPitch)
-            }.getOrDefault(0)
             return
         }
+
+        // إذا لم تكن الحزمة جاهزة بعد نبدأ تحميلها فوراً دون حجب
+        ensureSoundPackLoaded(soundStyleId)
         val effect = when {
             masked -> AudioManager.FX_KEYPRESS_STANDARD
             action == KeyAction.SPACE -> AudioManager.FX_KEYPRESS_SPACEBAR
@@ -198,6 +291,6 @@ class KeyboardAudioController(
         packEnterSoundIds.clear()
         loadedSoundIds.clear()
         activeLoadedSoundStyleId = null
-        lastSoundStreamId = 0
+        lastMaskedStreamId = 0
     }
 }

@@ -4,6 +4,9 @@ import com.example.data.NoonThemePackCodec
 import com.example.updater.GitHubUpdateManager
 import com.example.keyboard.KeyShapeStyle
 import com.example.keyboard.KeyStyleRenderer
+import android.media.AudioManager
+import com.example.ime.KeyboardAudioController
+import com.example.keyboard.KeyAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -46,5 +49,63 @@ class Phase3AuditUnitTests {
         val (classicTop, classicEnd) = KeyStyleRenderer.resolveCornerHintMarginsDp(KeyShapeStyle.CLASSIC, -1)
         assertTrue(circleEnd > classicEnd)
         assertTrue(circleTop >= classicTop)
+    }
+
+    @Test
+    fun audioController_playbackParams_respectSilentVolumeAndPitch() {
+        val silent = KeyboardAudioController.computePlaybackParams(
+            action = KeyAction.CHAR,
+            hasDedicatedSpecialSample = false,
+            volumePercent = 80,
+            pitchProfile = "balanced",
+            dtMs = 250L,
+            isRepeat = false,
+            masked = false,
+            xRatio = 0.5f,
+            ringerMode = AudioManager.RINGER_MODE_SILENT,
+            respectSilentMode = true
+        )
+        assertFalse(silent.shouldPlay)
+
+        val deep = KeyboardAudioController.computePlaybackParams(
+            action = KeyAction.CHAR,
+            hasDedicatedSpecialSample = false,
+            volumePercent = 100,
+            pitchProfile = "deep",
+            dtMs = 300L,
+            isRepeat = false,
+            masked = false,
+            xRatio = 0.5f,
+            ringerMode = AudioManager.RINGER_MODE_NORMAL,
+            respectSilentMode = true
+        )
+        val crisp = KeyboardAudioController.computePlaybackParams(
+            action = KeyAction.CHAR,
+            hasDedicatedSpecialSample = false,
+            volumePercent = 100,
+            pitchProfile = "crisp",
+            dtMs = 300L,
+            isRepeat = false,
+            masked = false,
+            xRatio = 0.5f,
+            ringerMode = AudioManager.RINGER_MODE_NORMAL,
+            respectSilentMode = true
+        )
+        assertTrue(deep.shouldPlay && crisp.shouldPlay)
+        assertTrue(crisp.pitch > deep.pitch)
+
+        val fastBurst = KeyboardAudioController.computePlaybackParams(
+            action = KeyAction.CHAR,
+            hasDedicatedSpecialSample = false,
+            volumePercent = 100,
+            pitchProfile = "balanced",
+            dtMs = 45L,
+            isRepeat = false,
+            masked = false,
+            xRatio = 0.5f,
+            ringerMode = AudioManager.RINGER_MODE_NORMAL,
+            respectSilentMode = true
+        )
+        assertTrue(fastBurst.leftVolume < deep.leftVolume)
     }
 }

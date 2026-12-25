@@ -433,7 +433,10 @@ fun LiveStudioKeyboardPreview(
                                                 soundStyleId = settings.soundStyleId,
                                                 soundEnabled = settings.soundEnabled,
                                                 masked = false,
-                                                xRatio = xRatio
+                                                xRatio = xRatio,
+                                                volumePercent = settings.soundVolumePercent,
+                                                pitchProfile = settings.soundPitchProfile,
+                                                respectSilentMode = false
                                             )
                                             if (settings.hapticFeedback) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

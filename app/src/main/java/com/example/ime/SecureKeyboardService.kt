@@ -4164,14 +4164,19 @@ class SecureKeyboardService : InputMethodService() {
 
     private fun playKeyClickSound(
         action: KeyAction,
-        xRatio: Float = 0.5f
+        xRatio: Float = 0.5f,
+        isRepeat: Boolean = false
     ) {
         audioController?.playKeyClickSound(
             action = action,
             soundStyleId = settings.soundStyleId,
             soundEnabled = settings.soundEnabled,
             masked = isAcousticMaskedContext(),
-            xRatio = xRatio
+            xRatio = xRatio,
+            volumePercent = settings.soundVolumePercent,
+            pitchProfile = settings.soundPitchProfile,
+            respectSilentMode = settings.respectSystemSilentMode,
+            isRepeat = isRepeat
         )
     }
 

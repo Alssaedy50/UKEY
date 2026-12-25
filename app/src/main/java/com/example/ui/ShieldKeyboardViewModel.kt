@@ -818,6 +818,18 @@ class ShieldKeyboardViewModel(application: Application) : AndroidViewModel(appli
         }
     }
 
+    fun updateSoundVolumePercent(percent: Int) {
+        viewModelScope.launch { prefsRepo.updateSoundVolumePercent(percent) }
+    }
+
+    fun updateRespectSystemSilentMode(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.updateRespectSystemSilentMode(enabled) }
+    }
+
+    fun updateSoundPitchProfile(profile: String) {
+        viewModelScope.launch { prefsRepo.updateSoundPitchProfile(profile) }
+    }
+
     fun updateKeyShape(shapeId: String) {
         viewModelScope.launch { prefsRepo.updateKeyShape(shapeId) }
     }

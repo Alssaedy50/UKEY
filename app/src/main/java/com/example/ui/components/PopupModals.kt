@@ -73,6 +73,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.DisposableEffect
+import com.example.ime.KeyboardAudioController
+import com.example.keyboard.KeyAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -774,6 +777,9 @@ fun ThemesPopupSheet(
     onOpenMyThemes: () -> Unit = {},
     onSoundChange: (Boolean) -> Unit = {},
     onSoundStyleChange: (String) -> Unit = {},
+    onSoundVolumeChange: (Int) -> Unit = {},
+    onSoundPitchProfileChange: (String) -> Unit = {},
+    onRespectSystemSilentModeChange: (Boolean) -> Unit = {},
     onHapticChange: (Boolean) -> Unit = {},
     onResetDesign: () -> Unit,
     onTestKeyboardNow: () -> Unit = {},
@@ -1250,9 +1256,46 @@ fun ThemesPopupSheet(
                                     )
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                     SettingsPickerRow(
-                                        title = "حزمة الصوت",
+                                        title = "حزمة الصوت (استماع فوري)",
                                         valueText = KeySoundStyle.fromId(settings.soundStyleId).labelAr,
                                         onClick = { openPicker = "studio_sound_pack" }
+                                    )
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    DesignSliderRow(
+                                        title = "مستوى صوت النقر",
+                                        valueLabel = "${settings.soundVolumePercent}%",
+                                        value = settings.soundVolumePercent.coerceIn(15, 100).toFloat(),
+                                        range = 15f..100f,
+                                        onValueChange = { onSoundVolumeChange(it.roundToInt()) }
+                                    )
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "طابع النبرة",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            listOf("deep" to "عميق", "balanced" to "متوازن", "crisp" to "حاد").forEach { (pid, plbl) ->
+                                                FilterChip(
+                                                    selected = settings.soundPitchProfile == pid,
+                                                    onClick = { onSoundPitchProfileChange(pid) },
+                                                    label = { Text(plbl, fontSize = 11.5.sp) }
+                                                )
+                                            }
+                                        }
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                    SettingSwitchRow(
+                                        title = "احترام وضع الصامت والاهتزاز",
+                                        checked = settings.respectSystemSilentMode,
+                                        onCheckedChange = onRespectSystemSilentModeChange
                                     )
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                                     SettingSwitchRow(
@@ -1269,6 +1312,9 @@ fun ThemesPopupSheet(
                                         onGyroLightingChange(false)
                                         onGhostKeysChange(false)
                                         onSoundChange(true)
+                                        onSoundVolumeChange(75)
+                                        onSoundPitchProfileChange("balanced")
+                                        onRespectSystemSilentModeChange(true)
                                         onHapticChange(true)
                                         Toast.makeText(bgCtx, "تمت إعادة ضبط الإضاءة والصوت", Toast.LENGTH_SHORT).show()
                                     },
@@ -1436,16 +1482,77 @@ fun ThemesPopupSheet(
             }
         }
 
-        "studio_sound_pack" -> SelectionPopupDialog(title = "حزمة صوت النقر (${KeySoundStyle.entries.size})", onDismiss = { openPicker = null }) {
-            KeySoundStyle.entries.forEach { st ->
-                PopupOptionTile(
-                    label = st.labelAr,
-                    selected = settings.soundStyleId == st.id,
-                    onClick = {
-                        onSoundStyleChange(st.id)
-                        openPicker = null
-                    }
+        "studio_sound_pack" -> SelectionPopupDialog(title = "حزم الصوت (${KeySoundStyle.entries.size} • انقر للاستماع)", onDismiss = { openPicker = null }) {
+            val auditionAudio = remember(bgCtx) { KeyboardAudioController(bgCtx.applicationContext, bgScope) }
+            DisposableEffect(auditionAudio) {
+                auditionAudio.init(settings.soundStyleId)
+                onDispose { auditionAudio.release() }
+            }
+            val categories = listOf(
+                "كلاسيكي وميكانيكي" to listOf(
+                    KeySoundStyle.SAMSUNG,
+                    KeySoundStyle.MECHANICAL,
+                    KeySoundStyle.LUBED_THOCK,
+                    KeySoundStyle.TYPEWRITER
+                ),
+                "طبيعي وتراثي" to listOf(
+                    KeySoundStyle.WATER,
+                    KeySoundStyle.WOOD,
+                    KeySoundStyle.TASBIH,
+                    KeySoundStyle.REED_PEN,
+                    KeySoundStyle.STONE_CHISEL,
+                    KeySoundStyle.OUD_PEARL
+                ),
+                "علمي ومستقبلي" to listOf(
+                    KeySoundStyle.MEDICAL,
+                    KeySoundStyle.FEMTO_LASER,
+                    KeySoundStyle.BIO_NANO_VALVE,
+                    KeySoundStyle.CRYO_MRI,
+                    KeySoundStyle.BIOSENSOR_TELEMETRY,
+                    KeySoundStyle.ULTRASOUND_GEL,
+                    KeySoundStyle.OBSIDIAN_PULSE,
+                    KeySoundStyle.LIQUID_QUARTZ,
+                    KeySoundStyle.ALABASTER_BASALT,
+                    KeySoundStyle.VELVET_PLASMA
                 )
+            )
+            categories.forEach { (catTitle, styles) ->
+                Text(
+                    text = catTitle,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                )
+                styles.forEach { st ->
+                    PopupOptionTile(
+                        label = st.labelAr,
+                        selected = settings.soundStyleId == st.id,
+                        onClick = {
+                            onSoundStyleChange(st.id)
+                            auditionAudio.ensureSoundPackLoaded(st.id) {
+                                auditionAudio.playKeyClickSound(
+                                    action = KeyAction.CHAR,
+                                    soundStyleId = st.id,
+                                    soundEnabled = true,
+                                    masked = false,
+                                    xRatio = 0.5f,
+                                    volumePercent = settings.soundVolumePercent,
+                                    pitchProfile = settings.soundPitchProfile,
+                                    respectSilentMode = false
+                                )
+                            }
+                        }
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Button(
+                onClick = { openPicker = null },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("اعتماد وإغلاق")
             }
         }
 

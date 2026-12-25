@@ -685,6 +685,9 @@ fun ShieldKeyboardMainScreen(
                         onOpenMyThemes = { showMyThemesDialog = true },
                         onSoundChange = { viewModel.updateSoundEnabled(it) },
                         onSoundStyleChange = { viewModel.updateSoundStyle(it) },
+                        onSoundVolumeChange = { viewModel.updateSoundVolumePercent(it) },
+                        onSoundPitchProfileChange = { viewModel.updateSoundPitchProfile(it) },
+                        onRespectSystemSilentModeChange = { viewModel.updateRespectSystemSilentMode(it) },
                         onHapticChange = { viewModel.updateHapticFeedback(it) },
                         onResetDesign = {
                             PerKeyStyleRepository.resetAllGlobalAndPieces(rootCtx)
