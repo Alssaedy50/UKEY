@@ -5,6 +5,7 @@ import com.example.updater.GitHubUpdateManager
 import com.example.keyboard.KeyShapeStyle
 import com.example.keyboard.KeyStyleRenderer
 import android.media.AudioManager
+import com.example.ime.InputModeAndCursorHelper
 import com.example.ime.KeyboardAudioController
 import com.example.keyboard.KeyAction
 import org.junit.Assert.assertEquals
@@ -107,5 +108,50 @@ class Phase3AuditUnitTests {
             respectSilentMode = true
         )
         assertTrue(fastBurst.leftVolume < deep.leftVolume)
+    }
+
+    @Test
+    fun inputModeAndCursorHelper_coversAllThreeBugs() {
+        // 1. Numeric hint detection
+        assertTrue(InputModeAndCursorHelper.isNumericHintField("nm", null))
+        assertTrue(InputModeAndCursorHelper.isNumericHintField(null, "أدخل رمز التحقق OTP"))
+        assertTrue(InputModeAndCursorHelper.isNumericHintField(null, "رقم الهاتف"))
+        assertFalse(InputModeAndCursorHelper.isNumericHintField(null, "اكتب رسالتك هنا"))
+
+        // 2. Punctuation-safe suggestion prefix extraction
+        val ctx1 = InputModeAndCursorHelper.extractSuggestionContext("السلام (عليك")
+        assertEquals("عليك", ctx1.prefix)
+        assertEquals("السلام", ctx1.prevWord)
+        val ctx2 = InputModeAndCursorHelper.extractSuggestionContext("مرحبا، ")
+        assertEquals("", ctx2.prefix)
+        assertEquals("مرحبا", ctx2.prevWord)
+
+        // 3. RTL and LTR cursor navigation
+        val rtlRight = InputModeAndCursorHelper.computeTargetCursorIndex(
+            currentSelStart = 5,
+            visualSteps = 1,
+            beforeCursor = "مرحبا",
+            afterCursor = " بك",
+            defaultRtl = true
+        )
+        assertEquals(4, rtlRight)
+
+        val ltrRight = InputModeAndCursorHelper.computeTargetCursorIndex(
+            currentSelStart = 5,
+            visualSteps = 2,
+            beforeCursor = "hello",
+            afterCursor = " world",
+            defaultRtl = false
+        )
+        assertEquals(7, ltrRight)
+
+        val unknownPos = InputModeAndCursorHelper.computeTargetCursorIndex(
+            currentSelStart = -1,
+            visualSteps = 1,
+            beforeCursor = "abc",
+            afterCursor = "",
+            defaultRtl = false
+        )
+        assertNull(unknownPos)
     }
 }

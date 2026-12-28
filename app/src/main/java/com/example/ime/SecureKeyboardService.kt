@@ -142,6 +142,8 @@ class SecureKeyboardService : InputMethodService() {
     private var currentLanguage: KeyboardLanguage = KeyboardLanguage.ARABIC
     private var currentLayer: KeyboardLayer = KeyboardLayer.LETTERS
     private var inputFieldMode: InputFieldMode = InputFieldMode.TEXT
+    private var lastSelStart: Int = -1
+    private var lastSelEnd: Int = -1
     private var isNumericPassword: Boolean = false
     private var currentImeAction: ImeActionType = ImeActionType.ENTER
     private var isShifted: Boolean = false
@@ -494,20 +496,31 @@ class SecureKeyboardService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        lastSelStart = attribute?.initialSelStart ?: -1
+        lastSelEnd = attribute?.initialSelEnd ?: -1
         val prevMode = inputFieldMode
         val prevPin = isNumericPassword
+        val prevAction = currentImeAction
         val newMode = detectInputFieldMode(attribute)
-        if (restarting && (newMode != prevMode || isNumericPassword != prevPin)) {
-            inputFieldMode = newMode
-            currentImeAction = ImeActionType.fromEditorInfo(attribute)
-            if (newMode == InputFieldMode.NUMBER || newMode == InputFieldMode.PHONE || (newMode == InputFieldMode.PASSWORD && isNumericPassword)) {
-                currentLayer = KeyboardLayer.NUMPAD
-            } else if (currentLayer == KeyboardLayer.NUMPAD) {
-                currentLayer = KeyboardLayer.LETTERS
-            }
-            if (isInputViewShown) {
-                rebuildKeyboardUi()
-            }
+        val newAction = ImeActionType.fromEditorInfo(attribute)
+        val wantsNumpad = newMode == InputFieldMode.NUMBER ||
+            newMode == InputFieldMode.PHONE ||
+            (newMode == InputFieldMode.PASSWORD && isNumericPassword)
+        val needsLayerSwitch = (wantsNumpad && currentLayer != KeyboardLayer.NUMPAD) ||
+            (!wantsNumpad && currentLayer == KeyboardLayer.NUMPAD)
+
+        inputFieldMode = newMode
+        currentImeAction = newAction
+        if (wantsNumpad) {
+            currentLayer = KeyboardLayer.NUMPAD
+        } else if (currentLayer == KeyboardLayer.NUMPAD) {
+            currentLayer = KeyboardLayer.LETTERS
+        }
+        if (newMode == InputFieldMode.EMAIL || newMode == InputFieldMode.URI) {
+            currentLanguage = KeyboardLanguage.ENGLISH
+        }
+        if (isInputViewShown && (newMode != prevMode || isNumericPassword != prevPin || newAction != prevAction || needsLayerSwitch)) {
+            rebuildKeyboardUi()
         }
     }
 
@@ -525,6 +538,8 @@ class SecureKeyboardService : InputMethodService() {
             }
         }
 
+        lastSelStart = info?.initialSelStart ?: -1
+        lastSelEnd = info?.initialSelEnd ?: -1
         inputFieldMode = detectInputFieldMode(info)
         currentImeAction = ImeActionType.fromEditorInfo(info)
         isShifted = false
@@ -598,6 +613,11 @@ class SecureKeyboardService : InputMethodService() {
         candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        lastSelStart = newSelStart
+        lastSelEnd = newSelEnd
+        if (newSelStart == newSelEnd && (newSelStart != oldSelStart || newSelEnd != oldSelEnd) && panelMode == PanelMode.NONE) {
+            updateSuggestionStrip()
+        }
         if (!settings.translatorEnabled || panelMode != PanelMode.NONE || inputFieldMode == InputFieldMode.PASSWORD) {
             if (selectedTextTranslation != null) {
                 selectedTextTranslation = null
@@ -750,7 +770,11 @@ class SecureKeyboardService : InputMethodService() {
                 InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> InputFieldMode.EMAIL
 
                 InputType.TYPE_TEXT_VARIATION_URI -> InputFieldMode.URI
-                else -> InputFieldMode.TEXT
+                else -> if (InputModeAndCursorHelper.isNumericHintField(info.privateImeOptions, info.hintText)) {
+                    InputFieldMode.NUMBER
+                } else {
+                    InputFieldMode.TEXT
+                }
             }
 
             else -> InputFieldMode.TEXT
@@ -3968,6 +3992,7 @@ class SecureKeyboardService : InputMethodService() {
                 longPressTriggered = true
                 spaceCursorMode = true
                 spaceLastCursorX = spaceDownX
+                labelView?.text = "◄ تحريك المؤشر ►"
                 performKeyHaptic(touchCell)
             } else if (!suppressPopups && spec.popupVariants.isNotEmpty()) {
                 longPressTriggered = true
@@ -4029,7 +4054,7 @@ class SecureKeyboardService : InputMethodService() {
                     if (!suppressPopups && settings.keyPopupPreview && spec.action == KeyAction.CHAR) {
                         showKeyPreview(keyCap, spec.label)
                     }
-                    mainHandler.postDelayed(longPressRunnable, 320L)
+                    mainHandler.postDelayed(longPressRunnable, if (spec.action == KeyAction.SPACE) 220L else 320L)
                     true
                 }
 
@@ -4044,8 +4069,7 @@ class SecureKeyboardService : InputMethodService() {
                                 inlineCursorPos = (inlineCursorPos - steps).coerceIn(0, inlineInputBuffer.length)
                                 activeInlineEditorView?.let { renderInlineEditorText(it, inlineInputBuffer, inlineCursorPos, "اكتب لتعديل النص...") }
                             } else {
-                                val keyCode = if (steps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-                                repeat(abs(steps)) { sendDownUpKeyEvents(keyCode) }
+                                moveCursorBySteps(steps)
                             }
                             spaceLastCursorX += steps * spaceCursorStepPx
                         }
@@ -4112,6 +4136,9 @@ class SecureKeyboardService : InputMethodService() {
                     } else if (!longPressTriggered && !spaceSwiped && !spaceCursorMode) {
                         handleKeyPress(spec, playSound = !downSoundPlayed)
                     }
+                    if (spaceCursorMode && spec.action == KeyAction.SPACE) {
+                        labelView?.text = spec.label
+                    }
                     downSoundPlayed = false
                     spaceSwiped = false
                     spaceCursorMode = false
@@ -4121,6 +4148,9 @@ class SecureKeyboardService : InputMethodService() {
                 MotionEvent.ACTION_CANCEL -> {
                     mainHandler.removeCallbacks(longPressRunnable)
                     mainHandler.removeCallbacks(repeatBackspaceRunnable)
+                    if (spaceCursorMode && spec.action == KeyAction.SPACE) {
+                        labelView?.text = spec.label
+                    }
                     isRepeatingBackspace = false
                     spaceSwiped = false
                     spaceCursorMode = false
@@ -4196,54 +4226,50 @@ class SecureKeyboardService : InputMethodService() {
             if (needsToolbarRefresh) buildToolbar()
             return
         }
-        val before = if (panelMode == PanelMode.TRANSLATOR) {
-            inlineInputBuffer.toString().takeLast(44)
-        } else {
-            currentInputConnection?.getTextBeforeCursor(44, 0)?.toString().orEmpty()
-        }
-        val mathVal = if (panelMode == PanelMode.NONE) {
-            OfflineSuggestionEngine.evaluateInlineMath(before)
-        } else null
-        if (mathVal != inlineMathResult) {
-            inlineMathResult = mathVal
-            buildToolbar()
-        }
-        if (mathVal != null) return
 
         val allow = settings.suggestionsEnabled &&
             (panelMode == PanelMode.NONE || panelMode == PanelMode.TRANSLATOR) &&
             inputFieldMode == InputFieldMode.TEXT &&
             (currentLanguage != KeyboardLanguage.ARABIC || arabicStyleMode == ArabicStyleMode.NORMAL)
-        if (!allow) {
-            if (currentSuggestions.isNotEmpty()) {
-                currentSuggestions = emptyList()
-                currentSuggestionPrefix = ""
+
+        suggestionJob = serviceScope.launch {
+            // مهلة قصيرة تسمح للتطبيق المستضيف بإتمام commitText قبل قراءة النص عبر IPC
+            delay(22L)
+            val before = if (panelMode == PanelMode.TRANSLATOR) {
+                inlineInputBuffer.toString().takeLast(44)
+            } else {
+                runCatching { currentInputConnection?.getTextBeforeCursor(44, 0)?.toString().orEmpty() }.getOrDefault("")
+            }
+            val mathVal = if (panelMode == PanelMode.NONE) {
+                OfflineSuggestionEngine.evaluateInlineMath(before)
+            } else null
+            if (mathVal != inlineMathResult) {
+                inlineMathResult = mathVal
                 buildToolbar()
             }
-            return
-        }
-        showToolbarOverride = false
-        suggestionJob = serviceScope.launch {
-            delay(18L)
-            val computed = withContext(Dispatchers.Default) {
-                val endsWithSpace = before.isEmpty() || before.last().isWhitespace()
-                val words = before.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-                val prefix = if (endsWithSpace) "" else words.lastOrNull().orEmpty()
-                val prevWord = if (endsWithSpace) words.lastOrNull() else if (words.size >= 2) words[words.size - 2] else null
-                val prevWord2 = if (endsWithSpace) {
-                    if (words.size >= 2) words[words.size - 2] else null
-                } else {
-                    if (words.size >= 3) words[words.size - 3] else null
+            if (mathVal != null) return@launch
+
+            if (!allow) {
+                if (currentSuggestions.isNotEmpty()) {
+                    currentSuggestions = emptyList()
+                    currentSuggestionPrefix = ""
+                    buildToolbar()
                 }
+                return@launch
+            }
+
+            showToolbarOverride = false
+            val computed = withContext(Dispatchers.Default) {
+                val ctx = InputModeAndCursorHelper.extractSuggestionContext(before)
                 val list = OfflineSuggestionEngine.suggest(
                     context = applicationContext,
-                    prefix = prefix,
-                    previousWord = prevWord,
-                    previousWord2 = prevWord2,
+                    prefix = ctx.prefix,
+                    previousWord = ctx.prevWord,
+                    previousWord2 = ctx.prevWord2,
                     limit = 5,
                     arabicLayoutId = settings.arabicLayoutId
                 )
-                prefix to list
+                ctx.prefix to list
             }
             if (computed.second != currentSuggestions || computed.first != currentSuggestionPrefix) {
                 currentSuggestionPrefix = computed.first
@@ -4251,6 +4277,38 @@ class SecureKeyboardService : InputMethodService() {
                 buildToolbar()
             }
         }
+    }
+
+    private fun moveCursorBySteps(visualSteps: Int) {
+        if (visualSteps == 0) return
+        val ic = currentInputConnection
+        if (ic != null) {
+            val before = runCatching { ic.getTextBeforeCursor(64, 0)?.toString().orEmpty() }.getOrDefault("")
+            val after = runCatching { ic.getTextAfterCursor(64, 0)?.toString().orEmpty() }.getOrDefault("")
+            val currentPos = if (lastSelStart >= 0) {
+                lastSelStart
+            } else {
+                val ext = runCatching { ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) }.getOrNull()
+                ext?.selectionStart?.takeIf { it >= 0 } ?: -1
+            }
+            val target = InputModeAndCursorHelper.computeTargetCursorIndex(
+                currentSelStart = currentPos,
+                visualSteps = visualSteps,
+                beforeCursor = before,
+                afterCursor = after,
+                defaultRtl = currentLanguage == KeyboardLanguage.ARABIC
+            )
+            if (target != null) {
+                val ok = runCatching { ic.setSelection(target, target) }.getOrDefault(false)
+                if (ok) {
+                    lastSelStart = target
+                    lastSelEnd = target
+                    return
+                }
+            }
+        }
+        val keyCode = if (visualSteps > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+        repeat(abs(visualSteps)) { sendDownUpKeyEvents(keyCode) }
     }
 
     private fun handleKeyPress(spec: KeySpec, playSound: Boolean = true) {
@@ -4350,6 +4408,10 @@ class SecureKeyboardService : InputMethodService() {
     }
 
     private fun commitCharacter(text: String) {
+        if (recentTranslation != null && panelMode == PanelMode.NONE) {
+            recentTranslation = null
+            recentClipTimestampMs = 0L
+        }
         when {
             isWaitingForInlinePin() -> {
                 inlinePinBuffer.append(text)
