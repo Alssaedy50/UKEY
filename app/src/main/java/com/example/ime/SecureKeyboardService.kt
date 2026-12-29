@@ -4410,7 +4410,6 @@ class SecureKeyboardService : InputMethodService() {
     private fun commitCharacter(text: String) {
         if (recentTranslation != null && panelMode == PanelMode.NONE) {
             recentTranslation = null
-            recentClipTimestampMs = 0L
         }
         when {
             isWaitingForInlinePin() -> {
