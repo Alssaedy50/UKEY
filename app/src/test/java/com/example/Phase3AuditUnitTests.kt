@@ -9,6 +9,7 @@ import com.example.ime.InputModeAndCursorHelper
 import com.example.ime.KeyboardAudioController
 import com.example.keyboard.KeyAction
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
