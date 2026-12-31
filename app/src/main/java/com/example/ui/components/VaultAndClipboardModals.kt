@@ -75,8 +75,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import com.example.crypto.LocalCryptoEngine
 import com.example.data.ClipboardClip
-import com.example.data.KeyboardPreferencesRepository
+import com.example.data.PrivateClipboardRepository
+import com.example.ime.KeyboardStabilityHelper
 import androidx.compose.ui.platform.LocalContext
+import com.example.data.KeyboardPreferencesRepository
 import androidx.compose.runtime.collectAsState
 import com.example.data.PasswordEntry
 import com.example.security.VaultLockState
@@ -705,9 +707,13 @@ fun PasswordVaultBottomSheet(
                                 modifier = Modifier.padding(vertical = 8.dp)
                             )
                         } else {
+                            val modalCtx = LocalContext.current
                             filteredLockedClips.forEach { clip ->
                                 Surface(
-                                    onClick = { onDirectInsert(clip.content, false) },
+                                    onClick = {
+                                        val full = PrivateClipboardRepository.resolveFullContent(modalCtx, clip)
+                                        onDirectInsert(full, false)
+                                    },
                                     shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
@@ -720,7 +726,11 @@ fun PasswordVaultBottomSheet(
                                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Text(
-                                            text = clip.content,
+                                            text = if (clip.isExternalBlob) {
+                                                "${clip.content}  (${KeyboardStabilityHelper.formatCharCountBadge(clip.fullLength)})"
+                                            } else {
+                                                clip.content
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             maxLines = 3,
                                             overflow = TextOverflow.Ellipsis,
@@ -729,7 +739,7 @@ fun PasswordVaultBottomSheet(
                                         IconButton(
                                             onClick = {
                                                 editingLockedClipId = clip.id
-                                                editingLockedClipText = clip.content
+                                                editingLockedClipText = PrivateClipboardRepository.resolveFullContent(modalCtx, clip)
                                             },
                                             modifier = Modifier.size(26.dp)
                                         ) {
@@ -897,9 +907,13 @@ fun PrivateClipboardBottomSheet(
                         modifier = Modifier.padding(vertical = 8.dp)
                     )
                 } else {
+                    val plainModalCtx = LocalContext.current
                     plainClips.forEach { clip ->
                         Surface(
-                            onClick = { onInsertClip(clip.content) },
+                            onClick = {
+                                val full = PrivateClipboardRepository.resolveFullContent(plainModalCtx, clip)
+                                onInsertClip(full)
+                            },
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                             border = BorderStroke(
@@ -916,7 +930,11 @@ fun PrivateClipboardBottomSheet(
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = clip.content,
+                                    text = if (clip.isExternalBlob) {
+                                        "${clip.content}  (${KeyboardStabilityHelper.formatCharCountBadge(clip.fullLength)})"
+                                    } else {
+                                        clip.content
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
@@ -925,7 +943,7 @@ fun PrivateClipboardBottomSheet(
                                 IconButton(
                                     onClick = {
                                         editingClipId = clip.id
-                                        editingClipText = clip.content
+                                        editingClipText = PrivateClipboardRepository.resolveFullContent(plainModalCtx, clip)
                                     },
                                     modifier = Modifier.size(26.dp)
                                 ) {

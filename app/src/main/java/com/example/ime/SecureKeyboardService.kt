@@ -112,6 +112,7 @@ import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -230,7 +231,12 @@ class SecureKeyboardService : InputMethodService() {
     private var leftMenuPopup: PopupWindow? = null
 
     private var clipboardManager: ClipboardManager? = null
-    private var recentCopiedText: String? = null
+    private var recentCopiedClip: ClipboardClip? = null
+    private var recentCopiedFallbackText: String? = null
+    private var clipboardCaptureJob: Job? = null
+    private var activePasteJob: Job? = null
+    private var activePasteProgressPercent: Int = -1
+    private var lastAppliedNavBottomPx: Int = 0
     private var recentTranslation: TranslationResult? = null
     private var selectedTextTranslation: TranslationResult? = null
     private var lastSelectedTextQuery: String = ""
@@ -249,7 +255,8 @@ class SecureKeyboardService : InputMethodService() {
     private var numpadArabicDigits: Boolean = false
     private val clipBannerTimeoutMs: Long = 60_000L
     private val clipExpiryRunnable = Runnable {
-        recentCopiedText = null
+        recentCopiedClip = null
+        recentCopiedFallbackText = null
         recentTranslation = null
         recentClipDismissed = true
         buildToolbar()
@@ -408,8 +415,7 @@ class SecureKeyboardService : InputMethodService() {
             setPadding(0, 0, 0, dp(6))
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            v.setPadding(0, 0, 0, dp(6) + navBottom)
+            applySafeBottomInset(v, insets)
             insets
         }
 
@@ -496,6 +502,7 @@ class SecureKeyboardService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        if (!restarting) cancelActivePaste()
         lastSelStart = attribute?.initialSelStart ?: -1
         lastSelEnd = attribute?.initialSelEnd ?: -1
         val prevMode = inputFieldMode
@@ -526,7 +533,20 @@ class SecureKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        studioProState = PerKeyStyleRepository.reload(applicationContext)
+        studioProState = PerKeyStyleRepository.state.value
+        rootContainer?.let { root ->
+            applySafeBottomInset(root, ViewCompat.getRootWindowInsets(root))
+            ViewCompat.requestApplyInsets(root)
+        }
+        serviceScope.launch(Dispatchers.IO) {
+            val freshPro = runCatching { PerKeyStyleRepository.reload(applicationContext) }.getOrNull()
+            if (freshPro != null && freshPro != studioProState) {
+                withContext(Dispatchers.Main) {
+                    studioProState = freshPro
+                    if (isKeyboardVisible) rebuildKeyboardUi()
+                }
+            }
+        }
         dismissPopups()
         VaultLockManager.refreshState(applicationContext)
         if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
@@ -627,7 +647,9 @@ class SecureKeyboardService : InputMethodService() {
             }
             return
         }
-        if (newSelStart != newSelEnd) {
+        if (newSelStart != newSelEnd &&
+            KeyboardStabilityHelper.shouldFetchSelectedTextForTranslation(newSelStart, newSelEnd)
+        ) {
             val sel = runCatching {
                 currentInputConnection?.getSelectedText(0)?.toString()?.trim().orEmpty()
             }.getOrDefault("")
@@ -652,8 +674,20 @@ class SecureKeyboardService : InputMethodService() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        rootContainer?.let { root ->
+            applySafeBottomInset(root, ViewCompat.getRootWindowInsets(root))
+            ViewCompat.requestApplyInsets(root)
+        }
+        if (isKeyboardVisible) {
+            rebuildKeyboardUi()
+        }
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        cancelActivePaste()
         isKeyboardVisible = false
         glowOverlayView?.clearRipples()
         updateTiltSensorRegistration(active = false)
@@ -679,6 +713,8 @@ class SecureKeyboardService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        cancelActivePaste()
+        clipboardCaptureJob?.cancel()
         super.onDestroy()
         isKeyboardVisible = false
         updateTiltSensorRegistration(active = false)
@@ -698,48 +734,163 @@ class SecureKeyboardService : InputMethodService() {
         serviceScope.cancel()
     }
 
+    private fun applySafeBottomInset(root: View, insets: WindowInsetsCompat?) {
+        val navBottom = insets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+        val gestureBottom = insets?.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures())?.bottom ?: 0
+        val resId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        val fallbackNavPx = if (resId > 0) runCatching { resources.getDimensionPixelSize(resId) }.getOrDefault(0) else 0
+        val hasVisibleNavBar = insets == null || insets.isVisible(WindowInsetsCompat.Type.navigationBars())
+        val safeNavBottom = KeyboardStabilityHelper.resolveSafeBottomNavInsetPx(
+            windowNavBottomPx = navBottom,
+            mandatoryGestureBottomPx = gestureBottom,
+            fallbackNavBarHeightPx = fallbackNavPx,
+            hasVisibleNavBar = hasVisibleNavBar
+        )
+        lastAppliedNavBottomPx = safeNavBottom
+        val targetBottomPad = dp(6) + safeNavBottom
+        if (root.paddingBottom != targetBottomPad) {
+            root.setPadding(0, 0, 0, targetBottomPad)
+        }
+    }
+
+    private fun cancelActivePaste(refreshUi: Boolean = false) {
+        activePasteJob?.cancel()
+        activePasteJob = null
+        val wasActive = activePasteProgressPercent >= 0
+        activePasteProgressPercent = -1
+        if (refreshUi && wasActive) {
+            buildToolbar()
+        }
+    }
+
+    /**
+     * لصق آمن ومتدفق للنصوص بأي طول (حتى ملايين الأحرف) بدون تعليق الكيبورد أو تجاوز حد Binder IPC.
+     */
+    private fun pasteClipSafely(clip: ClipboardClip) {
+        cancelActivePaste()
+        if (!clip.isExternalBlob && clip.content.length <= KeyboardStabilityHelper.DEFAULT_PASTE_CHUNK_SIZE) {
+            currentInputConnection?.commitText(clip.content, 1)
+            return
+        }
+        val targetIc = currentInputConnection ?: return
+        activePasteProgressPercent = 0
+        buildToolbar()
+        activePasteJob = serviceScope.launch(Dispatchers.IO) {
+            var lastReportedPct = 0
+            try {
+                PrivateClipboardRepository.streamContentChunks(
+                    context = applicationContext,
+                    clip = clip,
+                    chunkSize = KeyboardStabilityHelper.DEFAULT_PASTE_CHUNK_SIZE
+                ) { chunk, processed, total ->
+                    if (!isActive || !isKeyboardVisible) return@streamContentChunks false
+                    val committed = withContext(Dispatchers.Main) {
+                        val liveIc = currentInputConnection
+                        if (liveIc == null || liveIc !== targetIc || !isKeyboardVisible) {
+                            false
+                        } else {
+                            runCatching { liveIc.commitText(chunk, 1) }.getOrDefault(false)
+                        }
+                    }
+                    if (!committed) return@streamContentChunks false
+                    val pct = ((processed.toLong() * 100L) / total.coerceAtLeast(1)).toInt().coerceIn(1, 100)
+                    if (pct - lastReportedPct >= 8 || pct == 100) {
+                        lastReportedPct = pct
+                        withContext(Dispatchers.Main) {
+                            if (activePasteJob?.isActive == true) {
+                                activePasteProgressPercent = pct
+                                buildToolbar()
+                            }
+                        }
+                    }
+                    // استراحة قصيرة لإتاحة رسم الإطارات ومنع تجميد التطبيق المستقبِل
+                    kotlinx.coroutines.delay(14L)
+                    true
+                }
+            } finally {
+                withContext(Dispatchers.Main) {
+                    activePasteProgressPercent = -1
+                    activePasteJob = null
+                    if (isKeyboardVisible) buildToolbar()
+                }
+            }
+        }
+    }
+
+    private fun pasteRawTextSafely(text: String) {
+        if (text.isEmpty()) return
+        if (text.length <= KeyboardStabilityHelper.DEFAULT_PASTE_CHUNK_SIZE) {
+            currentInputConnection?.commitText(text, 1)
+            return
+        }
+        val tempClip = ClipboardClip(
+            id = "temp_${System.currentTimeMillis()}",
+            content = text,
+            isPinned = false,
+            isEncrypted = false,
+            createdAtMillis = System.currentTimeMillis(),
+            blobFile = null,
+            fullLength = text.length
+        )
+        pasteClipSafely(tempClip)
+    }
+
     private fun captureRecentClipboard(fromListener: Boolean) {
         if (inputFieldMode == InputFieldMode.PASSWORD) return
-        val clip = runCatching { clipboardManager?.primaryClip }.getOrNull() ?: return
-        if (clip.itemCount <= 0) return
-        val text = runCatching { clip.getItemAt(0).coerceToText(this)?.toString()?.trim() }.getOrNull()
-        if (text.isNullOrBlank()) return
-        val sig = "${text.length}:${text.hashCode()}"
-        if (sig == lastSeenClipSignature) return
-        lastSeenClipSignature = sig
-        // عند فتح الكيبورد أو إعادة تشغيله لا نعرض شريط الترجمة تلقائياً لنصوص منسوخة قديماً في حافظة النظام
-        if (!fromListener) {
-            val isFreshCopy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val ts = runCatching { clip.description?.timestamp ?: 0L }.getOrDefault(0L)
-                ts > 0L && (System.currentTimeMillis() - ts) in 0L..45_000L
+        val autoDelMins = settings.optionalClipboardAutoDeleteMinutes
+        val translatorOn = settings.translatorEnabled
+        clipboardCaptureJob?.cancel()
+        clipboardCaptureJob = serviceScope.launch(Dispatchers.IO) {
+            if (fromListener) kotlinx.coroutines.delay(60L)
+            val clip = runCatching { clipboardManager?.primaryClip }.getOrNull() ?: return@launch
+            if (clip.itemCount <= 0) return@launch
+            if (!fromListener) {
+                val isFreshCopy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val ts = runCatching { clip.description?.timestamp ?: 0L }.getOrDefault(0L)
+                    ts > 0L && (System.currentTimeMillis() - ts) in 0L..45_000L
+                } else {
+                    false
+                }
+                if (!isFreshCopy) return@launch
+            }
+            val text = runCatching { clip.getItemAt(0).coerceToText(applicationContext)?.toString()?.trim() }.getOrNull()
+            if (text.isNullOrBlank()) return@launch
+            val sig = "${text.length}:${text.take(64).hashCode()}:${text.takeLast(64).hashCode()}"
+            if (sig == lastSeenClipSignature) return@launch
+            lastSeenClipSignature = sig
+
+            val savedClip = if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
+                runCatching {
+                    PrivateClipboardRepository.savePlainClipAndReturn(applicationContext, text, autoDelMins)
+                }.getOrNull()
             } else {
-                false
+                null
             }
-            if (!isFreshCopy) return
-        }
-        recentCopiedText = text
-        recentTranslation = if (settings.translatorEnabled && text.length <= 160) {
-            OfflineTranslatorEngine.translate(applicationContext, text)
-        } else {
-            null
-        }
-        recentCopiedAtMs = System.currentTimeMillis()
-        recentClipDismissed = false
-        if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
-            serviceScope.launch(Dispatchers.IO) {
-                PrivateClipboardRepository.savePlainClip(applicationContext, text, settings.optionalClipboardAutoDeleteMinutes)
+            val translation = if (translatorOn && text.length <= 160) {
+                runCatching { OfflineTranslatorEngine.translate(applicationContext, text) }.getOrNull()
+            } else {
+                null
             }
-        }
-        mainHandler.removeCallbacks(clipExpiryRunnable)
-        mainHandler.postDelayed(clipExpiryRunnable, clipBannerTimeoutMs)
-        if (fromListener) {
-            mainHandler.post { buildToolbar() }
+
+            withContext(Dispatchers.Main) {
+                if (inputFieldMode == InputFieldMode.PASSWORD) return@withContext
+                recentCopiedClip = savedClip
+                recentCopiedFallbackText = if (savedClip == null && text.length <= 4096) text else null
+                recentTranslation = translation
+                recentCopiedAtMs = System.currentTimeMillis()
+                recentClipDismissed = false
+                mainHandler.removeCallbacks(clipExpiryRunnable)
+                mainHandler.postDelayed(clipExpiryRunnable, clipBannerTimeoutMs)
+                if (fromListener && isKeyboardVisible) {
+                    buildToolbar()
+                }
+            }
         }
     }
 
     private fun hasActiveRecentClip(): Boolean {
-        val text = recentCopiedText ?: return false
-        if (text.isBlank() || recentClipDismissed) return false
+        val hasClip = recentCopiedClip != null || !recentCopiedFallbackText.isNullOrBlank()
+        if (!hasClip || recentClipDismissed) return false
         if (inputFieldMode == InputFieldMode.PASSWORD) return false
         return (System.currentTimeMillis() - recentCopiedAtMs) < clipBannerTimeoutMs
     }
@@ -1013,6 +1164,26 @@ class SecureKeyboardService : InputMethodService() {
 
         toolbar.visibility = View.VISIBLE
 
+        // شريط تقدم اللصق المتدفق للنصوص الطويلة جداً مع زر إيقاف فوري
+        if (activePasteProgressPercent >= 0) {
+            val statusChip = createToolbarChip(
+                label = "⏳ جاري اللصق… ${activePasteProgressPercent}%",
+                highlighted = true
+            ) { }
+                .apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        setMargins(dp(4), dp(2), dp(4), dp(2))
+                    }
+                }
+            val stopBtn = createToolbarChip(label = "إيقاف ✕", highlighted = false) {
+                performKeyHaptic(it)
+                cancelActivePaste(refreshUi = true)
+            }
+            toolbar.addView(statusChip)
+            toolbar.addView(stopBtn)
+            return
+        }
+
         // وضع الترجمة الفورية الحصري عند نسخ كلمة: يُخفي بقية الأزرار مؤقتاً لعرض الكلمة وترجمتها كاملة بدون قصّ
         val activeTr = if (panelMode == PanelMode.NONE && settings.translatorEnabled) {
             selectedTextTranslation ?: if (hasActiveRecentClip()) recentTranslation else null
@@ -1044,7 +1215,8 @@ class SecureKeyboardService : InputMethodService() {
                     selectedTextTranslation = null
                     lastSelectedTextQuery = ""
                     recentClipDismissed = true
-                    recentCopiedText = null
+                    recentCopiedClip = null
+                    recentCopiedFallbackText = null
                     recentTranslation = null
                     mainHandler.removeCallbacks(clipExpiryRunnable)
                     buildToolbar()
@@ -1081,7 +1253,8 @@ class SecureKeyboardService : InputMethodService() {
                 selectedTextTranslation = null
                 lastSelectedTextQuery = ""
                 recentClipDismissed = true
-                recentCopiedText = null
+                recentCopiedClip = null
+                    recentCopiedFallbackText = null
                 recentTranslation = null
                 mainHandler.removeCallbacks(clipExpiryRunnable)
                 buildToolbar()
@@ -1090,7 +1263,8 @@ class SecureKeyboardService : InputMethodService() {
                 performKeyHaptic(it)
                 selectedTextTranslation = null
                 recentClipDismissed = true
-                recentCopiedText = null
+                recentCopiedClip = null
+                    recentCopiedFallbackText = null
                 recentTranslation = null
                 mainHandler.removeCallbacks(clipExpiryRunnable)
                 buildToolbar()
@@ -1327,26 +1501,40 @@ class SecureKeyboardService : InputMethodService() {
 
         // إذا كان هناك نص منسوخ حديثاً (غير مترجم) نعرض شريط اللصق بجانب أيقونة الحافظة الموحدة
         if (hasActiveRecentClip() && panelMode == PanelMode.NONE) {
-            val clipVal = recentCopiedText.orEmpty()
-            val preview = clipVal.replace("\\s+".toRegex(), " ").take(24) + if (clipVal.length > 24) "…" else ""
+            val activeClip = recentCopiedClip
+            val fallbackTxt = recentCopiedFallbackText.orEmpty()
+            val rawPreviewSource = activeClip?.content ?: fallbackTxt
+            val preview = KeyboardStabilityHelper.buildQuickPreview(rawPreviewSource, 24)
+            val badge = if (activeClip != null && activeClip.isExternalBlob) {
+                " (${KeyboardStabilityHelper.formatCharCountBadge(activeClip.fullLength)})"
+            } else ""
             toolbar.addView(
                 createIconToolbarChip(R.drawable.ic_kb_clipboard, null, false) {
                     performKeyHaptic(it)
                     clearTransientInlineState()
-                    if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
-                        PrivateClipboardRepository.refreshAll(applicationContext, settings.optionalClipboardAutoDeleteMinutes)
-                    }
+                    clipboardDisplayLimit = 25
                     panelMode = PanelMode.CLIPBOARD_PLAIN
                     rebuildKeyboardUi()
+                    if (KeystoreCryptoBox.isDeviceUnlocked(applicationContext)) {
+                        val autoDelMins = settings.optionalClipboardAutoDeleteMinutes
+                        serviceScope.launch(Dispatchers.IO) {
+                            runCatching { PrivateClipboardRepository.refreshAll(applicationContext, autoDelMins) }
+                        }
+                    }
                 }
             )
-            val pasteChip = createToolbarChip(label = preview, highlighted = true) {
+            val pasteChip = createToolbarChip(label = preview + badge, highlighted = true) {
                 performKeyHaptic(it)
-                currentInputConnection?.commitText(clipVal, 1)
                 recentClipDismissed = true
-                recentCopiedText = null
+                recentCopiedClip = null
+                recentCopiedFallbackText = null
                 recentTranslation = null
                 mainHandler.removeCallbacks(clipExpiryRunnable)
+                if (activeClip != null) {
+                    pasteClipSafely(activeClip)
+                } else {
+                    pasteRawTextSafely(fallbackTxt)
+                }
                 buildToolbar()
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -1355,7 +1543,8 @@ class SecureKeyboardService : InputMethodService() {
             }
             val dismissClipBtn = createToolbarChip("✕", highlighted = false) {
                 recentClipDismissed = true
-                recentCopiedText = null
+                recentCopiedClip = null
+                recentCopiedFallbackText = null
                 recentTranslation = null
                 mainHandler.removeCallbacks(clipExpiryRunnable)
                 buildToolbar()
@@ -1653,7 +1842,14 @@ class SecureKeyboardService : InputMethodService() {
         val numRowH = if (settings.showNumberRow) (baseH * 0.76f).toInt() + 3 else 0
         val bottomH = (baseH * 0.84f).toInt().coerceAtLeast(36) + 3
         val totalDp = numRowH + (baseH + 3) * 3 + bottomH
-        return dp(totalDp.coerceIn(220, 310))
+        val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val budget = KeyboardStabilityHelper.computeSafeKeyboardHeightBudgetPx(
+            screenHeightPx = resources.displayMetrics.heightPixels,
+            isLandscape = isLandscape,
+            navBottomPx = lastAppliedNavBottomPx
+        )
+        val maxPanelPx = (budget - dp(54)).coerceAtLeast(dp(180))
+        return dp(totalDp.coerceIn(220, 310)).coerceAtMost(maxPanelPx)
     }
 
     private fun buildInlinePanel() {
@@ -2142,25 +2338,33 @@ class SecureKeyboardService : InputMethodService() {
         })
         header.addView(makeCompactPill("✓ حفظ", highlighted = true) {
             val updated = inlineInputBuffer.toString().trim()
-            if (updated.isNotEmpty()) {
-                PrivateClipboardRepository.updateClipContent(
-                    applicationContext,
-                    editingClip.id,
-                    updated,
-                    isVaultClip
-                )
-                if (isVaultClip) {
-                    encryptedClips = PrivateClipboardRepository.encryptedClips.value
-                } else {
-                    plainClips = PrivateClipboardRepository.plainClips.value
-                }
-            }
+            val targetId = editingClip.id
             viewingClip = null
             viewingClipEncryptedTab = false
             inlineCursorPos = 0
             activeInlineEditorView = null
             zeroStringBuilder(inlineInputBuffer)
             rebuildKeyboardUi()
+            if (updated.isNotEmpty()) {
+                serviceScope.launch(Dispatchers.IO) {
+                    PrivateClipboardRepository.updateClipContent(
+                        applicationContext,
+                        targetId,
+                        updated,
+                        isVaultClip
+                    )
+                    withContext(Dispatchers.Main) {
+                        if (isVaultClip) {
+                            encryptedClips = PrivateClipboardRepository.encryptedClips.value
+                        } else {
+                            plainClips = PrivateClipboardRepository.plainClips.value
+                        }
+                        if (panelMode == PanelMode.CLIPBOARD_PLAIN || panelMode == PanelMode.PASSWORDS) {
+                            buildInlinePanel()
+                        }
+                    }
+                }
+            }
         })
         header.addView(makeMiniActionIcon("✕", highlighted = false, sizeDp = 22, textSp = 10f) {
             viewingClip = null
@@ -2378,20 +2582,22 @@ class SecureKeyboardService : InputMethodService() {
                 }
                 setOnClickListener {
                     performKeyHaptic(it)
-                    currentInputConnection?.commitText(clip.content, 1)
                     recentClipDismissed = true
-                    recentCopiedText = null
+                    recentCopiedClip = null
+                    recentCopiedFallbackText = null
                     recentTranslation = null
                     mainHandler.removeCallbacks(clipExpiryRunnable)
                     clearTransientInlineState()
                     rebuildKeyboardUi()
+                    pasteClipSafely(clip)
                 }
             }
 
-            val previewText = if (clip.content.length > 140) {
-                clip.content.substring(0, 140).replace('\n', ' ').trimEnd() + "…"
+            val basePreview = KeyboardStabilityHelper.buildQuickPreview(clip.content, 140)
+            val previewText = if (clip.isExternalBlob) {
+                "$basePreview  •  ${KeyboardStabilityHelper.formatCharCountBadge(clip.fullLength)}"
             } else {
-                clip.content.replace('\n', ' ')
+                basePreview
             }
             val textView = TextView(this).apply {
                 text = previewText
@@ -2428,12 +2634,17 @@ class SecureKeyboardService : InputMethodService() {
 
             actionsRow.addView(makeMiniActionIcon("✏️", highlighted = false) {
                 clipboardToastMsg = null
-                viewingClip = clip
-                viewingClipEncryptedTab = false
-                zeroStringBuilder(inlineInputBuffer)
-                inlineInputBuffer.append(clip.content)
-                inlineCursorPos = inlineInputBuffer.length
-                rebuildKeyboardUi()
+                serviceScope.launch(Dispatchers.IO) {
+                    val full = PrivateClipboardRepository.resolveFullContent(applicationContext, clip)
+                    withContext(Dispatchers.Main) {
+                        viewingClip = clip
+                        viewingClipEncryptedTab = false
+                        zeroStringBuilder(inlineInputBuffer)
+                        inlineInputBuffer.append(full)
+                        inlineCursorPos = inlineInputBuffer.length
+                        rebuildKeyboardUi()
+                    }
+                }
             })
             actionsRow.addView(makeMiniActionIcon("📌", highlighted = clip.isPinned) {
                 clipboardToastMsg = null
@@ -2685,8 +2896,14 @@ class SecureKeyboardService : InputMethodService() {
                 ).apply { bottomMargin = dp(3) }
             }
 
+            val encPreview = KeyboardStabilityHelper.buildQuickPreview(clip.content, 140)
+            val encLabel = if (clip.isExternalBlob) {
+                "🔒 $encPreview  •  ${KeyboardStabilityHelper.formatCharCountBadge(clip.fullLength)}"
+            } else {
+                "🔒 $encPreview"
+            }
             val textView = TextView(this).apply {
-                text = "🔒 ${clip.content}"
+                text = encLabel
                 setTextColor(activeTheme.keyTextArgb)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 typeface = resolveActiveTypeface()
@@ -2697,32 +2914,44 @@ class SecureKeyboardService : InputMethodService() {
                 }
                 setOnClickListener {
                     performKeyHaptic(it)
-                    currentInputConnection?.commitText(clip.content, 1)
                     clearTransientInlineState()
                     rebuildKeyboardUi()
+                    pasteClipSafely(clip)
                 }
             }
             card.addView(textView)
 
             card.addView(makeMiniActionIcon("✏️", highlighted = false) {
-                viewingClip = clip
-                viewingClipEncryptedTab = true
-                zeroStringBuilder(inlineInputBuffer)
-                inlineInputBuffer.append(clip.content)
-                inlineCursorPos = inlineInputBuffer.length
-                rebuildKeyboardUi()
+                serviceScope.launch(Dispatchers.IO) {
+                    val full = PrivateClipboardRepository.resolveFullContent(applicationContext, clip)
+                    withContext(Dispatchers.Main) {
+                        viewingClip = clip
+                        viewingClipEncryptedTab = true
+                        zeroStringBuilder(inlineInputBuffer)
+                        inlineInputBuffer.append(full)
+                        inlineCursorPos = inlineInputBuffer.length
+                        rebuildKeyboardUi()
+                    }
+                }
             })
             card.addView(makeMiniActionIcon("🔓", highlighted = false) {
-                if (PrivateClipboardRepository.moveClipBetweenTabs(applicationContext, clip.id, true)) {
-                    encryptedClips = PrivateClipboardRepository.encryptedClips.value
-                    plainClips = PrivateClipboardRepository.plainClips.value
+                serviceScope.launch(Dispatchers.IO) {
+                    PrivateClipboardRepository.moveClipBetweenTabs(applicationContext, clip.id, true)
+                    withContext(Dispatchers.Main) {
+                        encryptedClips = PrivateClipboardRepository.encryptedClips.value
+                        plainClips = PrivateClipboardRepository.plainClips.value
+                        if (panelMode == PanelMode.PASSWORDS) buildInlinePanel()
+                    }
                 }
-                buildInlinePanel()
             })
             card.addView(makeMiniActionIcon("🗑️", highlighted = false) {
-                PrivateClipboardRepository.deleteClip(applicationContext, clip.id, true)
-                encryptedClips = PrivateClipboardRepository.encryptedClips.value
-                buildInlinePanel()
+                serviceScope.launch(Dispatchers.IO) {
+                    PrivateClipboardRepository.deleteClip(applicationContext, clip.id, true)
+                    withContext(Dispatchers.Main) {
+                        encryptedClips = PrivateClipboardRepository.encryptedClips.value
+                        if (panelMode == PanelMode.PASSWORDS) buildInlinePanel()
+                    }
+                }
             })
             listCol.addView(card)
         }
@@ -3671,9 +3900,22 @@ class SecureKeyboardService : InputMethodService() {
         )
 
         val baseH = currentKeyHeightDp()
-        val keyHeightPx = dp(baseH + 4)
-        val numRowHeightPx = dp((baseH * 0.78f).toInt() + 3)
-        val bottomRowHeightPx = dp((baseH * 0.86f).toInt().coerceAtLeast(37) + 3)
+        val hasInlineAboveKeys = panelMode != PanelMode.NONE && (panelContainer?.visibility == View.VISIBLE)
+        val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val clamped = KeyboardStabilityHelper.computeClampedRowHeights(
+            baseKeyHeightDp = baseH,
+            showNumberRow = settings.showNumberRow && currentLayer != KeyboardLayer.NUMPAD,
+            isNumpad = currentLayer == KeyboardLayer.NUMPAD,
+            hasInlinePanelAboveKeys = hasInlineAboveKeys,
+            toolbarHeightPx = toolbarContainer?.height?.takeIf { it > 0 } ?: dp(44),
+            screenHeightPx = resources.displayMetrics.heightPixels,
+            density = resources.displayMetrics.density,
+            isLandscape = isLandscape,
+            navBottomPx = lastAppliedNavBottomPx
+        )
+        val keyHeightPx = clamped.keyHeightPx
+        val numRowHeightPx = clamped.numRowHeightPx
+        val bottomRowHeightPx = clamped.bottomRowHeightPx
 
         rows.forEachIndexed { rowIndex, row ->
             val isNumberRow = rowIndex == 0 && (
@@ -3717,7 +3959,7 @@ class SecureKeyboardService : InputMethodService() {
             row.forEach { keySpec ->
                 val centerRatio = ((accWeight + keySpec.weight * 0.5f) / totalWeight).coerceIn(0f, 1f)
                 accWeight += keySpec.weight
-                rowLayout.addView(createKeyButton(keySpec, isNumberRow, centerRatio, rowLayout))
+                rowLayout.addView(createKeyButton(keySpec, isNumberRow, centerRatio, rowLayout, isBottomRow))
             }
             if (isEnglishHomeRow) {
                 rowLayout.addView(View(this).apply {
@@ -3733,7 +3975,8 @@ class SecureKeyboardService : InputMethodService() {
         spec: KeySpec,
         isNumberRow: Boolean,
         keyXRatio: Float = 0.5f,
-        parentRow: View? = null
+        parentRow: View? = null,
+        isBottomRow: Boolean = false
     ): View {
         val suppressPopups = settings.stealthPrivacyMode ||
             inputFieldMode == InputFieldMode.PASSWORD ||
@@ -3850,7 +4093,8 @@ class SecureKeyboardService : InputMethodService() {
             if (piece != null) {
                 scaleY = piece.heightScale.coerceIn(0.75f, 1.25f)
                 translationX = piece.offsetXDp * resources.displayMetrics.density
-                translationY = piece.offsetYDp * resources.displayMetrics.density
+                val safeOffsetYDp = if (isBottomRow) piece.offsetYDp.coerceAtMost(0f) else piece.offsetYDp
+                translationY = safeOffsetYDp * resources.displayMetrics.density
             }
         }
         if (isSculpted3D) {

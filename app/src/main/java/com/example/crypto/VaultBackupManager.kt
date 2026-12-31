@@ -81,7 +81,7 @@ object VaultBackupManager {
             PrivateClipboardRepository.plainClips.value.forEach { c ->
                 plainArr.put(
                     JSONObject().apply {
-                        put("content", c.content)
+                        put("content", PrivateClipboardRepository.resolveFullContent(context, c))
                         put("isPinned", c.isPinned)
                     }
                 )
@@ -91,7 +91,7 @@ object VaultBackupManager {
             val encArr = JSONArray()
             if (lockState.isVaultUnlocked) {
                 PrivateClipboardRepository.encryptedClips.value.forEach { c ->
-                    encArr.put(c.content)
+                    encArr.put(PrivateClipboardRepository.resolveFullContent(context, c))
                 }
             }
             put("encryptedClips", encArr)
@@ -211,7 +211,9 @@ object VaultBackupManager {
             }
 
             PrivateClipboardRepository.refreshAll(context, 0)
-            val existingPlain = PrivateClipboardRepository.plainClips.value.map { it.content }.toHashSet()
+            val existingPlain = PrivateClipboardRepository.plainClips.value
+                .map { PrivateClipboardRepository.resolveFullContent(context, it) }
+                .toHashSet()
             var restoredClips = 0
             val plainArr = root.optJSONArray("plainClips") ?: JSONArray()
             for (i in 0 until plainArr.length()) {
@@ -223,19 +225,19 @@ object VaultBackupManager {
                 }
                 val shouldPin = (item as? JSONObject)?.optBoolean("isPinned", false) == true
                 if (txt.isNotEmpty() && txt !in existingPlain) {
-                    PrivateClipboardRepository.savePlainClip(context, txt)
+                    val savedClip = PrivateClipboardRepository.savePlainClipAndReturn(context, txt)
                     existingPlain.add(txt)
-                    if (shouldPin) {
-                        PrivateClipboardRepository.plainClips.value
-                            .firstOrNull { it.content == txt && !it.isPinned }
-                            ?.let { PrivateClipboardRepository.togglePin(context, it.id, encryptedTab = false) }
+                    if (shouldPin && savedClip != null && !savedClip.isPinned) {
+                        PrivateClipboardRepository.togglePin(context, savedClip.id, encryptedTab = false)
                     }
                     restoredClips++
                 }
             }
 
             if (lockState.isVaultUnlocked && encArr.length() > 0) {
-                val existingEnc = PrivateClipboardRepository.encryptedClips.value.map { it.content }.toHashSet()
+                val existingEnc = PrivateClipboardRepository.encryptedClips.value
+                    .map { PrivateClipboardRepository.resolveFullContent(context, it) }
+                    .toHashSet()
                 for (i in 0 until encArr.length()) {
                     val txt = encArr.optString(i, "").trim()
                     if (txt.isNotEmpty() && txt !in existingEnc) {
