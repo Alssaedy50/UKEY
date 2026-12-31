@@ -111,13 +111,14 @@ object PrivateClipboardRepository {
             val list = pruneOptionalExpiredLocked(context, migrated, optionalAutoDeleteMinutes).toMutableList()
             val existingIdx = list.indexOfFirst { clipMatchesHashOrContent(it, hash, clean) }
             if (existingIdx >= 0) {
-                val existing = list[existingIdx].let {
-                    if (it.contentHash.isBlank()) it.copy(contentHash = hash, fullLength = clean.length) else it
-                }
+                val nowMs = System.currentTimeMillis()
+                val existing = list[existingIdx].copy(
+                    createdAtMillis = nowMs,
+                    contentHash = hash,
+                    fullLength = clean.length
+                )
                 list[existingIdx] = existing
-                if (didMigrate || list.size != migrated.size) {
-                    writePlainLocked(context, list)
-                }
+                writePlainLocked(context, list)
                 _plainClips.value = sortClips(list)
                 return existing
             }

@@ -237,6 +237,7 @@ class SecureKeyboardService : InputMethodService() {
     private var activePasteJob: Job? = null
     private var activePasteProgressPercent: Int = -1
     private var lastAppliedNavBottomPx: Int = 0
+    private var panelMaxHeightPx: Int = Int.MAX_VALUE
     private var recentTranslation: TranslationResult? = null
     private var selectedTextTranslation: TranslationResult? = null
     private var lastSelectedTextQuery: String = ""
@@ -433,7 +434,23 @@ class SecureKeyboardService : InputMethodService() {
             setPadding(hGap, vGap, hGap, vGap)
         }
 
-        val panel = LinearLayout(this).apply {
+        val panel = object : LinearLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val cap = panelMaxHeightPx
+                val clampedHSpec = if (cap in 1 until Int.MAX_VALUE) {
+                    val mode = MeasureSpec.getMode(heightMeasureSpec)
+                    val size = MeasureSpec.getSize(heightMeasureSpec)
+                    when (mode) {
+                        MeasureSpec.EXACTLY -> MeasureSpec.makeMeasureSpec(size.coerceAtMost(cap), MeasureSpec.EXACTLY)
+                        MeasureSpec.AT_MOST -> MeasureSpec.makeMeasureSpec(size.coerceAtMost(cap), MeasureSpec.AT_MOST)
+                        else -> MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST)
+                    }
+                } else {
+                    heightMeasureSpec
+                }
+                super.onMeasure(widthMeasureSpec, clampedHSpec)
+            }
+        }.apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             layoutParams = LinearLayout.LayoutParams(
@@ -739,7 +756,15 @@ class SecureKeyboardService : InputMethodService() {
         val gestureBottom = insets?.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures())?.bottom ?: 0
         val resId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
         val fallbackNavPx = if (resId > 0) runCatching { resources.getDimensionPixelSize(resId) }.getOrDefault(0) else 0
-        val hasVisibleNavBar = insets == null || insets.isVisible(WindowInsetsCompat.Type.navigationBars())
+        val isGestureNav = runCatching {
+            val modeId = resources.getIdentifier("config_navBarInteractionMode", "integer", "android")
+            modeId > 0 && resources.getInteger(modeId) == 2
+        }.getOrDefault(false)
+        val hasVisibleNavBar = if (insets != null) {
+            insets.isVisible(WindowInsetsCompat.Type.navigationBars()) && !isGestureNav
+        } else {
+            !isGestureNav
+        }
         val safeNavBottom = KeyboardStabilityHelper.resolveSafeBottomNavInsetPx(
             windowNavBottomPx = navBottom,
             mandatoryGestureBottomPx = gestureBottom,
@@ -855,7 +880,7 @@ class SecureKeyboardService : InputMethodService() {
             }
             val text = runCatching { clip.getItemAt(0).coerceToText(applicationContext)?.toString()?.trim() }.getOrNull()
             if (text.isNullOrBlank()) return@launch
-            val sig = "${text.length}:${text.take(64).hashCode()}:${text.takeLast(64).hashCode()}"
+            val sig = KeyboardStabilityHelper.buildFastClipSignature(text)
             if (sig == lastSeenClipSignature) return@launch
             lastSeenClipSignature = sig
 
@@ -1535,7 +1560,9 @@ class SecureKeyboardService : InputMethodService() {
                 } else {
                     pasteRawTextSafely(fallbackTxt)
                 }
-                buildToolbar()
+                if (activePasteProgressPercent < 0) {
+                    buildToolbar()
+                }
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     setMargins(dp(4), dp(2), dp(2), dp(2))
@@ -1882,6 +1909,19 @@ class SecureKeyboardService : InputMethodService() {
         panel.background = roundedRect(activeTheme.popupBgArgb, dp(12).toFloat(), activeTheme.accentArgb)
         val lp = (panel.layoutParams as? LinearLayout.LayoutParams)
             ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val clampedForPanel = KeyboardStabilityHelper.computeClampedRowHeights(
+            baseKeyHeightDp = currentKeyHeightDp(),
+            showNumberRow = settings.showNumberRow && currentLayer != KeyboardLayer.NUMPAD,
+            isNumpad = currentLayer == KeyboardLayer.NUMPAD,
+            hasInlinePanelAboveKeys = !replaceKeysWithPanel,
+            toolbarHeightPx = toolbarContainer?.height?.takeIf { it > 0 } ?: dp(44),
+            screenHeightPx = resources.displayMetrics.heightPixels,
+            density = resources.displayMetrics.density,
+            isLandscape = isLandscape,
+            navBottomPx = lastAppliedNavBottomPx
+        )
+        panelMaxHeightPx = if (replaceKeysWithPanel) targetFullPanelHeightPx() else clampedForPanel.maxInlinePanelHeightPx
         lp.height = if (replaceKeysWithPanel) targetFullPanelHeightPx() else ViewGroup.LayoutParams.WRAP_CONTENT
         lp.setMargins(dp(2), dp(4), dp(2), dp(4))
         panel.layoutParams = lp
@@ -2634,6 +2674,15 @@ class SecureKeyboardService : InputMethodService() {
 
             actionsRow.addView(makeMiniActionIcon("✏️", highlighted = false) {
                 clipboardToastMsg = null
+                if (!KeyboardStabilityHelper.canOpenInInlineEditor(clip.fullLength)) {
+                    val badge = KeyboardStabilityHelper.formatCharCountBadge(clip.fullLength)
+                    Toast.makeText(
+                        this,
+                        "النص كبير جداً للتعديل المصغّر ($badge) — اضغط على البطاقة للصقه كاملاً",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@makeMiniActionIcon
+                }
                 serviceScope.launch(Dispatchers.IO) {
                     val full = PrivateClipboardRepository.resolveFullContent(applicationContext, clip)
                     withContext(Dispatchers.Main) {
@@ -2922,6 +2971,15 @@ class SecureKeyboardService : InputMethodService() {
             card.addView(textView)
 
             card.addView(makeMiniActionIcon("✏️", highlighted = false) {
+                if (!KeyboardStabilityHelper.canOpenInInlineEditor(clip.fullLength)) {
+                    val badge = KeyboardStabilityHelper.formatCharCountBadge(clip.fullLength)
+                    Toast.makeText(
+                        this,
+                        "النص كبير جداً للتعديل المصغّر ($badge) — اضغط على البطاقة للصقه كاملاً",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@makeMiniActionIcon
+                }
                 serviceScope.launch(Dispatchers.IO) {
                     val full = PrivateClipboardRepository.resolveFullContent(applicationContext, clip)
                     withContext(Dispatchers.Main) {

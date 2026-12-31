@@ -15,6 +15,7 @@ object KeyboardStabilityHelper {
 
     const val DEFAULT_PASTE_CHUNK_SIZE = 4096
     const val MAX_TRANSLATION_SELECTION_CHARS = 60
+    const val MAX_INLINE_EDITOR_CHARS = 12_000
 
     data class ClampedKeyboardHeights(
         val keyHeightPx: Int,
@@ -183,6 +184,22 @@ object KeyboardStabilityHelper {
     /**
      * تنسيق شارة طول النص للعرض داخل بطاقات الحافظة للنصوص الطويلة.
      */
+    fun canOpenInInlineEditor(fullLength: Int): Boolean =
+        fullLength in 1..MAX_INLINE_EDITOR_CHARS
+
+    /**
+     * بصمة سريعة للنص المنسوخ تفحص الطول والبداية والمنتصف والنهاية لتفادي التصادم في النصوص الطويلة.
+     */
+    fun buildFastClipSignature(text: String): String {
+        val len = text.length
+        if (len <= 192) return "$len:${text.hashCode()}"
+        val headHash = text.substring(0, 64).hashCode()
+        val midStart = (len / 2 - 32).coerceAtLeast(0)
+        val midHash = text.substring(midStart, (midStart + 64).coerceAtMost(len)).hashCode()
+        val tailHash = text.substring((len - 64).coerceAtLeast(0), len).hashCode()
+        return "$len:$headHash:$midHash:$tailHash"
+    }
+
     fun formatCharCountBadge(charCount: Int): String {
         if (charCount <= 0) return ""
         return when {

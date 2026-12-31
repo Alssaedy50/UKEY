@@ -75,6 +75,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import com.example.crypto.LocalCryptoEngine
 import com.example.data.ClipboardClip
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.rememberCoroutineScope
 import com.example.data.PrivateClipboardRepository
 import com.example.ime.KeyboardStabilityHelper
 import androidx.compose.ui.platform.LocalContext
@@ -708,11 +712,14 @@ fun PasswordVaultBottomSheet(
                             )
                         } else {
                             val modalCtx = LocalContext.current
+                            val modalScope = rememberCoroutineScope()
                             filteredLockedClips.forEach { clip ->
                                 Surface(
                                     onClick = {
-                                        val full = PrivateClipboardRepository.resolveFullContent(modalCtx, clip)
-                                        onDirectInsert(full, false)
+                                        modalScope.launch(Dispatchers.IO) {
+                                            val full = PrivateClipboardRepository.resolveFullContent(modalCtx, clip)
+                                            withContext(Dispatchers.Main) { onDirectInsert(full, false) }
+                                        }
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -738,8 +745,13 @@ fun PasswordVaultBottomSheet(
                                         )
                                         IconButton(
                                             onClick = {
-                                                editingLockedClipId = clip.id
-                                                editingLockedClipText = PrivateClipboardRepository.resolveFullContent(modalCtx, clip)
+                                                modalScope.launch(Dispatchers.IO) {
+                                                    val full = PrivateClipboardRepository.resolveFullContent(modalCtx, clip)
+                                                    withContext(Dispatchers.Main) {
+                                                        editingLockedClipId = clip.id
+                                                        editingLockedClipText = full
+                                                    }
+                                                }
                                             },
                                             modifier = Modifier.size(26.dp)
                                         ) {
@@ -908,11 +920,14 @@ fun PrivateClipboardBottomSheet(
                     )
                 } else {
                     val plainModalCtx = LocalContext.current
+                    val plainModalScope = rememberCoroutineScope()
                     plainClips.forEach { clip ->
                         Surface(
                             onClick = {
-                                val full = PrivateClipboardRepository.resolveFullContent(plainModalCtx, clip)
-                                onInsertClip(full)
+                                plainModalScope.launch(Dispatchers.IO) {
+                                    val full = PrivateClipboardRepository.resolveFullContent(plainModalCtx, clip)
+                                    withContext(Dispatchers.Main) { onInsertClip(full) }
+                                }
                             },
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -942,8 +957,13 @@ fun PrivateClipboardBottomSheet(
                                 )
                                 IconButton(
                                     onClick = {
-                                        editingClipId = clip.id
-                                        editingClipText = PrivateClipboardRepository.resolveFullContent(plainModalCtx, clip)
+                                        plainModalScope.launch(Dispatchers.IO) {
+                                            val full = PrivateClipboardRepository.resolveFullContent(plainModalCtx, clip)
+                                            withContext(Dispatchers.Main) {
+                                                editingClipId = clip.id
+                                                editingClipText = full
+                                            }
+                                        }
                                     },
                                     modifier = Modifier.size(26.dp)
                                 ) {

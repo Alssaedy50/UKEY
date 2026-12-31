@@ -125,4 +125,24 @@ class KeyboardStabilityAndClipboardTest {
         assertTrue(KeyboardStabilityHelper.formatCharCountBadge(85_400).contains("حرف"))
         assertEquals("1.5M حرف", KeyboardStabilityHelper.formatCharCountBadge(1_500_000))
     }
+
+    @Test
+    fun buildFastClipSignature_distinguishesMiddleDifferenceInHugeTexts() {
+        val prefix = "أ".repeat(120)
+        val suffix = "ب".repeat(120)
+        val t1 = prefix + "1".repeat(1000) + suffix
+        val t2 = prefix + "2".repeat(1000) + suffix
+        assertFalse(
+            "Texts with same length/prefix/suffix but different middle must have distinct signatures",
+            KeyboardStabilityHelper.buildFastClipSignature(t1) == KeyboardStabilityHelper.buildFastClipSignature(t2)
+        )
+    }
+
+    @Test
+    fun canOpenInInlineEditor_blocksOversizedTextsToPreventStaticLayoutFreeze() {
+        assertTrue(KeyboardStabilityHelper.canOpenInInlineEditor(500))
+        assertTrue(KeyboardStabilityHelper.canOpenInInlineEditor(12_000))
+        assertFalse(KeyboardStabilityHelper.canOpenInInlineEditor(12_001))
+        assertFalse(KeyboardStabilityHelper.canOpenInInlineEditor(250_000))
+    }
 }
