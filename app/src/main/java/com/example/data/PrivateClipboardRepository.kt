@@ -202,11 +202,11 @@ object PrivateClipboardRepository {
      * دفعة واحدة في الذاكرة أثناء اللصق.
      * تعيد الدالة true للمتابعة أو false للإيقاف المبكر عند الإلغاء.
      */
-    fun streamContentChunks(
+    suspend fun streamContentChunks(
         context: Context,
         clip: ClipboardClip,
         chunkSize: Int = KeyboardStabilityHelper.DEFAULT_PASTE_CHUNK_SIZE,
-        onChunk: (chunk: String, processedChars: Int, totalChars: Int) -> Boolean
+        onChunk: suspend (chunk: String, processedChars: Int, totalChars: Int) -> Boolean
     ) {
         val safeChunk = chunkSize.coerceAtLeast(256)
         val blobName = clip.blobFile
